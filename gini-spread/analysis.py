@@ -17,6 +17,9 @@ over time, divided by the time limit, so 0 is "optimal from the start" and 1 is
 |z(t) - z*| / max(|z(t)|, |z*|) after it, where z* is the best objective any
 configuration found on that instance. Both objectives are minimised.
 
+The figure is written as PGF only, for the paper to \\input. The PGF backend
+measures text with LaTeX, so pdflatex, xelatex or lualatex must be on PATH.
+
 The figure plots, for each objective and measure, the mean over instances of the
 primal integral accumulated up to time t. This script is new: the script that
 drew the figure in the CP 2026 draft (primal_all.pgf) did not survive, so the
@@ -32,7 +35,7 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")
+matplotlib.use("pgf")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -110,6 +113,14 @@ def summarise(objective: str, stats: pd.DataFrame, curves: dict) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
+def latex() -> str:
+    """The LaTeX engine for the PGF backend, which measures text with it."""
+    tex = next((t for t in ("pdflatex", "xelatex", "lualatex") if shutil.which(t)), None)
+    if tex is None:
+        raise SystemExit("writing the PGF figure needs pdflatex, xelatex or lualatex on PATH")
+    return tex
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -119,6 +130,8 @@ def main() -> None:
                    help="the time limit the runs used, in seconds")
     args = p.parse_args()
 
+    # Fail before collecting results, not after.
+    plt.rcParams["pgf.texsystem"] = latex()
     grid = np.linspace(0, args.timeout, 601)[1:]
     present = [o for o in OBJECTIVES if (args.results / o).is_dir()]
     if not present:
@@ -149,15 +162,7 @@ def main() -> None:
     fig.tight_layout()
 
     args.out.mkdir(parents=True, exist_ok=True)
-    fig.savefig(args.out / "primal_gini_spread.pdf")
-    # The paper includes the figure as PGF, which needs a LaTeX installation to
-    # write. Without one, the PDF is still written.
-    tex = next((t for t in ("pdflatex", "xelatex", "lualatex") if shutil.which(t)), None)
-    if tex:
-        plt.rcParams["pgf.texsystem"] = tex
-        fig.savefig(args.out / "primal_gini_spread.pgf")
-    else:
-        print("no LaTeX found: wrote the PDF only, not the PGF")
+    fig.savefig(args.out / "primal_gini_spread.pgf")
     table = pd.concat(tables, ignore_index=True)
     if table["errors"].any():
         bad = table[table["errors"] > 0]
@@ -165,7 +170,7 @@ def main() -> None:
         print(bad[["objective", "measure", "configuration", "errors"]].to_string(index=False))
     table.to_csv(args.out / "summary_gini_spread.csv", index=False)
     print(table.to_string(index=False, float_format="%.3f"))
-    print(f"wrote primal_gini_spread and summary_gini_spread.csv to {args.out}")
+    print(f"wrote primal_gini_spread.pgf and summary_gini_spread.csv to {args.out}")
 
 
 if __name__ == "__main__":

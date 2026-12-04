@@ -110,3 +110,7 @@ Raw results go to `<experiment>/results/`, one YAML file per run, and are not
 in git. The analysis step writes the aggregated CSVs, tables and figures next
 to them (wind farm: `windfarm/paper/`). Nothing in a run command aggregates, so
 you can redraw a figure without running the experiment again.
+
+Figures are written as PGF only, for the paper to `\input`. Matplotlib's PGF
+backend measures text with LaTeX, so the analysis step needs pdflatex, xelatex
+or lualatex on PATH. Without one, the figure step stops with an error.

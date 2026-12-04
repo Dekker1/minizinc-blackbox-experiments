@@ -8,6 +8,9 @@ the same orientation for both senses, and can be averaged across instances.
 
     uv run python -m analysis.plots windfarm objectives.csv --out paper/
 
+The figure is written as PGF only, for the paper to \\input. The PGF backend
+measures text with LaTeX, so pdflatex, xelatex or lualatex must be on PATH.
+
 The x axis is wall-clock. Evaluation counts are the fairer currency for the
 tables (see the README), but a reader also wants to know how quickly a method
 becomes useful, and that is a question about time.
@@ -16,12 +19,13 @@ becomes useful, and that is a question about time.
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")
+matplotlib.use("pgf")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -67,6 +71,11 @@ def main() -> None:
     p.add_argument("--points", type=int, default=200)
     args = p.parse_args()
 
+    tex = next((t for t in ("pdflatex", "xelatex", "lualatex") if shutil.which(t)), None)
+    if tex is None:
+        raise SystemExit("writing the PGF figure needs pdflatex, xelatex or lualatex on PATH")
+    plt.rcParams["pgf.texsystem"] = tex
+
     root = Path(__file__).resolve().parent.parent
     instances_csv = args.instances or root / "models" / args.benchmark / "instances.csv"
     sense = benchmark_sense(args.benchmark, instances_csv)
@@ -89,13 +98,9 @@ def main() -> None:
     fig.tight_layout()
 
     args.out.mkdir(parents=True, exist_ok=True)
-    for suffix in ("png", "pdf"):
-        path = args.out / f"anytime_{args.benchmark}.{suffix}"
-        try:
-            fig.savefig(path, dpi=150)
-            print(f"wrote {path}")
-        except Exception as err:  # pdf needs no LaTeX, but never let a figure fail the run
-            print(f"skipped {path}: {err}")
+    path = args.out / f"anytime_{args.benchmark}.pgf"
+    fig.savefig(path)
+    print(f"wrote {path}")
 
 
 if __name__ == "__main__":
