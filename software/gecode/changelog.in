@@ -70,6 +70,130 @@
 #
 
 [RELEASE]
+Version: 6.6.2
+Date: 2026-12-05
+[DESCRIPTION]
+This release fixes wrong answers in Release builds made with Visual Studio
+2026, which lost solutions on basic integer constraints, and fixes Windows
+ARM64 builds with MSVC. It also fixes missed solutions and wrong solutions in
+set constraints, missed failures and order-dependent pruning in unary and
+cumulative scheduling, and reified regular in the MiniZinc library. The
+FlatZinc parser uses far less memory on models where many constraints share
+a large array parameter, such as table constraints over one tuple set.
+
+[ENTRY]
+Module: support
+What:   bug
+Rank:   major
+Thanks: Kevin Leo
+[DESCRIPTION]
+Fix wrong answers in Release builds made with Visual Studio 2026 (MSVC
+19.52) on x64 and ARM64. Search lost solutions on basic integer constraints
+such as x < y, x == y, and lexicographic order, and could report
+satisfiable models as unsatisfiable. GECODE_ASSUME now expands to assert
+instead of MSVC's __assume, which triggered the miscompilation.
+
+[ENTRY]
+Module: other
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Fix Windows ARM64 CMake builds under MSVC failing with C1128 (too many
+sections) in gecode/int/extensional-tuple-set.cpp by passing /bigobj to C++
+compiles, as Autoconf builds already did.
+
+[ENTRY]
+Module: other
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Fix Windows ARM64 builds under MSVC stopping with "Boost.Numeric.Interval:
+Please specify rounding control mechanism" unless /Zc:__cplusplus was
+passed. The bundled Boost.Interval header now also checks _MSVC_LANG when
+it selects C99 rounding control. This also fixes programs that include
+gecode/float.hh.
+
+[ENTRY]
+Module: flatzinc
+What:   performance
+Rank:   major
+[DESCRIPTION]
+Share one syntax tree among all references to an array parameter in the
+FlatZinc parser, instead of expanding the array again for every constraint
+or annotation that names it. All constraint syntax trees are alive until
+posting, so a parameter used by many constraints was held many times over:
+190 table constraints over one 480,000-element tuple array took 2.1 GB to
+parse, and now take 73 MB.
+
+[ENTRY]
+Module: set
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Fix set element with SOT_UNION (for both variable and constant set arrays),
+which missed solutions when the selector and result are the same variable.
+This also fixes MiniZinc's roots(x, s, s).
+
+[ENTRY]
+Module: set
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Fix the channel between integer variables and a single set variable, which
+accepted wrong solutions. This also fixes MiniZinc's roots when the largest
+value its image can contain is 0.
+
+[ENTRY]
+Module: int
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Fix signed overflow in unary propagation (also used for cumulative
+constraints reduced to unary), which missed overload failure when the total
+duration of the tasks exceeds the integer limits.
+
+[ENTRY]
+Module: int
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Make not-first/not-last propagation for unary resources prune all tasks with
+equal start or completion bounds, so propagation no longer depends on the
+order in which the tasks are stored.
+
+[ENTRY]
+Module: flatzinc
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Make reified MiniZinc regular over 1..S evaluate to false when a variable
+takes a value outside 1..S, instead of making the problem unsatisfiable.
+
+[ENTRY]
+Module: int
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Fix signed overflow when posting cumulative with a single task.
+
+[ENTRY]
+Module: kernel
+What:   bug
+Rank:   minor
+[DESCRIPTION]
+Fix an uninitialized read in RangeList::copy() when creating or cloning
+integer and set trace views.
+
+[ENTRY]
+Module: set
+What:   performance
+Rank:   minor
+[DESCRIPTION]
+Bound the auxiliary set created by rel(home, x, op, y, r, z) for SRT_LQ,
+SRT_LE, SRT_GQ, and SRT_GR by the upper bounds of x and y instead of the
+whole set universe, so the order propagator no longer walks the universe.
+
+[RELEASE]
 Version: 6.6.1
 Date: 2026-11-29
 [DESCRIPTION]
