@@ -12,7 +12,7 @@ __pycache__/
 
 # Raw results. Aggregated CSVs, tables and figures are written next to them;
 # commit those deliberately (git add -f) when a run is final.
-*/results/
+**/results/
 
 # Machine-specific generated files
 gini-spread/models/blackbox_libs.mzn
@@ -27,3 +27,6 @@ windfarm/paper/
 *.fzn
 *.ozn
 *.mzc
+
+# LaTeX build output
+**/report/build/

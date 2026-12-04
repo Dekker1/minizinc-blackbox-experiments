@@ -1,10 +1,16 @@
 # Top-level checks. Each experiment has its own run and analysis commands; see README.md.
-.PHONY: check software-check windfarm-check gini-spread-check
+.PHONY: check software-check common-check windfarm-check gini-spread-check
 
-check: software-check windfarm-check gini-spread-check
+check: software-check common-check windfarm-check gini-spread-check
 
 software-check:
 	./software/check.sh
+
+# The shared harness: its unit tests, then a small run set through mzn-bench,
+# the wrapper and the collector on every pinned solver.
+common-check:
+	uv run pytest -q common/tests
+	uv run python common/selftest/selftest.py
 
 windfarm-check:
 	$(MAKE) -C windfarm check

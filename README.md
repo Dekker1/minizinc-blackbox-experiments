@@ -9,6 +9,8 @@ step that reads only the raw result files.
 | `windfarm/`    | Discrete wind farm layout (IEA37 Case Study 1), with a PyWake wake model as the blackbox objective. MiniZinc (Gecode, Chuffed) against generic blackbox optimisers. |
 | `gini-spread/` | Fair jobshop scheduling with Gini and Spread (Ek et al., CP 2022). Four Chuffed implementations of the two constraints: decomposition, a bounds propagator written in MiniZinc, a C++ value blackbox, and Ek et al.'s native propagator. |
 | `software/`    | The pinned solver stack, and the build script for it. |
+| `common/`      | The shared harness: pinned and measured solvers, scheduling on top of mzn-bench, and the collector that turns a run set into one table. See `common/README.md`. |
+| `report/`      | The LIPIcs class, preamble, stack bibliography and preliminary-report template shared by all reports. See `report/README.md`. |
 
 ## Pinned software
 
@@ -122,7 +124,7 @@ source ./env.sh              # written by install.sh: PATH, library and solver p
 uv sync                      # Python environment
 make -C windfarm shim
 (cd windfarm && uv run python gen_data.py windfarm)   # wind farm instances
-make check                   # software, wind farm and Gini/Spread checks
+make check                   # software, harness, wind farm and Gini/Spread checks
 ```
 
 Generate the wind farm instances before `make check`. Without them, the wind

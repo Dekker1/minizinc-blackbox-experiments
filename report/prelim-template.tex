@@ -1,0 +1,94 @@
+% Template for an experiment's preliminary report.
+%
+% Copy to <experiment>/report/preliminary.tex, and copy
+% report/experiment-latexmkrc to <experiment>/report/latexmkrc. Build there
+% with `latexmk preliminary`. The analysis step writes the tables and figures
+% to <experiment>/report/data/; \generated inputs them, and prints a
+% placeholder for any that are missing.
+%
+% Keep every section. Where a section does not apply, say why in one line.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Preliminary results: \textit{experiment}}
+\titlerunning{Preliminary results: \textit{experiment}}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  One paragraph: the question, the blackbox, the baseline it is compared
+  against, and the outcome in numbers.
+\end{abstract}
+
+\section{Question}
+% What the blackbox computes, which plain MiniZinc formulation it replaces,
+% and what would count as a result (time, effort, peak memory).
+The blackbox and the baselines use the stack of
+\cref{sec:setup}: \MiniZinc~\cite{nethercote2007minizinc} with its
+blackbox interface~\cite{minizinc2026blackbox,dekker2026defining}.
+
+\section{Setup}\label{sec:setup}
+% Machine, operating system, runs at a time, limits, memory cap. State that
+% the machine was otherwise quiet.
+Solvers: \Gecode~\cite{gecode2026,schulte2019mpg},
+\Chuffed~\cite{chuffed2026}, \Huub~\cite{huub2026,dekker2025huub}, and
+\CPSAT~\cite{ortools2026,perron2023cpsat}, each compared only with itself.
+Runs were scheduled with mzn-bench~\cite{mznbench}.
+
+\section{Instances}
+% Source, URL and licence of every set (from SOURCES.md), or the generator
+% and its seeds. Sizes, and which instances are easy and which out of reach.
+
+\section{Configurations}
+% Every plain variant tried and why the chosen baseline won. The blackbox
+% configurations, with the same search annotations as their baselines.
+% Chuffed with fixed and with free search.
+
+\section{Results}
+% Best plain against best blackbox per solver, then the like-for-like pairs.
+% Instances solved within the limit, geometric-mean speed-up on the instances
+% both solved, effort (nodes or failures), and peak memory.
+\begin{table}[ht]
+  \centering
+  \generated{data/summary.tex}
+  \caption{Best plain against best blackbox configuration, per solver.}
+  \label{tab:summary}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \generated{data/runtime.pgf}
+  \caption{Solve time, plain against blackbox.}
+  \label{fig:runtime}
+\end{figure}
+
+\section{Correctness}
+% Brute-force tests of the propagator, the cross-check that all
+% configurations prove the same optima on small instances, and the validator
+% run on every solution of every run. Report any run marked invalid.
+
+\section{Differences from the study}
+% How these numbers differ from the showcase study's, and why: the solver
+% builds, the machine, the Gecode version.
+
+\section{Limitations}
+% What this run cannot show. Non-deterministic configurations (CP-SAT with
+% -f) and what that means for the timings.
+
+\bibliographystyle{plainurl}
+\bibliography{references}
+
+\end{document}

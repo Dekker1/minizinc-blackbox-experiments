@@ -22,8 +22,17 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
 
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# The project is installed, editable, so that every experiment can import the
+# shared harness in common/.
+[tool.hatch.build.targets.wheel]
+packages = ["common"]
+
 [tool.uv]
-package = false
+package = true
 
 [tool.uv.sources]
 # Pinned to a commit, not a branch: mzn-bench writes the result files that the
@@ -34,4 +43,4 @@ mzn-bench = { git = "https://github.com/MiniZinc/mzn-bench.git", rev = "7b34485f
 line-length = 100
 
 [tool.pytest.ini_options]
-testpaths = ["windfarm/tests", "gini-spread/tests"]
+testpaths = ["common/tests", "windfarm/tests", "gini-spread/tests"]

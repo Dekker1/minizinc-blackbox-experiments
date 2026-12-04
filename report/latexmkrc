@@ -1,0 +1,8 @@
+# Shared latexmk settings. An experiment's report/ directory has its own
+# latexmkrc that loads this file, so it finds the class, preamble and
+# bibliography here (see report/README.md).
+$pdf_mode = 1;
+$interaction = 'nonstopmode';
+$halt_on_error = 1;
+$out_dir = 'build';
+$aux_dir = 'build';

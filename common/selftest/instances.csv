@@ -1,0 +1,4 @@
+problem,model,data_file
+golomb-5,golomb.mzn,golomb-5.dzn
+golomb-8,golomb.mzn,golomb-8.dzn
+golomb-11,golomb.mzn,golomb-11.dzn
