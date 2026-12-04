@@ -46,7 +46,7 @@ storage):
 
 ```sh
 ./software/install.sh        # build everything into software/install; takes a while
-source ./env.sh              # written by install.sh: PATH and library path
+source ./env.sh              # written by install.sh: PATH, library and solver paths
 uv sync                      # Python environment
 make -C windfarm shim
 (cd windfarm && uv run python gen_data.py windfarm)   # wind farm instances
@@ -64,6 +64,15 @@ mimalloc), each pinned by a SHA-256 hash, so the build needs network access.
 `env.sh`, and `gini-spread/models/blackbox_libs.mzn` with the absolute paths of
 the blackbox libraries. A checkout copied to another machine must run
 `install.sh` again.
+
+MiniZinc also finds solvers in `~/.minizinc`, in the directories listed in the
+user's `Preferences.json` and in system directories such as Homebrew's. When
+several configs share an id, `--solver <id>` runs the first one MiniZinc
+loaded, which need not be the pinned one, and it does not warn. `env.sh`
+therefore puts the pinned configs first on `MZN_SOLVER_PATH`, and each
+`bench.py` loads its solvers from their config files in `software/install`
+rather than by id; `software/check.sh` fails if an id resolves anywhere else.
+`windfarm/FINDINGS.md` #25 has the details.
 
 ## Running
 

@@ -751,3 +751,44 @@ lower/upper bound tables. Those live in the separate 402-instance
 best-known results from "a combination of state-of-the-art solvers and a GA".
 Comparing deterministic makespans against those would be the fjsspw equivalent
 of the wind farm's published-numbers comparison, and is not done.
+
+## 25. A solver id can silently run another installation of that solver
+
+`minizinc --solver org.gecode.gecode` does not mean the Gecode installed next to
+that `minizinc`. MiniZinc collects solver configs from `MZN_SOLVER_PATH`,
+`~/.minizinc/solvers`, the `mzn_solver_path` entries in the user's
+`Preferences.json`, its own `share/minizinc/solvers` and system directories such
+as `/opt/homebrew/share/minizinc/solvers` and `/usr/local/share/minizinc/solvers`.
+Every config with the requested id stays registered. The command line runs the
+first one it loaded, and it reads `MZN_SOLVER_PATH` first. If a requested
+version matches none of them, MiniZinc falls back to any config with that id,
+without a warning.
+
+On the laptop where this repository was set up, four configs claimed
+`org.gecode.gecode`: the pinned 6.6.1, a 6.6.0 build listed in
+`Preferences.json`, Homebrew's 6.4.0 and a 6.3.0 under `/usr/local`. The command
+line picked 6.6.0. minizinc-python's `Solver.lookup`, which both `bench.py`
+scripts used, takes the first matching entry from `minizinc --solvers-json`;
+that was Homebrew's 6.4.0, which it then ran as
+`--solver org.gecode.gecode@6.4.0`. Nothing failed. The runs produced plausible
+results from a solver we had not pinned. Chuffed was right only because no other
+Chuffed was installed, and Gini/Spread uses nothing else. A local Gecode result
+from before the fix is suspect; on a cluster, it depends on what else is
+installed there.
+
+There are now two defences, one for each way of running a solver, and a check:
+
+- `env.sh` puts `software/install/share/minizinc/solvers` first on
+  `MZN_SOLVER_PATH`, so the command line and anything that shells out to it find
+  the pinned configs first.
+- `bench.py` loads each solver from its config file in `software/install` with
+  `minizinc.Solver.load`, which passes the file's path as `--solver`. mzn-bench
+  reloads the same path in each SLURM job.
+- `software/check.sh` runs each solver id with `-v` and fails if the solver
+  library MiniZinc reads comes from outside `software/install`. With
+  `MZN_SOLVER_PATH` unset, it fails on that laptop, as it should.
+
+`Solver.load` parses the config with Python's `json`, which is stricter than
+MiniZinc: Chuffed's `chuffed.msc` ends a list with a trailing comma, so loading
+it failed. `install.sh` now removes the comma from the installed copies, and
+`check.sh` verifies that every installed config is valid JSON.

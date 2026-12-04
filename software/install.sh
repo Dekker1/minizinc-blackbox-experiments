@@ -150,6 +150,14 @@ case ":${LD_LIBRARY_PATH:-}:" in
   *":$_bb_prefix/lib:"*) ;;
   *) export LD_LIBRARY_PATH="$_bb_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
 esac
+# MiniZinc reads solver configs from MZN_SOLVER_PATH before ~/.minizinc, the
+# user's mzn_solver_path and the system directories (such as Homebrew's), and
+# the first config with a requested id wins. Putting ours first makes
+# `--solver org.gecode.gecode` run the pinned Gecode on a machine with others.
+case ":${MZN_SOLVER_PATH:-}:" in
+  *":$_bb_prefix/share/minizinc/solvers:"*) ;;
+  *) export MZN_SOLVER_PATH="$_bb_prefix/share/minizinc/solvers${MZN_SOLVER_PATH:+:$MZN_SOLVER_PATH}" ;;
+esac
 unset _bb_prefix
 EOF
 
