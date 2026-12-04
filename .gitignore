@@ -1,0 +1,29 @@
+# Built software and the environment file that points at it
+software/build/
+software/install/
+software/*.log
+env.sh
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Raw results. Aggregated CSVs, tables and figures are written next to them;
+# commit those deliberately (git add -f) when a run is final.
+*/results/
+
+# Machine-specific generated files
+gini-spread/models/blackbox_libs.mzn
+windfarm/bb/libbbshim.*
+windfarm/smoketest/libbbshim.*
+windfarm/models/windfarm/*.dzn
+windfarm/models/windfarm/*.json
+windfarm/models/windfarm/instances.csv
+windfarm/paper/
+
+# MiniZinc build artefacts
+*.fzn
+*.ozn
+*.mzc

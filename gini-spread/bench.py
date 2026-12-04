@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Run the Gini/Spread jobshop experiment, locally or on SLURM.
+
+    uv run python bench.py MinDis                 # locally, one run after another
+    uv run python bench.py MinDis --slurm         # one SLURM array task per run
+    uv run python bench.py MaxEff --slurm
+
+Four Chuffed configurations, all with free search, on the same instances:
+
+    chuffed-dcmp     Spread/Gini as a MiniZinc decomposition         (mode -2)
+    chuffed-bb       bounds propagator written in MiniZinc           (mode 666)
+    chuffed-bbval    value blackbox in C++, once X is fixed          (mode 333)
+    chuffed-native   Ek et al.'s native Chuffed propagator           (mode 9)
+
+Raw results go to results/<objective>/. Nothing here aggregates: that is
+analysis.py, run separately once the runs are finished.
+
+With --slurm, set BB_SLURM_PARTITION and/or BB_SLURM_NODELIST (comma
+separated). mzn-bench runs locally when given neither, so bench.py refuses
+--slurm without one rather than run the whole set on the login node.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+from datetime import timedelta
+from pathlib import Path
+
+import minizinc
+from mzn_bench import Configuration, schedule
+
+ROOT = Path(__file__).resolve().parent
+
+SLURM_PARTITION = os.environ.get("BB_SLURM_PARTITION")
+SLURM_NODELIST = os.environ.get("BB_SLURM_NODELIST")
+
+# Configuration name -> (solver id, model mode). The names are what analysis.py
+# and the paper's figure use.
+CONFIGURATIONS = {
+    "chuffed-dcmp": ("org.chuffed.chuffed", -2),
+    "chuffed-bb": ("org.chuffed.chuffed", 666),
+    "chuffed-bbval": ("org.chuffed.chuffed", 333),
+    "chuffed-native": ("org.chuffed.chuffed_ek", 9),
+}
+
+
+def configurations(objective: str, names: list[str]) -> list[Configuration]:
+    return [
+        Configuration(
+            name=name,
+            solver=minizinc.Solver.lookup(CONFIGURATIONS[name][0]),
+            free_search=True,
+            extra_data={"mode": CONFIGURATIONS[name][1], "Case": objective},
+        )
+        for name in names
+    ]
+
+
+def stage_instances(csv_path: Path, out_dir: Path) -> Path:
+    """Copy the instance list next to the results, with absolute paths.
+
+    A SLURM task runs on a compute node from its own working directory, so every
+    path it reads must be absolute and on shared storage. The staged copy is also
+    the record of what a set of results was run on, and analysis.py reads it.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Relative paths are relative to gini-spread/, wherever the list itself is,
+    # so a subset written elsewhere can reuse lines from instances/*.csv.
+    def absolute(field: str) -> str:
+        return ":".join(
+            str(p if p.is_absolute() else (ROOT / p).resolve())
+            for p in (Path(f) for f in field.split(":") if f)
+        )
+
+    with csv_path.open(newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    if not rows:
+        raise SystemExit(f"{csv_path} lists no instances")
+    for row in rows:
+        row["model"] = absolute(row["model"])
+        row["data_file"] = absolute(row["data_file"])
+        for path in [row["model"], *row["data_file"].split(":")]:
+            if not Path(path).exists():
+                raise SystemExit(f"{csv_path}: {path} does not exist")
+
+    staged = out_dir / "instances-submitted.csv"
+    with staged.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["problem", "model", "data_file"], dialect="unix")
+        w.writeheader()
+        w.writerows(rows)
+    return staged
+
+
+def preflight() -> None:
+    """Fail now rather than in every array task."""
+    libs = ROOT / "models" / "blackbox_libs.mzn"
+    if not libs.exists():
+        raise SystemExit(f"{libs} is missing: run ../software/install.sh first")
+    for line in libs.read_text().splitlines():
+        if '"' in line:
+            path = Path(line.split('"')[1])
+            if not path.exists():
+                raise SystemExit(
+                    f"{libs.name} names {path}, which does not exist here.\n"
+                    "It was written on another machine: run ../software/install.sh blackboxes"
+                )
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("objective", choices=["MinDis", "MaxEff"])
+    p.add_argument("--slurm", action="store_true")
+    p.add_argument("--instances", type=Path, default=None,
+                   help="instance list (default: instances/<objective>.csv)")
+    p.add_argument("--configurations", nargs="+", choices=list(CONFIGURATIONS),
+                   default=list(CONFIGURATIONS))
+    p.add_argument("--timeout", type=float, default=1200, help="seconds per run")
+    p.add_argument("--memory", type=int, default=8192, help="MB")
+    p.add_argument("--out", type=Path, default=None,
+                   help="results directory (default: results/<objective>)")
+    args = p.parse_args()
+
+    if args.slurm and not (SLURM_PARTITION or SLURM_NODELIST):
+        raise SystemExit("--slurm needs BB_SLURM_PARTITION and/or BB_SLURM_NODELIST")
+    preflight()
+
+    out = (args.out or ROOT / "results" / args.objective).resolve()
+    instances = args.instances or ROOT / "instances" / f"{args.objective}.csv"
+    staged = stage_instances(instances, out)
+    schedule(
+        instances=staged,
+        timeout=timedelta(seconds=args.timeout),
+        configurations=configurations(args.objective, args.configurations),
+        output_dir=out,
+        job_name=f"gini-spread-{args.objective}",
+        memory=args.memory,
+        nodelist=SLURM_NODELIST.split(",") if (args.slurm and SLURM_NODELIST) else None,
+        partition=SLURM_PARTITION.split(",") if (args.slurm and SLURM_PARTITION) else None,
+    )
+
+
+if __name__ == "__main__":
+    main()

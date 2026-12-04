@@ -1,0 +1,37 @@
+[project]
+name = "minizinc-blackbox-experiments"
+version = "0.1.0"
+description = "Experiments for blackbox constraints and MiniZinc-defined propagators"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "minizinc>=0.10.0",
+    "mzn-bench[scripts,plotting]",
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "ruamel-yaml>=0.19.1",
+    "pandas>=2.2",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    # The wind farm oracle itself, not only its baselines.
+    "py-wake>=2.6",
+    # Wind farm baseline (TPE).
+    "optuna>=4.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+# Pinned to a commit, not a branch: mzn-bench writes the result files that the
+# analysis reads, so its version is part of the experiment.
+mzn-bench = { git = "https://github.com/MiniZinc/mzn-bench.git", rev = "7b34485f3adf35a317f8618e526171ce6419cc7d" }
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["windfarm/tests", "gini-spread/tests"]

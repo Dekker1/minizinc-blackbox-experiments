@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Build the pinned software stack from the subtrees in software/ into
+# software/install, then write env.sh at the repository root.
+#
+#   ./software/install.sh            # build everything
+#   source ./env.sh                  # put it on PATH
+#
+# What is built, in order:
+#   minizinc    MiniZinc 2.11.0 (compiler, libmzn and its headers)
+#   gecode      Gecode 6.6.0 (fzn-gecode)
+#   chuffed     Chuffed 0.14.0 (fzn-chuffed)
+#   chuffed-ek  Ek's Chuffed with native Gini/Spread propagators, installed as
+#               the separate solver org.chuffed.chuffed_ek (fzn-chuffed_ek)
+#   mzn-eval    our MiniZinc evaluator library (not a subtree, see its README)
+#   gini-spread/blackboxes  the Gini/Spread blackbox libraries
+#
+#   ./software/install.sh gecode chuffed   # rebuild only some components
+#
+# Set JOBS to limit build parallelism. Set CMAKE_GENERATOR (e.g. Ninja) as usual.
+set -euo pipefail
+
+SOFTWARE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "${SOFTWARE}/.." && pwd)"
+PREFIX="${SOFTWARE}/install"
+BUILD="${SOFTWARE}/build"
+JOBS="${JOBS:-}"
+
+command -v cmake >/dev/null || { echo "error: cmake is required" >&2; exit 1; }
+
+mkdir -p "${PREFIX}" "${BUILD}"
+
+build() { # build <name> <source dir> [cmake args...]
+  local name=$1 src=$2
+  shift 2
+  echo "==> ${name}"
+  cmake -S "${src}" -B "${BUILD}/${name}" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+    -DCMAKE_PREFIX_PATH="${PREFIX}" \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DCMAKE_INSTALL_RPATH="${PREFIX}/lib" \
+    "$@"
+  cmake --build "${BUILD}/${name}" --config Release --parallel ${JOBS}
+  cmake --install "${BUILD}/${name}" --config Release
+}
+
+# MiniZinc first, and told not to look for solvers: it would otherwise link
+# Gecode or Chuffed into the compiler as in-process backends, and which ones it
+# found would depend on what happens to be installed on the machine.
+#
+# MZN_MIMALLOC_OVERRIDE=OFF: libmzn is also linked into mzn-eval, which a solver
+# loads with dlopen. A library that replaces malloc for the whole process must
+# not be loaded into someone else's process. mimalloc still allocates AST nodes.
+step_minizinc() {
+build minizinc "${SOFTWARE}/minizinc" \
+  -DMZN_MIMALLOC_OVERRIDE=OFF \
+  -DCMAKE_DISABLE_FIND_PACKAGE_Gecode=ON \
+  -DCMAKE_DISABLE_FIND_PACKAGE_chuffed=ON \
+  -DCMAKE_DISABLE_FIND_PACKAGE_Geas=ON \
+  -DCMAKE_DISABLE_FIND_PACKAGE_atlantis=ON \
+  -DCMAKE_DISABLE_FIND_PACKAGE_OsiCBC=ON \
+  -DCMAKE_DISABLE_FIND_PACKAGE_HIGHS=ON
+}
+
+step_gecode() {
+build gecode "${SOFTWARE}/gecode" \
+  -DGECODE_ENABLE_QT=OFF -DGECODE_ENABLE_GIST=OFF -DGECODE_ENABLE_EXAMPLES=OFF \
+  -DGECODE_ENABLE_CPPROFILER=OFF -DGECODE_ENABLE_MPFR=OFF
+}
+
+step_chuffed() { build chuffed "${SOFTWARE}/chuffed"; }
+
+step_chuffed_ek() {
+# Ek's Chuffed installs under the same names as Chuffed (fzn-chuffed,
+# chuffed.msc, share/minizinc/chuffed), so it goes to its own prefix and is
+# copied in under different names.
+EK_PREFIX="${BUILD}/chuffed-ek-install"
+echo "==> chuffed-ek"
+cmake -S "${SOFTWARE}/chuffed-ek" -B "${BUILD}/chuffed-ek" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="${EK_PREFIX}" \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build "${BUILD}/chuffed-ek" --config Release --parallel ${JOBS}
+rm -rf "${EK_PREFIX}"
+cmake --install "${BUILD}/chuffed-ek" --config Release
+install -m 755 "${EK_PREFIX}/bin/fzn-chuffed" "${PREFIX}/bin/fzn-chuffed_ek"
+rm -rf "${PREFIX}/share/minizinc/chuffed_ek"
+cp -R "${EK_PREFIX}/share/minizinc/chuffed" "${PREFIX}/share/minizinc/chuffed_ek"
+# Its fzn_cumulative passes a 2-d calendar to a builtin. Current MiniZinc only
+# accepts 1-d arrays for FlatZinc builtins, so flatten it (as bench_bb did).
+sed -i.bak \
+  -e 's/chuffed_cumulative_cal(s, d, r, b, index1, index2, cal, tc, rho, resCal)/chuffed_cumulative_cal(s, d, r, b, index1, index2, array1d(cal), tc, rho, resCal)/' \
+  -e 's/array\[int,int\] of int: cal, array\[int\] of int: tc/array[int] of int: cal, array[int] of int: tc/' \
+  "${PREFIX}/share/minizinc/chuffed_ek/fzn_cumulative.mzn"
+rm -f "${PREFIX}/share/minizinc/chuffed_ek/fzn_cumulative.mzn.bak"
+sed \
+  -e 's/"id": "[^"]*"/"id": "org.chuffed.chuffed_ek"/' \
+  -e 's/"name": "[^"]*"/"name": "Chuffed (Ek, Gini\/Spread)"/' \
+  -e 's#"mznlib": "[^"]*"#"mznlib": "../chuffed_ek"#' \
+  -e 's#"executable": "[^"]*"#"executable": "../../../bin/fzn-chuffed_ek"#' \
+  "${EK_PREFIX}/share/minizinc/solvers/chuffed.msc" \
+  > "${PREFIX}/share/minizinc/solvers/chuffed_ek.msc"
+}
+
+step_mzn_eval() { build mzn-eval "${SOFTWARE}/mzn-eval"; }
+step_blackboxes() {
+  build gini-spread-blackboxes "${ROOT}/gini-spread/blackboxes"
+  # The models name the libraries through this generated file, with absolute
+  # paths. Resolving a bare name through the library path would also work, but
+  # macOS removes DYLD_LIBRARY_PATH whenever a system binary (/bin/bash,
+  # xargs, ...) starts a process, so it would fail depending on how a run
+  # was started.
+  local ext=so
+  [[ "$(uname -s)" == Darwin ]] && ext=dylib
+  {
+    echo "% Generated by software/install.sh: absolute paths on this machine."
+    for lib in gini_bb spread_bb gini_val spread_val; do
+      echo "string: ${lib}_lib = \"${PREFIX}/lib/lib${lib}.${ext}\";"
+    done
+  } > "${ROOT}/gini-spread/models/blackbox_libs.mzn"
+}
+
+ALL=(minizinc gecode chuffed chuffed_ek mzn_eval blackboxes)
+STEPS=("${@:-${ALL[@]}}")
+for step in "${STEPS[@]}"; do
+  step=${step//-/_}
+  declare -F "step_${step}" >/dev/null || { echo "unknown component: ${step}" >&2; exit 1; }
+  "step_${step}"
+done
+
+cat > "${ROOT}/env.sh" <<'EOF'
+# Generated by software/install.sh. Source it before running anything:
+#   source ./env.sh
+_bb_prefix="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/software/install"
+case ":$PATH:" in
+  *":$_bb_prefix/bin:"*) ;;
+  *) export PATH="$_bb_prefix/bin:$PATH" ;;
+esac
+# lib/ holds libminizinc-eval and the blackbox libraries.
+case ":${LD_LIBRARY_PATH:-}:" in
+  *":$_bb_prefix/lib:"*) ;;
+  *) export LD_LIBRARY_PATH="$_bb_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+esac
+unset _bb_prefix
+EOF
+
+# A full build ends by checking that the result can actually run the experiments.
+if [[ $# -eq 0 ]]; then
+  "${SOFTWARE}/check.sh"
+fi

@@ -1,0 +1,112 @@
+# MiniZinc blackbox experiments
+
+Experiments for blackbox constraints and MiniZinc-defined propagators. Each
+experiment runs locally or as a SLURM array job, and its analysis is a separate
+step that reads only the raw result files.
+
+| directory      | experiment                                                                  |
+|----------------|-----------------------------------------------------------------------------|
+| `windfarm/`    | Discrete wind farm layout (IEA37 Case Study 1), with a PyWake wake model as the blackbox objective. MiniZinc (Gecode, Chuffed) against generic blackbox optimisers. |
+| `gini-spread/` | Fair jobshop scheduling with Gini and Spread (Ek et al., CP 2022). Four Chuffed implementations of the two constraints: decomposition, a bounds propagator written in MiniZinc, a C++ value blackbox, and Ek et al.'s native propagator. |
+| `software/`    | The pinned solver stack, and the build script for it. |
+
+## Pinned software
+
+All solver software is in the repository as squashed git subtrees, so a
+commit of this repository fixes the exact source of every binary:
+
+| path                   | upstream                                   | version                |
+|------------------------|--------------------------------------------|------------------------|
+| `software/minizinc`    | github.com/MiniZinc/libminizinc            | 2.11.0 (`aac81d5`)     |
+| `software/gecode`      | github.com/Gecode/gecode                   | 6.6.0 (`5bb63ff`)      |
+| `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
+| `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
+
+Two more components are this repository's own code, not subtrees:
+
+- `software/mzn-eval`: the MiniZinc evaluator library. It lets C++ call a
+  MiniZinc function, and it is how a propagator written in MiniZinc runs inside
+  a solver. It is not part of any MiniZinc release. It is ported to 2.11 from
+  Guido Tack's version on the February 2026 `feat/blackbox` branch.
+- `gini-spread/blackboxes`: the Gini and Spread blackbox libraries.
+
+The Python packages are pinned by `uv.lock`, and mzn-bench is pinned to a
+commit in `pyproject.toml`.
+
+To move a dependency to another version (one squashed commit):
+
+```sh
+./software/update.sh minizinc 2.11.1
+```
+
+## Set-up
+
+On each machine (on a cluster, on the login node, in a checkout on shared
+storage):
+
+```sh
+./software/install.sh        # build everything into software/install; takes a while
+source ./env.sh              # written by install.sh: PATH and library path
+uv sync                      # Python environment
+make -C windfarm shim
+(cd windfarm && uv run python gen_data.py windfarm)   # wind farm instances
+make check                   # software, wind farm and Gini/Spread checks
+```
+
+Generate the wind farm instances before `make check`. Without them, the wind
+farm configuration tests skip instead of fail.
+
+The build needs CMake 3.20 or later and a C++17 compiler. MiniZinc's
+configure step downloads three dependencies (tree-sitter, tree-feller and
+mimalloc), each pinned by a SHA-256 hash, so the build needs network access.
+
+`install.sh` also writes two machine-specific files that are not in git:
+`env.sh`, and `gini-spread/models/blackbox_libs.mzn` with the absolute paths of
+the blackbox libraries. A checkout copied to another machine must run
+`install.sh` again.
+
+## Running
+
+Every run command works locally as is. Add `--slurm` to submit a SLURM array
+job instead, and say where it goes:
+
+```sh
+export BB_SLURM_PARTITION=<partition>        # and/or
+export BB_SLURM_NODELIST=<node>[,<node>...]
+```
+
+Without either, `--slurm` refuses to start: mzn-bench would otherwise run the
+whole set on the login node.
+
+### Wind farm
+
+```sh
+cd windfarm
+make shim
+uv run python gen_data.py windfarm                          # instances; once per machine
+uv run python bench.py windfarm mzn --slurm --timeout 900
+uv run python bench.py windfarm baselines --slurm --timeout 900
+make analyse                                                # after all jobs finish
+```
+
+Read `windfarm/README.md` and `windfarm/FINDINGS.md` before changing the
+MiniZinc side: several failure modes of the interface are silent.
+
+### Gini and Spread
+
+```sh
+cd gini-spread
+uv run python bench.py MinDis --slurm       # 320 instances x 4 configurations, 20 min each
+uv run python bench.py MaxEff --slurm
+uv run python analysis.py                   # after all jobs finish
+```
+
+The instance lists (`instances/*.csv`) and bound files are in git.
+`make_instances.py` regenerates them.
+
+## Results
+
+Raw results go to `<experiment>/results/`, one YAML file per run, and are not
+in git. The analysis step writes the aggregated CSVs, tables and figures next
+to them (wind farm: `windfarm/paper/`). Nothing in a run command aggregates, so
+you can redraw a figure without running the experiment again.
