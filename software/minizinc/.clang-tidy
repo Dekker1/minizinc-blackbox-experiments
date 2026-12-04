@@ -1,0 +1,72 @@
+---
+Checks: '-*,
+  bugprone-*,
+  -bugprone-derived-method-shadowing-base-method,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  modernize-avoid-bind,
+  modernize-concat-nested-namespaces,
+  modernize-deprecated-headers,
+  modernize-deprecated-ios-base-aliases,
+  modernize-loop-convert,
+  modernize-make-shared,
+  modernize-make-unique,
+  modernize-pass-by-value,
+  modernize-redundant-void-arg,
+  modernize-replace-auto-ptr,
+  modernize-replace-random-shuffle,
+  modernize-shrink-to-fit,
+  modernize-type-traits,
+  modernize-unary-static-assert,
+  modernize-use-auto,
+  modernize-use-emplace,
+  modernize-use-noexcept,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-transparent-functors,
+  modernize-use-uncaught-exceptions,
+  performance-*,
+  -performance-enum-size,
+  -performance-no-int-to-ptr,
+  readability-*,
+  -readability-use-anyofallof,
+  -readability-magic-numbers,
+  -readability-function-cognitive-complexity,
+  -readability-suspicious-call-argument,
+  -readability-identifier-length,
+  -readability-simplify-boolean-expr,
+  -readability-math-missing-parentheses,
+  -readability-avoid-nested-conditional-operator,
+  -readability-use-std-min-max,
+  -readability-enum-initial-value,
+'
+# magic-numbers: Allow the usage of direct number literals in expressions
+# congitive-complexity: Do not check function complexity (TODO?)
+# enum-size: Smaller enum base types would change struct layouts and make enums print as
+#   characters, for little gain (the hot enums are stored in bit fields)
+# no-int-to-ptr: The AST deliberately tags pointers (unboxed values, tagged declarations)
+WarningsAsErrors:  '*'
+HeaderFilterRegex: 'include/minizinc/[A-Za-z].*'
+FormatStyle: file
+CheckOptions:
+  - key:        readability-identifier-naming.ClassCase
+    value:      CamelCase
+  - key:        readability-identifier-naming.StructCase
+    value:      CamelCase
+  - key:        readability-identifier-naming.MethodCase
+    value:      camelBack
+  - key:        readability-identifier-naming.ClassMethodCase
+    value:      camelBack
+  - key:        readability-identifier-naming.FunctionCase
+    value:      lower_case
+  - key:        readability-identifier-naming.MemberCase
+    value:      camelBack
+  - key:        readability-identifier-naming.PrivateMemberCase
+    value:      camelBack
+  - key:        readability-identifier-naming.PrivateMemberPrefix
+    value:      _
+  - key:        readability-identifier-naming.ProtectedMemberCase
+    value:      camelBack
+  - key:        readability-identifier-naming.ProtectedMemberPrefix
+    value:      _
+...
