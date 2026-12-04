@@ -19,6 +19,10 @@ check() { # check <description> <command...>
 
 echo "software in ${PREFIX}:"
 check "minizinc is 2.11.0" sh -c 'minizinc --version | grep -q "version 2.11.0"'
+# The harness loads these with Python's json, which is stricter than MiniZinc.
+for msc in "${PREFIX}"/share/minizinc/solvers/*.msc; do
+  check "$(basename "${msc}") is valid JSON" python3 -m json.tool "${msc}"
+done
 for id in org.gecode.gecode org.chuffed.chuffed org.chuffed.chuffed_ek; do
   check "solver ${id} is registered" sh -c "minizinc --solvers | grep -q '(${id},'"
 done

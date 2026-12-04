@@ -68,7 +68,15 @@ build gecode "${SOFTWARE}/gecode" \
   -DGECODE_ENABLE_CPPROFILER=OFF -DGECODE_ENABLE_MPFR=OFF
 }
 
-step_chuffed() { build chuffed "${SOFTWARE}/chuffed"; }
+# Chuffed's chuffed.msc ends a list with a trailing comma. MiniZinc accepts
+# it; Python's json does not, and mzn-bench loads a job's solver config with
+# minizinc.Solver.load. Drop the comma.
+strict_json() { perl -0pi -e 's/,(\s*[\]}])/$1/g' "$@"; }
+
+step_chuffed() {
+build chuffed "${SOFTWARE}/chuffed"
+strict_json "${PREFIX}/share/minizinc/solvers/chuffed.msc"
+}
 
 step_chuffed_ek() {
 # Ek's Chuffed installs under the same names as Chuffed (fzn-chuffed,
@@ -100,6 +108,7 @@ sed \
   -e 's#"executable": "[^"]*"#"executable": "../../../bin/fzn-chuffed_ek"#' \
   "${EK_PREFIX}/share/minizinc/solvers/chuffed.msc" \
   > "${PREFIX}/share/minizinc/solvers/chuffed_ek.msc"
+strict_json "${PREFIX}/share/minizinc/solvers/chuffed_ek.msc"
 }
 
 step_mzn_eval() { build mzn-eval "${SOFTWARE}/mzn-eval"; }
