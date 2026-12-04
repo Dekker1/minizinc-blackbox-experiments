@@ -18,7 +18,7 @@ commit of this repository fixes the exact source of every binary:
 | path                   | upstream                                   | version                |
 |------------------------|--------------------------------------------|------------------------|
 | `software/minizinc`    | github.com/MiniZinc/libminizinc            | 2.11.0 (`aac81d5`)     |
-| `software/gecode`      | github.com/Gecode/gecode                   | 6.6.1 (`e845768`)      |
+| `software/gecode`      | github.com/Gecode/gecode                   | 6.6.2 (`f4f0058`)      |
 | `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
 

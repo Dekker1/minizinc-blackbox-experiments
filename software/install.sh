@@ -7,7 +7,7 @@
 #
 # What is built, in order:
 #   minizinc    MiniZinc 2.11.0 (compiler, libmzn and its headers)
-#   gecode      Gecode 6.6.1 (fzn-gecode)
+#   gecode      Gecode 6.6.2 (fzn-gecode)
 #   chuffed     Chuffed 0.14.0 (fzn-chuffed)
 #   chuffed-ek  Ek's Chuffed with native Gini/Spread propagators, installed as
 #               the separate solver org.chuffed.chuffed_ek (fzn-chuffed_ek)

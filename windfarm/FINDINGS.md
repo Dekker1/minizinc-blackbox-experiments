@@ -1,7 +1,7 @@
 > **Note (December 2026).** These findings were measured on the MiniZinc 2.10.x
 > binary bundles, in the paper repository's `experiments/` folder, which also
 > held the FJSSP-W and table allocation benchmarks. This repository builds
-> MiniZinc 2.11.0, Gecode 6.6.1 and Chuffed 0.14.0 from source (see the
+> MiniZinc 2.11.0, Gecode 6.6.2 and Chuffed 0.14.0 from source (see the
 > top-level README), so #17 (which bundle to download) no longer applies.
 >
 > Gecode 6.6.1 fixes #2. On macOS, a trivial Python value blackbox over

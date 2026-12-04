@@ -32,8 +32,8 @@ resolves_to_prefix() {
 
 echo "software in ${PREFIX}:"
 check "minizinc is 2.11.0" sh -c 'minizinc --version | grep -q "version 2.11.0"'
-check "gecode is 6.6.1" \
-  grep -q '"version": "6.6.1"' "${PREFIX}/share/minizinc/solvers/gecode.msc"
+check "gecode is 6.6.2" \
+  grep -q '"version": "6.6.2"' "${PREFIX}/share/minizinc/solvers/gecode.msc"
 # The harness loads these with Python's json, which is stricter than MiniZinc.
 for msc in "${PREFIX}"/share/minizinc/solvers/*.msc; do
   check "$(basename "${msc}") is valid JSON" python3 -m json.tool "${msc}"
