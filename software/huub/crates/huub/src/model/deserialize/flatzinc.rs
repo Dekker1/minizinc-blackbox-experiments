@@ -28,6 +28,9 @@ use crate::{
 		BoolPropagationActions, BoolSimplificationActions, IntSimplificationActions,
 		PropagationActions, ReasoningEngine,
 	},
+	constraints::blackbox::{
+		BlackboxBounds, BlackboxInstance, BlackboxLibrary, BlackboxValue, parse_blueprint,
+	},
 	lower::{Lowerer, LowererComplete, LoweringError},
 	model::{
 		Model,
@@ -119,6 +122,10 @@ pub enum ConstraintIdent {
 	ArrayVarBoolElement,
 	/// "array_var_int_element"
 	ArrayVarIntElement,
+	/// "huub_blackbox"
+	Blackbox,
+	/// "huub_blackbox_bounds"
+	BlackboxBounds,
 	/// "bool2int"
 	Bool2Int,
 	/// "bool_clause"
@@ -243,6 +250,8 @@ pub enum FlatZincError {
 	/// Error that occurred when constructing the [`Model`] object or
 	/// translating it to a [`Solver`](crate::solver::Solver) object.
 	ReformulationError(LoweringError),
+	/// Error while setting up a blackbox propagator.
+	Blackbox(String),
 }
 
 #[derive(Clone, Debug)]
@@ -442,6 +451,8 @@ impl ConstraintIdent {
 			Self::ArrayIntMinimum => "huub_array_int_minimum",
 			Self::ArrayVarBoolElement => "array_var_bool_element",
 			Self::ArrayVarIntElement => "array_var_int_element",
+			Self::Blackbox => "huub_blackbox",
+			Self::BlackboxBounds => "huub_blackbox_bounds",
 			Self::Bool2Int => "bool2int",
 			Self::BoolClause => "bool_clause",
 			Self::BoolClauseReif => "huub_bool_clause_reif",
@@ -507,6 +518,8 @@ impl TryFrom<&str> for ConstraintIdent {
 			"array_int_element" => Ok(Self::ArrayIntElement),
 			"array_var_bool_element" => Ok(Self::ArrayVarBoolElement),
 			"array_var_int_element" => Ok(Self::ArrayVarIntElement),
+			"huub_blackbox" => Ok(Self::Blackbox),
+			"huub_blackbox_bounds" => Ok(Self::BlackboxBounds),
 			"bool2int" => Ok(Self::Bool2Int),
 			"bool_clause" => Ok(Self::BoolClause),
 			"bool_eq" => Ok(Self::BoolEq),
@@ -600,6 +613,7 @@ impl Display for FlatZincError {
 			Self::ReformulationError(err) => {
 				write!(f, "error reformulating generated model `{err}'")
 			}
+			Self::Blackbox(msg) => write!(f, "blackbox: {msg}"),
 		}
 	}
 }
@@ -882,6 +896,66 @@ impl<'a> FznModelBuilder<'a> {
 			"ignore unsupported search annotation"
 		);
 		Ok((Vec::new(), Vec::new()))
+	}
+
+	/// Create the blackbox instance described by the `blackbox_dll` annotation
+	/// of a blackbox constraint, marking the annotation as used.
+	fn blackbox_instance(
+		ann: &[Annotation<FznIdent>],
+		ann_used: &mut [bool],
+	) -> Result<BlackboxInstance, FlatZincError> {
+		let mut source = None;
+		for (i, a) in ann.iter().enumerate() {
+			let Annotation::Call(AnnotationCall { id, args }) = a else {
+				continue;
+			};
+			let id = id.to_string();
+			if id != "blackbox_dll" && id != "blackbox_exec" {
+				continue;
+			}
+			if source.is_some() {
+				return Err(FlatZincError::Blackbox(
+					"constraint has multiple blackbox source annotations".to_owned(),
+				));
+			}
+			ann_used[i] = true;
+			if id == "blackbox_exec" {
+				return Err(FlatZincError::Blackbox(
+					"`blackbox_exec' is not supported by huub, use `blackbox_dll'".to_owned(),
+				));
+			}
+			let bad = || {
+				FlatZincError::Blackbox(
+					"malformed `blackbox_dll' annotation, expected (string, [string])".to_owned(),
+				)
+			};
+			let [path, arr] = args.as_slice() else {
+				return Err(bad());
+			};
+			let AnnotationArgument::Literal(AnnotationLiteral::String(path)) = path else {
+				return Err(bad());
+			};
+			let lits: &[AnnotationLiteral<FznIdent>] = match arr {
+				AnnotationArgument::Array(v) => v,
+				AnnotationArgument::ArrayNamed(_) => return Err(bad()),
+				AnnotationArgument::Literal(_) => return Err(bad()),
+			};
+			let strs: Vec<String> = lits
+				.iter()
+				.map(|l| match l {
+					AnnotationLiteral::String(s) => Ok(s.clone()),
+					_ => Err(bad()),
+				})
+				.try_collect()?;
+			source = Some((path.clone(), strs));
+		}
+		let Some((path, args)) = source else {
+			return Err(FlatZincError::Blackbox(
+				"constraint lacks a `blackbox_dll' annotation".to_owned(),
+			));
+		};
+		let lib = BlackboxLibrary::load(&path).map_err(FlatZincError::Blackbox)?;
+		lib.instantiate(&args).map_err(FlatZincError::Blackbox)
 	}
 
 	/// Check whether an annotation atom is present in the given list of
@@ -1543,6 +1617,44 @@ impl<'a> FznModelBuilder<'a> {
 					let val = self.arg_bool(val)?;
 
 					self.prb.element(arr).index(idx).result(val).post()?;
+				}
+				ConstraintIdent::Blackbox => {
+					let [inputs, outputs] = c.args.as_slice() else {
+						return num_args_err(2);
+					};
+					let inputs: Vec<_> = self
+						.arg_array(inputs)?
+						.iter()
+						.map(|l| self.lit_int(l))
+						.try_collect()?;
+					let outputs: Vec<_> = self
+						.arg_array(outputs)?
+						.iter()
+						.map(|l| self.lit_int(l))
+						.try_collect()?;
+					let instance = Self::blackbox_instance(&c.ann, &mut ann_used)?;
+					self.prb
+						.post_constraint(BlackboxValue::new(inputs, outputs, instance))?;
+				}
+				ConstraintIdent::BlackboxBounds => {
+					let [vars, flat_reason] = c.args.as_slice() else {
+						return num_args_err(2);
+					};
+					let vars: Vec<_> = self
+						.arg_array(vars)?
+						.iter()
+						.map(|l| self.lit_int(l))
+						.try_collect()?;
+					let flat_reason: Vec<_> = self
+						.arg_array(flat_reason)?
+						.iter()
+						.map(|l| self.par_int(l))
+						.try_collect()?;
+					let blueprint =
+						parse_blueprint(vars.len(), &flat_reason).map_err(FlatZincError::Blackbox)?;
+					let instance = Self::blackbox_instance(&c.ann, &mut ann_used)?;
+					self.prb
+						.post_constraint(BlackboxBounds::new(vars, blueprint, instance))?;
 				}
 				ConstraintIdent::ArrayVarIntElement => {
 					let [idx, arr, val] = c.args.as_slice() else {

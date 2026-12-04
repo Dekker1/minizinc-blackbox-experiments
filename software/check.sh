@@ -8,7 +8,9 @@ export PATH="${PREFIX}/bin:${PATH}"
 # As env.sh does: the pinned solver configs come before any others.
 export MZN_SOLVER_PATH="${PREFIX}/share/minizinc/solvers${MZN_SOLVER_PATH:+:${MZN_SOLVER_PATH}}"
 fail=0
-SOLVERS="org.gecode.gecode org.chuffed.chuffed org.chuffed.chuffed_ek"
+SOLVERS="org.gecode.gecode org.chuffed.chuffed org.chuffed.chuffed_ek solutions.huub.blackbox-poc"
+# The solvers that implement MiniZinc's blackbox interface.
+BLACKBOX_SOLVERS="org.gecode.gecode org.chuffed.chuffed solutions.huub.blackbox-poc"
 check() { # check <description> <command...>
   local what=$1; shift
   if out=$("$@" 2>&1); then
@@ -49,9 +51,40 @@ for id in ${SOLVERS}; do
   check "solver ${id} resolves to ${PREFIX}" resolves_to_prefix "${id}" "${probe}.mzn"
   check "solver ${id} solves a model" sh -c "minizinc --solver ${id} ${probe}.mzn | grep -q 'x = 3'"
 done
-rm -f "${probe}" "${probe}.mzn"
+
+# A value blackbox (software/probe/bbprobe.c, y = (3*x1*x1 + x2) mod 13) must
+# be called and its output used: once with fixed inputs, where y = 1, and
+# inside an optimisation search, whose optimum is 32.
+ext=so
+[[ "$(uname -s)" == Darwin ]] && ext=dylib
+bb="blackbox_dll(\"${PREFIX}/lib/libbbprobe.${ext}\", [\"3\", \"13\"])"
+cat > "${probe}-bb.mzn" <<MZN
+include "experimental/blackbox.mzn";
+var 0..9: x;
+var 0..12: y;
+constraint x = 2;
+constraint blackbox([x, x], [], [y], []) :: ${bb};
+solve satisfy;
+MZN
+cat > "${probe}-bbopt.mzn" <<MZN
+include "experimental/blackbox.mzn";
+include "globals.mzn";
+array[1..4] of var 0..9: x;
+array[1..3] of var 0..12: y;
+constraint forall(k in 1..3)(blackbox([x[k], x[k + 1]], [], [y[k]], []) :: ${bb});
+constraint alldifferent(y) /\\ sum(x) >= 17;
+solve maximize sum(y) - x[1];
+output ["objective = \\(sum(y) - x[1])\\n"];
+MZN
+for id in ${BLACKBOX_SOLVERS}; do
+  check "solver ${id} calls a value blackbox" \
+    sh -c "minizinc --solver ${id} ${probe}-bb.mzn | grep -q 'y = 1'"
+  check "solver ${id} optimises through a value blackbox" \
+    sh -c "minizinc --solver ${id} ${probe}-bbopt.mzn | grep 'objective' | tail -n 1 | grep -q 'objective = 32'"
+done
+rm -f "${probe}" "${probe}.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn"
 check "MiniZinc evaluator (test_mzn_eval)" test_mzn_eval
-for lib in gini_bb spread_bb gini_val spread_val; do
+for lib in gini_bb spread_bb gini_val spread_val bbprobe; do
   check "blackbox library ${lib}" sh -c "ls ${PREFIX}/lib/lib${lib}.* >/dev/null"
 done
 [[ ${fail} -eq 0 ]] || { echo "the installed software cannot run the experiments" >&2; exit 1; }

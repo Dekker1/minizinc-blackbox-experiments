@@ -1,5 +1,6 @@
 //! Module containing the definitions for propagators and their implementations.
 
+pub mod blackbox;
 pub mod bool_array_element;
 pub mod cumulative;
 pub mod disjunctive;

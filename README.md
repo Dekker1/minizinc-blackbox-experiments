@@ -21,6 +21,7 @@ commit of this repository fixes the exact source of every binary:
 | `software/gecode`      | github.com/Gecode/gecode                   | 6.6.2 (`f4f0058`)      |
 | `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
+| `software/huub`        | github.com/huub-solver/huub, plus a local blackbox patch | 100.1.0 (`3b8a437`)    |
 
 Two more components are this repository's own code, not subtrees:
 
@@ -29,6 +30,34 @@ Two more components are this repository's own code, not subtrees:
   a solver. It is not part of any MiniZinc release. It is ported to 2.11 from
   Guido Tack's version on the February 2026 `feat/blackbox` branch.
 - `gini-spread/blackboxes`: the Gini and Spread blackbox libraries.
+
+### Huub with blackbox support
+
+Stock Huub has no blackbox support. `software/huub` is upstream Huub 100.1.0
+with one local commit on top. That commit is a proof of concept that adds
+MiniZinc's `blackbox_dll` interface: bounds and value propagators, whose
+explanations are built lazily from the reason blueprint. The solver is
+installed as `solutions.huub.blackbox-poc`, so it cannot be confused with stock
+Huub on the same machine. `./software/update.sh huub <ref>` moves the upstream
+part; the local patch then has to be carried over by hand.
+
+Limitations of the proof of concept:
+
+- It supports `blackbox_dll` with integer variables only. `blackbox_exec` and
+  float blackboxes are rejected.
+- Huub passes 64-bit bounds. A variable without a declared domain reaches the
+  library with the full 64-bit range, so library code such as `ub + d` can
+  overflow where Gecode and Chuffed would pass 32-bit bounds. Outputs are not
+  range-checked.
+- A crash in the library takes Huub down with it. If a blueprint leaves out a
+  bound that an output depends on, Huub produces unsound learned clauses, as in
+  Chuffed.
+
+Stock Huub 100.1.0 has a bug of its own. On one instance of the energy
+benchmark, which a later PR brings in (plain table model, free search), it
+prints an intermediate solution with two overlapping rectangles. The proof of
+concept prints the same solutions, so the bug is not in the patch. The instance
+has not been minimised yet.
 
 The Python packages are pinned by `uv.lock`, and mzn-bench is pinned to a
 commit in `pyproject.toml`.
@@ -59,6 +88,9 @@ farm configuration tests skip instead of fail.
 The build needs CMake 3.20 or later and a C++17 compiler. MiniZinc's
 configure step downloads three dependencies (tree-sitter, tree-feller and
 mimalloc), each pinned by a SHA-256 hash, so the build needs network access.
+Huub needs Rust 1.85 or later (it uses edition 2024) and `cargo` on PATH. Its
+crate dependencies come from crates.io at the versions in
+`software/huub/Cargo.lock`.
 
 `install.sh` also writes two machine-specific files that are not in git:
 `env.sh`, and `gini-spread/models/blackbox_libs.mzn` with the absolute paths of

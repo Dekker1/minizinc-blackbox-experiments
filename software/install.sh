@@ -11,8 +11,11 @@
 #   chuffed     Chuffed 0.14.0 (fzn-chuffed)
 #   chuffed-ek  Ek's Chuffed with native Gini/Spread propagators, installed as
 #               the separate solver org.chuffed.chuffed_ek (fzn-chuffed_ek)
+#   huub        Huub 100.1.0 with the blackbox proof of concept, installed as
+#               the solver solutions.huub.blackbox-poc (needs cargo)
 #   mzn-eval    our MiniZinc evaluator library (not a subtree, see its README)
 #   gini-spread/blackboxes  the Gini/Spread blackbox libraries
+#   probe       the value blackbox software/check.sh calls through each solver
 #
 #   ./software/install.sh gecode chuffed   # rebuild only some components
 #
@@ -111,6 +114,29 @@ sed \
 strict_json "${PREFIX}/share/minizinc/solvers/chuffed_ek.msc"
 }
 
+# Huub is a Cargo workspace, not CMake. --locked builds exactly Cargo.lock;
+# the crates come from crates.io, so this step needs network access.
+step_huub() {
+echo "==> huub"
+command -v cargo >/dev/null || { echo "error: cargo is required for Huub" >&2; exit 1; }
+local manifest="${SOFTWARE}/huub/Cargo.toml" target="${BUILD}/huub"
+mkdir -p "${PREFIX}/bin" "${PREFIX}/share/minizinc/solvers"
+cargo build --release --locked -p huub-cli --manifest-path "${manifest}" \
+  --target-dir "${target}" ${JOBS:+-j "${JOBS}"}
+install -m 755 "${target}/release/huub" "${PREFIX}/bin/huub"
+rm -rf "${PREFIX}/share/minizinc/huub"
+cp -R "${SOFTWARE}/huub/share/minizinc/huub" "${PREFIX}/share/minizinc/huub"
+# Huub's own generator writes the solver config, with every Huub option as an
+# extra flag and paths relative to the config file. A separate id keeps it
+# apart from a stock Huub installed elsewhere on the machine.
+local msc="${BUILD}/huub/huub.msc"
+cargo run --release --locked -p xtask --manifest-path "${manifest}" \
+  --target-dir "${target}" -- mzn-config --output-path "${msc}" >/dev/null
+sed -e 's/"id": "[^"]*"/"id": "solutions.huub.blackbox-poc"/' \
+  -e 's/"name": "[^"]*"/"name": "Huub (blackbox PoC)"/' \
+  "${msc}" > "${PREFIX}/share/minizinc/solvers/huub.msc"
+}
+
 step_mzn_eval() { build mzn-eval "${SOFTWARE}/mzn-eval"; }
 step_blackboxes() {
   build gini-spread-blackboxes "${ROOT}/gini-spread/blackboxes"
@@ -129,7 +155,15 @@ step_blackboxes() {
   } > "${ROOT}/gini-spread/models/blackbox_libs.mzn"
 }
 
-ALL=(minizinc gecode chuffed chuffed_ek mzn_eval blackboxes)
+step_probe() {
+  echo "==> probe"
+  local flags=(-shared -fPIC) ext=so
+  [[ "$(uname -s)" == Darwin ]] && flags=(-dynamiclib) && ext=dylib
+  mkdir -p "${PREFIX}/lib"
+  cc -O2 "${flags[@]}" -o "${PREFIX}/lib/libbbprobe.${ext}" "${SOFTWARE}/probe/bbprobe.c"
+}
+
+ALL=(minizinc gecode chuffed chuffed_ek huub mzn_eval blackboxes probe)
 STEPS=("${@:-${ALL[@]}}")
 for step in "${STEPS[@]}"; do
   step=${step//-/_}
