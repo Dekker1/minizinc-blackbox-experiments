@@ -1,10 +1,19 @@
 > **Note (December 2026).** These findings were measured on the MiniZinc 2.10.x
 > binary bundles, in the paper repository's `experiments/` folder, which also
 > held the FJSSP-W and table allocation benchmarks. This repository builds
-> MiniZinc 2.11.0, Gecode 6.6.0 and Chuffed 0.14.0 from source (see the
-> top-level README), so #17 (which bundle to download) no longer applies. The
-> other findings have not been measured again on 2.11.0, except the interface
-> checks in `smoketest/run.sh`, which all pass.
+> MiniZinc 2.11.0, Gecode 6.6.1 and Chuffed 0.14.0 from source (see the
+> top-level README), so #17 (which bundle to download) no longer applies.
+>
+> Gecode 6.6.1 fixes #2. On macOS, a trivial Python value blackbox over
+> `blackbox_exec` now answers 162 219 calls in 10 seconds from a single process;
+> Gecode 6.6.0 answered 168 calls from 168 processes on the same model. It is
+> not the model #2 measured, so these rates do not compare with #2's. The
+> Linux error quoted in #18 no longer exists in Gecode's source, which now runs
+> exec blackboxes through a POSIX process backend, but exec mode has not been
+> measured again on Linux. The experiments still go through `bb/bbshim.c` and
+> `blackbox_dll`, which never depended on Gecode's exec mode. Finding #25 is
+> new; the rest have not been measured again on 2.11.0, though the interface
+> checks in `smoketest/run.sh` all pass.
 
 # Interface findings
 
