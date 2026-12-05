@@ -14,6 +14,7 @@ step that reads only the raw result files.
 | `packing/`     | Consecutive squares in the smallest square, in fixed rectangles from the literature and minimizing partridge packing. Placement-order and wasted-space blackboxes, compared with the strongest plain models in Gecode, Chuffed, Huub and CP-SAT. |
 | `dispersion/`  | p-dispersion with distance constraints on the published instances of Iosif et al. (CP 2026). A pairwise minimum-distance blackbox against the shared-table formulation, with peak memory as the headline, in Gecode, Chuffed, Huub and CP-SAT. |
 | `queueing/`    | Queueing control (Terekhov and Beck, JAIR 2008) on instances redrawn with the paper's generator. A blackbox that bounds the expected waiting time and back-room staffing of a policy, against Gecode's float models and a table of every policy, in Gecode, Chuffed, Huub and CP-SAT. |
+| `lp-relaxation/` | Multidimensional knapsack and generalised assignment on OR-Library instances. A HiGHS LP-relaxation blackbox (safe bound, Farkas infeasibility, reduced-cost fixing), compared with plain models that include a root-LP reduced-cost cut, in Gecode, Chuffed, Huub and CP-SAT. |
 | `software/`    | The pinned solver stack, and the build script for it. |
 | `common/`      | The shared harness: pinned and measured solvers, scheduling on top of mzn-bench, and the collector that turns a run set into one table. See `common/README.md`. |
 | `report/`      | The LIPIcs class, preamble, stack bibliography and preliminary-report template shared by all reports. See `report/README.md`. |
@@ -31,6 +32,7 @@ commit of this repository fixes the exact source of every binary:
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
 | `software/huub`        | github.com/huub-solver/huub, plus two local patches | 100.1.0 (`3b8a437`)    |
 | `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
+| `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), the LP solver of `lp-relaxation/` | 1.16.0 (`f3f113d`) |
 
 The remaining components are this repository's own code, not subtrees:
 
@@ -45,6 +47,8 @@ The remaining components are this repository's own code, not subtrees:
 - `packing/blackboxes`: the square-packing blackbox library.
 - `dispersion/blackboxes`: the p-dispersion blackbox library.
 - `queueing/blackboxes`: the queueing-control blackbox library.
+- `lp-relaxation/blackboxes`: the LP-relaxation blackbox library, linked
+  against `software/highs`.
 
 ### Huub with blackbox support
 
@@ -157,8 +161,10 @@ versions, and takes about 500 MB in `software/build`.
 `env.sh`, plus `gini-spread/models/blackbox_libs.mzn`,
 `transitions/models/blackbox_libs.mzn`, `relu/models/blackbox_libs.mzn`,
 `energy/models/blackbox_libs.mzn`, `packing/models/blackbox_libs.mzn`,
-`dispersion/models/blackbox_libs.mzn` and `queueing/models/blackbox_libs.mzn`
-with the absolute paths of the blackbox libraries. If you copy a checkout to another machine, run `install.sh` again.
+`dispersion/models/blackbox_libs.mzn`, `queueing/models/blackbox_libs.mzn`
+and `lp-relaxation/models/blackbox_libs.mzn` with the absolute paths of the
+blackbox libraries. If you copy a checkout to another machine, run
+`install.sh` again.
 
 MiniZinc also finds solvers in `~/.minizinc`, in the directories listed in the
 user's `Preferences.json` and in system directories such as Homebrew's. When
@@ -280,6 +286,18 @@ uv run python queueing/analysis.py --name prelim --run-set prelim --report queue
 
 `queueing/README.md` describes the formulations, the float printing
 workaround, the instances and the checks.
+
+### LP relaxation
+
+```sh
+uv run python lp-relaxation/instances/published.py prepare     # download and convert; once per machine
+uv run python lp-relaxation/bench.py main --name final --slurm
+uv run python lp-relaxation/bench.py ablation --name final --slurm
+uv run python lp-relaxation/analysis.py --name final --report lp-relaxation/report/data
+```
+
+`lp-relaxation/README.md` describes the models, the blackbox, the instances,
+the preliminary local run and the checks.
 
 ## Results
 

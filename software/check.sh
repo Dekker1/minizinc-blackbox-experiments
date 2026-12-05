@@ -119,6 +119,8 @@ for id in ${BLACKBOX_SOLVERS}; do
 done
 rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn" "${probe}-bbmissing.mzn"
 check "MiniZinc evaluator (test_mzn_eval)" test_mzn_eval
+# The LP solver behind the lp-relaxation blackbox (software/probe/highs_lp.py).
+check "HiGHS 1.16.0 loads and solves an LP" python3 "${SOFTWARE}/probe/highs_lp.py" "${PREFIX}"
 for lib in gini_bb spread_bb gini_val spread_val bbprobe; do
   check "blackbox library ${lib}" sh -c "ls ${PREFIX}/lib/lib${lib}.* >/dev/null"
 done

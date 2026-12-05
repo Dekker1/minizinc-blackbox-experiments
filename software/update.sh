@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 
-name=${1:?usage: update.sh <minizinc|gecode|chuffed|chuffed-ek|huub|or-tools> <tag, branch or commit>}
+name=${1:?usage: update.sh <minizinc|gecode|chuffed|chuffed-ek|huub|or-tools|highs> <tag, branch or commit>}
 ref=${2:?usage: update.sh <component> <tag, branch or commit>}
 case "${name}" in
   minizinc)   remote=https://github.com/MiniZinc/libminizinc.git ;;
@@ -18,6 +18,7 @@ case "${name}" in
   chuffed-ek) remote=https://github.com/aekh/chuffed.git ;;
   huub)       remote=https://github.com/huub-solver/huub.git ;;
   or-tools)   remote=https://github.com/google/or-tools.git ;;
+  highs)      remote=https://github.com/ERGO-Code/HiGHS.git ;;
   *) echo "unknown component: ${name}" >&2; exit 1 ;;
 esac
 git subtree pull --prefix "software/${name}" "${remote}" "${ref}" --squash \

@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Run the LP-relaxation experiment, locally or on SLURM.
+
+    uv run python lp-relaxation/bench.py main --name final --slurm
+    uv run python lp-relaxation/bench.py ablation --name final --slurm
+    uv run python lp-relaxation/bench.py main --name prelim --sets cb1 --settings gecode
+    uv run python lp-relaxation/bench.py main --name try --dry-run
+
+Run `instances/published.py prepare` first. A model key names a model and
+its variant (MODELS); a configuration is a solver with fixed or free search
+(SETTINGS). The two run sets:
+
+- `main`: every configuration on `plain` and `rootcut` (the plain models
+  without and with the root cut) and `lp` and `lp-noroot` (the blackbox
+  with reduced-cost fixing and a warm start, with and without the root
+  cut). `lp-noroot` against `plain` and `lp` against `rootcut` are the
+  like-for-like pairs.
+- `ablation`: `lp-bound` (the LP bound only, no reduced-cost fixing) and
+  `lp-cold` (every call starts from scratch), each against `lp` of `main`.
+
+Every model with the blackbox has the search annotations of its plain
+model; free search lets the solver ignore them. The instances are those of
+`--sets` (default: all) with at most MAX_COLUMNS LP columns, since the
+blackbox's reason blueprint has about 4 n^2 entries for n columns and
+compiling it takes 74 s and 1.9 GB at n = 1000 (README.md). The limit is 180
+s, compilation included.
+
+Raw results go to lp-relaxation/results/<name>/<run set>/<configuration>/.
+analysis.py reads them. With --slurm, set BB_SLURM_PARTITION and/or
+BB_SLURM_NODELIST.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import sys
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+
+from mzn_bench import Configuration
+
+from common import bench, solvers
+
+HERE = Path(__file__).resolve().parent
+MODELS_DIR = HERE / "models"
+VARIANTS_DIR = MODELS_DIR / "variants"
+INSTANCES_DIR = HERE / "instances"
+RESULTS = HERE / "results"
+
+sys.path.insert(0, str(INSTANCES_DIR))
+import lpstats
+import published
+
+MEM_CAP_MB = 8_000
+TIMEOUT_S = 180
+MAX_COLUMNS = 1000
+
+
+@dataclass(frozen=True)
+class Model:
+    """A model key: the blackbox add-on or not, and the variant data files."""
+
+    lp: bool
+    variants: tuple[str, ...]
+    description: str
+
+
+MODELS = {
+    "plain": Model(False, (), "plain model"),
+    "rootcut": Model(False, ("rootcut",), "plain model with the root cut"),
+    "lp": Model(True, ("rootcut",), "root cut and LP: reduced-cost fixing, warm start"),
+    "lp-noroot": Model(True, (), "LP: reduced-cost fixing, warm start, no root cut"),
+    "lp-bound": Model(True, ("rootcut", "bound"), "root cut and LP: bound only, warm start"),
+    "lp-cold": Model(True, ("rootcut", "cold"), "root cut and LP: reduced-cost fixing, cold"),
+}
+RUN_SETS = {
+    "main": ["plain", "rootcut", "lp", "lp-noroot"],
+    "ablation": ["lp-bound", "lp-cold"],
+}
+
+
+@dataclass(frozen=True)
+class Setting:
+    """A solver with fixed or free search."""
+
+    solver: str
+    free: bool = False
+
+
+SETTINGS = {
+    # No gecode-free: Gecode 6.6.2 accepts -f and ignores it, so it would
+    # repeat gecode.
+    "gecode": Setting(solvers.GECODE),
+    "chuffed": Setting(solvers.CHUFFED),
+    "chuffed-free": Setting(solvers.CHUFFED, free=True),
+    "huub": Setting(solvers.HUUB),
+    "huub-free": Setting(solvers.HUUB, free=True),
+    "cpsat": Setting(solvers.CPSAT),
+    "cpsat-free": Setting(solvers.CPSAT, free=True),
+}
+
+# (instance, model key, configuration): what is known about the crash. A
+# known crash is never skipped: it runs, and the cross-check prints whether
+# it crashed again.
+KNOWN_CRASHES = {
+    ("pb5", "plain", "huub-free"): (
+        "Huub (blackbox-poc build) stops with SIGBUS on the plain pb5 model under free "
+        "search; the FlatZinc has no blackbox, so this is a Huub bug (README.md)"
+    ),
+}
+
+
+def columns(p: dict) -> int:
+    """The number of LP columns of an instance."""
+    if p["problem"] == "mkp":
+        return len(p["profit"])
+    return len(p["capacity"]) * len(p["value"][0])
+
+
+def grid_instances(sets: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+    """(instances in the grid, instances left out for their size), in file order."""
+    chosen = [p for p in published.problems() if sets is None or p["set"] in sets]
+    return (
+        [p for p in chosen if columns(p) <= MAX_COLUMNS],
+        [p for p in chosen if columns(p) > MAX_COLUMNS],
+    )
+
+
+def base_model(p: dict) -> str:
+    if p["problem"] == "mkp":
+        return "mkp.mzn"
+    return "gap-max.mzn" if p["maximise"] else "gap-min.mzn"
+
+
+def model_files(p: dict, key: str) -> str:
+    """The model files of a cell, joined with ':'."""
+    files = [MODELS_DIR / base_model(p)]
+    if MODELS[key].lp:
+        files.append(MODELS_DIR / ("mkp-lp.mzn" if p["problem"] == "mkp" else "gap-lp.mzn"))
+    return ":".join(str(f) for f in files)
+
+
+def data_files(instance: Path, key: str) -> str:
+    """The data files of a cell, joined with ':': the instance, then the variants."""
+    files = [instance, *(VARIANTS_DIR / f"{v}.dzn" for v in MODELS[key].variants)]
+    return ":".join(str(f) for f in files)
+
+
+def model_key(model_field: str, data_field: str) -> str:
+    """The MODELS key of an instance row's model and data_file columns."""
+    lp = any(Path(f).name.endswith("-lp.mzn") for f in model_field.split(":"))
+    variants = tuple(
+        Path(f).stem for f in data_field.split(":") if Path(f).parent.name == "variants"
+    )
+    for key, m in MODELS.items():
+        if m.lp == lp and m.variants == variants:
+            return key
+    raise KeyError(f"no model key for {model_field} with {data_field}")
+
+
+def write_instance_list(rows: list[tuple[dict, str]], path: Path, directory=None) -> None:
+    """One row per (instance, model key), with absolute paths."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as fh:
+        w = csv.writer(fh, quoting=csv.QUOTE_ALL, lineterminator="\n")
+        w.writerow(["problem", "model", "data_file"])
+        for p, key in rows:
+            dzn = (
+                published.path_of(p["name"])
+                if directory is None
+                else Path(directory) / f"{p['name']}.dzn"
+            )
+            w.writerow([p["name"], model_files(p, key), data_files(dzn, key)])
+
+
+def configuration(name: str, run_dir: Path) -> Configuration:
+    s = SETTINGS[name]
+    # The library prints its call counters at exit (lpstats.py).
+    solver = solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=lpstats.ENV)
+    return Configuration(name=name, solver=solver, free_search=s.free)
+
+
+def run(
+    todo: dict[str, list[tuple[dict, str]]],
+    out_dir: Path,
+    *,
+    slurm: bool,
+    jobs: int,
+    dry_run: bool,
+    timeout_s: int = TIMEOUT_S,
+    directory=None,
+    run_set: str = "main",
+) -> None:
+    """One mzn-bench run per configuration, in out_dir/<configuration>/."""
+    for setting, rows in todo.items():
+        run_dir = out_dir / setting
+        instances = run_dir / "instances.csv"
+        write_instance_list(rows, instances, directory)
+        print(f"==> {run_set}/{setting}: {len(rows)} runs, {timeout_s} s")
+        bench.run(
+            instances=instances,
+            base=HERE,
+            configurations=[configuration(setting, run_dir)],
+            out_dir=run_dir,
+            timeout=timedelta(seconds=timeout_s),
+            job_name=f"lp-relaxation-{run_set}-{setting}",
+            mem_cap_mb=MEM_CAP_MB,
+            slurm=slurm,
+            jobs=jobs,
+            dry_run=dry_run,
+            extra={"run_set": run_set, "timeout_s": timeout_s},
+        )
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument("run_set", choices=sorted(RUN_SETS))
+    p.add_argument("--sets", nargs="+", help="instance sets (default: all), e.g. cb1 gap1 gapa")
+    p.add_argument("--instances", nargs="+", help="only these instances, e.g. cb1-01")
+    p.add_argument("--settings", nargs="+", choices=sorted(SETTINGS), help="default: all")
+    p.add_argument("--models", nargs="+", choices=sorted(MODELS), help="default: the run set's")
+    p.add_argument("--time-limit", type=int, default=TIMEOUT_S, help="seconds (default 180)")
+    bench.add_run_arguments(p)
+    args = p.parse_args()
+
+    grid, left_out = grid_instances(args.sets)
+    if args.instances:
+        grid = [q for q in grid if q["name"] in args.instances]
+    missing = [q["name"] for q in grid if not published.path_of(q["name"]).exists()]
+    if missing:
+        raise SystemExit(f"{len(missing)} instances missing: run instances/published.py prepare")
+    if left_out:
+        print(f"left out ({len(left_out)} instances over {MAX_COLUMNS} LP columns): ", end="")
+        print(" ".join(q["name"] for q in left_out))
+    keys = args.models or RUN_SETS[args.run_set]
+    todo = {s: [(q, k) for q in grid for k in keys] for s in (args.settings or SETTINGS)}
+    run(
+        todo,
+        RESULTS / args.name / args.run_set,
+        slurm=args.slurm,
+        jobs=args.jobs,
+        dry_run=args.dry_run,
+        timeout_s=args.time_limit,
+        run_set=args.run_set,
+    )
+
+
+if __name__ == "__main__":
+    main()

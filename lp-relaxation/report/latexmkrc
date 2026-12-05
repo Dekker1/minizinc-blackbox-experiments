@@ -1,0 +1,8 @@
+# Copy to <experiment>/report/latexmkrc. It loads the shared settings and puts
+# report/ on the TeX and BibTeX search paths, so preliminary.tex can use the
+# LIPIcs class, preamble.tex and references.bib from there.
+use Cwd 'abs_path';
+my $shared = abs_path('../../report');
+do "$shared/latexmkrc";
+ensure_path('TEXINPUTS', "$shared//");
+ensure_path('BIBINPUTS', "$shared//");
