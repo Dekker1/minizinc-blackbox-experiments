@@ -27,13 +27,20 @@ commit of this repository fixes the exact source of every binary:
 
 | path                   | upstream                                   | version                |
 |------------------------|--------------------------------------------|------------------------|
-| `software/minizinc`    | github.com/MiniZinc/libminizinc            | 2.11.0 (`aac81d5`)     |
+| `software/minizinc`    | github.com/MiniZinc/libminizinc, plus one local patch | 2.11.0 (`aac81d5`)     |
 | `software/gecode`      | github.com/Gecode/gecode                   | 6.6.2 (`f4f0058`)      |
 | `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
 | `software/huub`        | github.com/huub-solver/huub, plus three local patches | 100.1.0 (`3b8a437`)    |
 | `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
 | `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), the LP solver of `lp-relaxation/` and `planning-scheduling/` | 1.16.1 (`ae2dc9e`) |
+
+`software/minizinc` carries one local change on top of 2.11.0: the float
+printing fix from upstream `develop` (`5bd157a`), backported because 2.11.0
+writes FlatZinc floats with 16 significant digits, and the rounded constants
+make Gecode prove wrong optima on float models. See
+`software/minizinc-float-printing/`. Drop the change when the subtree moves
+to a release that contains it.
 
 The remaining components are this repository's own code, not subtrees:
 
@@ -178,7 +185,9 @@ farm configuration tests skip instead of fail. The planning and scheduling
 checks download and convert Hooker's archive the first time they run, so
 they need network access once (`planning-scheduling/SOURCES.md`).
 
-The build needs CMake 3.20 or later and a C++17 compiler. MiniZinc's
+The build needs CMake 3.20 or later and a C++17 compiler whose standard
+library has `std::to_chars` for doubles: GCC 11 or later, or on macOS a
+deployment target of 13.3 or later. MiniZinc's
 configure step downloads three dependencies (tree-sitter, tree-feller and
 mimalloc), each pinned by a SHA-256 hash, so the build needs network access.
 Huub needs Rust 1.85 or later (it uses edition 2024) and `cargo` on PATH. Its

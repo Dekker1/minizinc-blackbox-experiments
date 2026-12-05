@@ -15,12 +15,14 @@
 #include <minizinc/memory.hh>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <functional>
 #include <iomanip>
 #include <limits>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace MiniZinc {
@@ -506,13 +508,15 @@ std::basic_ostream<Char, Traits>& operator<<(std::basic_ostream<Char, Traits>& o
   if (s.isPlusInfinity()) {
     return os << "infinity";
   }
-  std::ostringstream oss;
-  oss << std::setprecision(std::numeric_limits<double>::digits10 + 1);
-  oss << s.toDouble();
-  if (oss.str().find('e') == std::string::npos && oss.str().find('.') == std::string::npos) {
-    oss << ".0";
+  // The shortest representation that reads back as the same value
+  char buf[32];
+  char* end = std::to_chars(buf, buf + sizeof(buf), s.toDouble(), std::chars_format::general).ptr;
+  std::string_view str(buf, end - buf);
+  os << str;
+  if (str.find_first_of(".e") == std::string_view::npos) {
+    os << ".0";
   }
-  return os << oss.str();
+  return os;
 }
 
 inline IntVal::IntVal(const FloatVal& v)
