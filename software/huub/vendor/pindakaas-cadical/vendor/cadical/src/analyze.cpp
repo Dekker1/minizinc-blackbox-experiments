@@ -1015,6 +1015,35 @@ void Internal::analyze () {
       conflict_size = antecedent_size - 1;
     assert (resolvent_size == open + (int) clause.size ());
 
+    // Local patch (minizinc-blackbox-experiments, see vendor/README.md in
+    // the Huub workspace): a literal propagated by a lazy external
+    // propagator is assigned on the current level, since its reason is not
+    // known yet.  'analyze_literal' asks for the reason, and if it turns out
+    // to be a root-level unit, the literal is moved to level 0 and not
+    // counted in 'open'.  If this happens to every conflict literal on the
+    // conflict level, 'open' is zero here and the search for the first UIP
+    // below would run past the start of the trail.  The conflict level found
+    // by 'find_conflict_level' was then too high.  Undo the marks and redo
+    // the analysis, which recomputes the conflict level from the corrected
+    // levels (learning the empty clause if they are all zero).  The
+    // conflict's reasons are all known now, so this happens at most once.
+    // CaDiCaL 3.0 handles the same situation in
+    // 'lazy_external_propagator_out_of_order_clause'.
+    if (!open) {
+      assert (!resolved);
+      assert (external_prop && !opts.exteagerreasons);
+      LOG (reason, "no literal left on conflict level %d in", level);
+      clear_analyzed_literals ();
+      clear_unit_analyzed_literals ();
+      clear_analyzed_levels ();
+      clause.clear ();
+      unit_chain.clear ();
+      lrat_chain.clear ();
+      STOP (analyze);
+      analyze ();
+      return;
+    }
+
     if (otfs && resolved > 0 && antecedent_size > 2 &&
         resolvent_size < antecedent_size) {
       assert (reason != conflict);

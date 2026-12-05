@@ -20,6 +20,8 @@ For foreign models included in the testing infrastructure, the following list co
   - `rcpsp_01.fzn.json` - [01.dzn](https://raw.githubusercontent.com/MiniZinc/minizinc-benchmarks/refs/heads/master/rcpsp/01.dzn)
   - `rcpsp_02.fzn.json` - [02.dzn](https://raw.githubusercontent.com/MiniZinc/minizinc-benchmarks/refs/heads/master/rcpsp/02.dzn)
   - `rcpsp_03.fzn.json` - [03.dzn](https://raw.githubusercontent.com/MiniZinc/minizinc-benchmarks/refs/heads/master/rcpsp/03.dzn)
+- Multidimensional knapsack (a 0-1 integer program, maximising profit under several capacity constraints; the model is local to the MiniZinc blackbox experiments)
+  - `mkp_pb5.fzn.json` - instance pb5 of [OR-Library's mknap2](https://people.brunel.ac.uk/~mastjjb/jeb/orlib/mknapinfo.html) (MIT licence, J E Beasley). Huub 100.1.0 crashed on it under free search; see `../../../CRASH-pb5.md`.
 - [MRCPSP](https://raw.githubusercontent.com/MiniZinc/minizinc-benchmarks/refs/heads/master/mrcpsp/mrcpsp.mzn)
   - `mrcpsp_j10_10_1.fzn.json` - [j10_10_1.dzn](https://raw.githubusercontent.com/MiniZinc/minizinc-benchmarks/refs/heads/master/mrcpsp/mm_j10/j10_10_1.dzn)
   - `mrcpsp_j10_10_2.fzn.json` - [j10_10_2.dzn](https://raw.githubusercontent.com/MiniZinc/minizinc-benchmarks/refs/heads/master/mrcpsp/mm_j10/j10_10_2.dzn)

@@ -1126,4 +1126,126 @@ mod tests {
 
 		assert_eq!(*notifications.borrow(), 1);
 	}
+
+	/// Regression test for a crash in CaDiCaL's conflict analysis when lazily
+	/// explained literals turn out to be root-level consequences.
+	///
+	/// CaDiCaL assigns a lazily propagated literal at the current decision
+	/// level, because it cannot know the real level before it asks for the
+	/// reason. Here, the propagator propagates `p` and `q` at decision level 1,
+	/// but both reasons only depend on the root-level fact `root`, and then
+	/// reports the conflict `!p \/ !q`. While analysing the conflict, CaDiCaL
+	/// asks for both reasons, which simplify to units, and moves `p` and `q` to
+	/// level 0. No literal of the conflict is then left on level 1. CaDiCaL
+	/// 2.1.3 (as vendored by `pindakaas-cadical` 0.2.1) kept searching the
+	/// trail for a level 1 literal and read past its start, which aborted in
+	/// debug builds and caused a SIGSEGV or SIGBUS in release builds. The
+	/// correct result is that the formula is unsatisfiable.
+	///
+	/// Huub runs CaDiCaL with lazy reasons (`exteagerreasons = 0`) by default.
+	/// It reached this state on a multidimensional knapsack instance (ORLib
+	/// `pb5`) when proving optimality.
+	#[test]
+	fn lazy_reasons_lowering_the_conflict_level() {
+		use std::{cell::RefCell, rc::Rc};
+
+		use itertools::Itertools;
+		use pindakaas::{
+			ClauseDatabase, ClauseDatabaseTools, Lit as RawLit,
+			solver::{
+				SolveResult, Solver as _,
+				cadical::Cadical,
+				propagation::{
+					ClausePersistence, ExternalPropagation, PropagatorDefinition, SearchDecision,
+					SolvingActions,
+				},
+			},
+		};
+
+		#[derive(Debug)]
+		struct RootReasons {
+			root: RawLit,
+			decision: RawLit,
+			p: RawLit,
+			q: RawLit,
+			trail: Vec<RawLit>,
+			levels: Vec<usize>,
+		}
+
+		impl RootReasons {
+			fn assigned(&self, lit: RawLit) -> bool {
+				self.trail.iter().any(|&l| l == lit || l == !lit)
+			}
+
+			fn holds(&self, lit: RawLit) -> bool {
+				self.trail.contains(&lit)
+			}
+		}
+
+		impl ExternalPropagator for RootReasons {
+			fn notify_assignments(&mut self, lits: &[RawLit]) {
+				self.trail.extend_from_slice(lits);
+			}
+
+			fn notify_new_decision_level(&mut self) {
+				self.levels.push(self.trail.len());
+			}
+
+			fn notify_backtrack(&mut self, new_level: usize, _: bool) {
+				if new_level < self.levels.len() {
+					self.trail.truncate(self.levels[new_level]);
+					self.levels.truncate(new_level);
+				}
+			}
+
+			fn decide(&mut self, _: &mut dyn SolvingActions) -> SearchDecision {
+				if self.assigned(self.decision) {
+					SearchDecision::Free
+				} else {
+					SearchDecision::Assign(self.decision)
+				}
+			}
+
+			fn propagate(&mut self, _: &mut dyn SolvingActions) -> Option<RawLit> {
+				if !self.holds(self.decision) {
+					return None;
+				}
+				[self.p, self.q].into_iter().find(|&l| !self.assigned(l))
+			}
+
+			fn add_reason_clause(&mut self, propagated_lit: RawLit) -> Vec<RawLit> {
+				assert!(propagated_lit == self.p || propagated_lit == self.q);
+				vec![propagated_lit, !self.root]
+			}
+
+			fn add_external_clause(
+				&mut self,
+				_: &mut dyn SolvingActions,
+			) -> Option<(Vec<RawLit>, ClausePersistence)> {
+				(self.holds(self.p) && self.holds(self.q))
+					.then(|| (vec![!self.p, !self.q], ClausePersistence::Forgettable))
+			}
+		}
+
+		impl PropagatorDefinition for RootReasons {}
+
+		let mut slv = Cadical::default();
+		slv.set_option("exteagerreasons", 0);
+		let (root, decision, p, q) = slv.new_var_range(4).iter_lits().collect_tuple().unwrap();
+		slv.add_clause([root]).unwrap();
+		slv.connect_propagator(Rc::new(RefCell::new(RootReasons {
+			root,
+			decision,
+			p,
+			q,
+			trail: Vec::new(),
+			levels: Vec::new(),
+		})));
+		// Variables can only be observed once a propagator is connected.
+		for lit in [root, decision, p, q] {
+			slv.add_observed_var(lit.var());
+		}
+
+		assert!(matches!(slv.solve(), SolveResult::Unsatisfiable(_)));
+	}
 }

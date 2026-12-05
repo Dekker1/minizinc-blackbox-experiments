@@ -7,7 +7,7 @@ mod helpers;
 mod tests {
 	use crate::helpers::{
 		assert_all_optimal, assert_all_solutions, assert_first_solution, assert_optimal,
-		assert_search_order, assert_unsat,
+		assert_optimal_free_search, assert_search_order, assert_unsat,
 	};
 
 	assert_all_solutions!(array_var_int_element);
@@ -33,6 +33,8 @@ mod tests {
 	assert_first_solution!(warm_start_success);
 
 	assert_optimal!(unbounded);
+
+	assert_optimal_free_search!(mkp_pb5);
 
 	assert_search_order!(bool_indomain_max);
 	assert_search_order!(bool_indomain_min);

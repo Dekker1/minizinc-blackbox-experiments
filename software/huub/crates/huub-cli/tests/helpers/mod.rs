@@ -65,6 +65,20 @@ macro_rules! assert_optimal {
 	};
 }
 
+/// Define an integration test that checks the final optimal solution emitted by
+/// the solver under free search (`-f`).
+macro_rules! assert_optimal_free_search {
+	($file:ident) => {
+		#[test]
+		fn $file() {
+			$crate::helpers::check_final_free_search(
+				&std::path::PathBuf::from(format!("./corpus/{}.fzn.json", stringify!($file))),
+				expect_test::expect_file![&format!("../corpus/{}.sol", stringify!($file))],
+			)
+		}
+	};
+}
+
 /// Define an integration test that checks the solver's solution order exactly.
 macro_rules! assert_search_order {
 	($file:ident) => {
@@ -104,6 +118,7 @@ pub(crate) use assert_all_optimal;
 pub(crate) use assert_all_solutions;
 pub(crate) use assert_first_solution;
 pub(crate) use assert_optimal;
+pub(crate) use assert_optimal_free_search;
 pub(crate) use assert_search_order;
 pub(crate) use assert_unsat;
 use expect_test::ExpectFile;
@@ -155,7 +170,18 @@ pub(crate) fn check_all_solutions(file: &Path, sort: bool, solns: ExpectFile) {
 /// Run the solver once and compare the final reported solution against an
 /// expectation.
 pub(crate) fn check_final(file: &Path, expect_optimal: bool, expect_sol: ExpectFile) {
-	let output = run_solver([file]);
+	check_final_output(run_solver([file]), expect_optimal, expect_sol);
+}
+
+/// Run the solver once under free search (`-f`) and compare the final reported
+/// solution, which must be proven optimal, against an expectation.
+pub(crate) fn check_final_free_search(file: &Path, expect_sol: ExpectFile) {
+	let args: &[OsString] = &["-f".into(), file.into()];
+	check_final_output(run_solver(args), true, expect_sol);
+}
+
+/// Compare the final solution in the solver output against an expectation.
+fn check_final_output(output: Vec<u8>, expect_optimal: bool, expect_sol: ExpectFile) {
 	let stdout = String::from_utf8(output).unwrap();
 	let mut slice: &str = stdout.as_str();
 	if expect_optimal {
