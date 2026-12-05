@@ -1,7 +1,7 @@
 # Top-level checks. Each experiment has its own run and analysis commands; see README.md.
-.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check
+.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check
 
-check: software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check
+check: software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check
 
 software-check:
 	./software/check.sh
@@ -29,3 +29,6 @@ energy-check:
 
 packing-check:
 	$(MAKE) -C packing check
+
+dispersion-check:
+	$(MAKE) -C dispersion check

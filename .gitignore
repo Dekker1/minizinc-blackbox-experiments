@@ -21,12 +21,17 @@ transitions/instances/generated/
 relu/models/blackbox_libs.mzn
 energy/models/blackbox_libs.mzn
 packing/models/blackbox_libs.mzn
+dispersion/models/blackbox_libs.mzn
+dispersion/instances/small/*.bb.dzn
 windfarm/bb/libbbshim.*
 windfarm/smoketest/libbbshim.*
 windfarm/models/windfarm/*.dzn
 windfarm/models/windfarm/*.json
 windfarm/models/windfarm/instances.csv
 windfarm/paper/
+
+# Downloaded and converted benchmark instances (dispersion/instances/published.py)
+dispersion/instances/published/
 
 # MiniZinc build artefacts
 *.fzn
