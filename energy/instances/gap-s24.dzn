@@ -1,0 +1,4 @@
+% gap-s24: 5 rectangles, total area 70
+n_rects = 5;
+area = [18, 16, 15, 14, 7];
+strip_width = 8;

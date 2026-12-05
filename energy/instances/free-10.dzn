@@ -1,0 +1,4 @@
+% free-10: 10 rectangles, total area 715
+n_rects = 10;
+area = [100, 99, 96, 91, 84, 75, 64, 51, 36, 19];
+strip_width = 27;

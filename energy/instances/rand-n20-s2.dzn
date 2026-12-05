@@ -1,0 +1,4 @@
+% rand-n20-s2: 20 rectangles, total area 319
+n_rects = 20;
+area = [30, 30, 25, 24, 24, 20, 18, 18, 18, 18, 15, 12, 12, 12, 9, 8, 8, 8, 6, 4];
+strip_width = 18;

@@ -1,0 +1,4 @@
+% rand-n10-s2: 10 rectangles, total area 177
+n_rects = 10;
+area = [30, 30, 24, 24, 18, 15, 12, 12, 8, 4];
+strip_width = 14;

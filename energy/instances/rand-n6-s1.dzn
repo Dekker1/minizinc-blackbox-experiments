@@ -1,0 +1,4 @@
+% rand-n6-s1: 6 rectangles, total area 86
+n_rects = 6;
+area = [25, 18, 15, 10, 10, 8];
+strip_width = 10;

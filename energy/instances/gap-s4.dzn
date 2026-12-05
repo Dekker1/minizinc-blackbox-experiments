@@ -1,0 +1,4 @@
+% gap-s4: 6 rectangles, total area 114
+n_rects = 6;
+area = [25, 25, 21, 18, 18, 7];
+strip_width = 6;

@@ -1,0 +1,4 @@
+% rand-n8-s1: 8 rectangles, total area 126
+n_rects = 8;
+area = [30, 25, 18, 15, 10, 10, 10, 8];
+strip_width = 12;

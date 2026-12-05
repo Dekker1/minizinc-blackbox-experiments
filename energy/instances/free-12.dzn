@@ -1,0 +1,4 @@
+% free-12: 12 rectangles, total area 1222
+n_rects = 12;
+area = [144, 143, 140, 135, 128, 119, 108, 95, 80, 63, 44, 23];
+strip_width = 35;

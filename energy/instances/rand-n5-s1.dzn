@@ -1,0 +1,4 @@
+% rand-n5-s1: 5 rectangles, total area 76
+n_rects = 5;
+area = [25, 18, 15, 10, 8];
+strip_width = 9;

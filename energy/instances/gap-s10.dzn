@@ -1,0 +1,4 @@
+% gap-s10: 7 rectangles, total area 101
+n_rects = 7;
+area = [21, 18, 15, 15, 15, 10, 7];
+strip_width = 6;

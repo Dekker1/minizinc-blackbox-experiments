@@ -1,0 +1,8 @@
+% j3014_1-f2-k8: PSPLIB j3014_1, resource 4, flexibility f = 2
+n_tasks = 8;
+capacity = 28;
+work = [42, 10, 63, 80, 7, 28, 14, 2];
+fixed_duration = [0, 0, 0, 0, 0, 0, 0, 0];
+min_height = [4, 3, 4, 5, 4, 4, 4, 1];
+max_height = [14, 10, 14, 20, 14, 14, 14, 4];
+successors = [{}, {4, 5, 6}, {}, {}, {}, {7, 8}, {}, {}];

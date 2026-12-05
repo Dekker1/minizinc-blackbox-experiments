@@ -1,0 +1,4 @@
+% rand-n4-s2: 4 rectangles, total area 48
+n_rects = 4;
+area = [24, 12, 8, 4];
+strip_width = 7;

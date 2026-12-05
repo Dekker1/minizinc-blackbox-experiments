@@ -1,0 +1,4 @@
+% free-8: 8 rectangles, total area 372
+n_rects = 8;
+area = [64, 63, 60, 55, 48, 39, 28, 15];
+strip_width = 20;
