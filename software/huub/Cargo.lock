@@ -684,8 +684,6 @@ dependencies = [
 [[package]]
 name = "pindakaas-cadical"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35b5953b3a39fb76295a071893cfec5031c35b37cdd744dae3ad7f6395e8cfc4"
 dependencies = [
  "cc",
 ]
