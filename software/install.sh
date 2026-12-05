@@ -11,8 +11,9 @@
 #   chuffed     Chuffed 0.14.0 (fzn-chuffed)
 #   chuffed-ek  Ek's Chuffed with native Gini/Spread propagators, installed as
 #               the separate solver org.chuffed.chuffed_ek (fzn-chuffed_ek)
-#   huub        Huub 100.1.0 with the blackbox proof of concept and upstream's
-#               diffn fix 18dd4f4, installed as the solver
+#   huub        Huub 100.1.0 with the blackbox proof of concept, upstream's
+#               diffn fix 18dd4f4 and a CaDiCaL fix for a crash in conflict
+#               analysis (software/huub/CRASH-pb5.md), installed as the solver
 #               solutions.huub.blackbox-poc (needs cargo)
 #   or-tools    OR-Tools 9.15 CP-SAT with the blackbox proof of concept, in its
 #               own prefix install/or-tools, as the solver

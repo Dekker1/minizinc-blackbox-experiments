@@ -81,6 +81,12 @@ check "solver solutions.huub.blackbox-poc has the diffn fix" \
 check "solver com.google.ortools.sat.blackbox-poc reports nodes" \
   sh -c "minizinc --solver com.google.ortools.sat.blackbox-poc -s ${probe}.mzn | grep -q '^%%%mzn-stat: nodes='"
 
+# Under free search, Huub 100.1.0 with CaDiCaL 2.1.3 prints the optimum of the
+# knapsack instance pb5 and then crashes in CaDiCaL's conflict analysis. With
+# the patched CaDiCaL that software/huub/vendor carries, it finishes the search.
+check "huub has the CaDiCaL conflict analysis fix" \
+  sh -c "'${PREFIX}/bin/huub' -f '${SOFTWARE}/huub/crates/huub-cli/corpus/mkp_pb5.fzn.json' | grep -q '^==========$'"
+
 # A value blackbox (software/probe/bbprobe.c, y = (3*x1*x1 + x2) mod 13) must
 # be called and its output used: once with fixed inputs, where y = 1, and
 # inside an optimisation search, whose optimum is 32.

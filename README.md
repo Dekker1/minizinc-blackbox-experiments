@@ -31,7 +31,7 @@ commit of this repository fixes the exact source of every binary:
 | `software/gecode`      | github.com/Gecode/gecode                   | 6.6.2 (`f4f0058`)      |
 | `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
-| `software/huub`        | github.com/huub-solver/huub, plus two local patches | 100.1.0 (`3b8a437`)    |
+| `software/huub`        | github.com/huub-solver/huub, plus three local patches | 100.1.0 (`3b8a437`)    |
 | `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
 | `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), the LP solver of `lp-relaxation/` and `planning-scheduling/` | 1.16.1 (`ae2dc9e`) |
 
@@ -54,13 +54,13 @@ The remaining components are this repository's own code, not subtrees:
 ### Huub with blackbox support
 
 Stock Huub has no blackbox support. `software/huub` is upstream Huub 100.1.0
-with two local commits on top. The first is a proof of concept that adds
+with three local changes on top. The first is a proof of concept that adds
 MiniZinc's `blackbox_dll` interface: bounds and value propagators, whose
-explanations are built lazily from the reason blueprint. The second is a bug
-fix from upstream, described below. The solver is installed as
+explanations are built lazily from the reason blueprint. The other two are bug
+fixes, described below. The solver is installed as
 `solutions.huub.blackbox-poc`, so it cannot be confused with stock Huub on the
 same machine. `./software/update.sh huub <ref>` moves the upstream part; the
-blackbox patch then has to be carried over by hand, and the fix can be
+blackbox patch then has to be carried over by hand, and each fix can be
 dropped once the new version contains it.
 
 Limitations of the proof of concept:
@@ -86,6 +86,18 @@ changes only `diffn` with variable sizes. With fixed sizes, Huub posts a
 separate specialisation of the propagator, which behaves as before.
 `check.sh` verifies that the fix is installed by testing six rectangles that
 cannot fit in their strip, where unfixed Huub reports a placement.
+
+Huub 100.1.0 can also crash with SIGSEGV or SIGBUS right after it prints an
+optimal solution. The bug is in CaDiCaL 2.1.3, the SAT solver Huub links
+through the crate pindakaas-cadical 0.2.1. With lazy reasons from Huub's
+propagators, which is Huub's default, conflict analysis can run past the start
+of the trail. Free search on the knapsack instance pb5 hits it on every run.
+`software/huub/vendor/pindakaas-cadical` is a copy of that crate with a fix in
+CaDiCaL's `analyze.cpp`, and `software/huub/CRASH-pb5.md` describes the crash
+and the fix. Upstream Huub's `develop` does not crash after its move to
+CaDiCaL 3.0 in commit af68305, which is not in a release yet. The copy can be
+dropped when `software/huub` moves to a version that contains af68305.
+`check.sh` runs pb5 and checks that Huub finishes the search.
 
 ### CP-SAT with blackbox support
 
@@ -171,7 +183,8 @@ configure step downloads three dependencies (tree-sitter, tree-feller and
 mimalloc), each pinned by a SHA-256 hash, so the build needs network access.
 Huub needs Rust 1.85 or later (it uses edition 2024) and `cargo` on PATH. Its
 crate dependencies come from crates.io at the versions in
-`software/huub/Cargo.lock`.
+`software/huub/Cargo.lock`, except pindakaas-cadical, which is built from the
+patched copy in `software/huub/vendor`.
 OR-Tools needs CMake 3.24 or later and a C++20 compiler (GCC 10 or later).
 Its build fetches dependencies from github.com and gitlab.com at pinned
 versions, and takes about 500 MB in `software/build`.
