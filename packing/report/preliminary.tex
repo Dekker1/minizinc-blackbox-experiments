@@ -1,0 +1,365 @@
+% Preliminary report for the square-packing experiment. Build with
+% `latexmk preliminary` in this directory; the tables and the figure come from
+% `uv run python packing/analysis.py --name prelim --report packing/report/data`.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Preliminary results: wasted-space bounds for square packing}
+\titlerunning{Preliminary results: wasted-space bounds for square packing}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming,
+  rectangle packing, square packing, wasted space}
+
+\newcommand{\model}[1]{\texttt{#1}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  Optimal rectangle packers prune with wasted-space bounds, which need
+  the empty runs of a partial packing and cannot reasonably be stated in
+  plain \MiniZinc. We add three rules as blackbox bounds propagators
+  (a placement order, Korf's 2D wasted-space bound and Huang and Korf's 1D
+  strip relaxation) and compare each with the strongest plain \MiniZinc
+  model we could write from the literature, in \Gecode, \Chuffed, \Huub
+  and \CPSAT. Only the strip relaxation improves on the plain baseline.
+  In \Gecode, with the same search, it proves 12 of 14 literature
+  rectangles within 60\,s against 8 for the plain model and runs 3.2 times
+  faster on the instances both prove. With fixed search, the learning
+  solvers run about 2 times faster on the hard rectangles, but with free
+  search (their best plain search) the gain is at most 1.2 times. On the
+  square problem, the blackbox slows \Huub and \CPSAT down. The order
+  blackbox makes the placement-order search 3.8 times faster without
+  changing its tree, but that search is far weaker than the plain
+  baseline. These preliminary numbers come from 252 runs of the showcase
+  study and 58 new runs that complete the grid.
+\end{abstract}
+
+\paragraph*{Status}
+This draft reports the 205 runs of the showcase study's campaign~1, the
+14 runs of its second pass and its 33 partridge runs at 300\,s (executed
+on the same machine with the same solver builds, models and data),
+together with 58 new runs that complete the grid. In \Gecode, the new
+runs add \model{lb-disj} on the large square instances and the x-first
+models on partridge. In \Chuffed, they add the missing fixed and free
+searches on partridge. For \Huub and \CPSAT, they add free search on the
+four instances the study left out. The final runs will be on a cluster.
+
+\section{Question}
+Korf's optimal rectangle packer tests candidate boxes in order of
+increasing area
+and prunes each partial packing with a wasted-space
+bound~\cite{korf2003rectpack,korf2004rectpack}. The bound treats the empty
+cells as bins of a bin-packing relaxation, sized by the empty runs around
+them. Simonis and O'Sullivan solved the same decision problems with a CP
+model: \texttt{diffn} with two redundant cumulatives, an empty-strip
+dominance rule and x-first interval
+branching~\cite{simonis2008rectpack,simonis2011almost}. Huang and Korf's
+absolute-placement packer fixes all x coordinates first and checks a 1D
+form of the wasted-space test on the columns after every
+assignment~\cite[Eq.~1]{huang2013absolute}. The empty runs change with
+every placement, so neither test can reasonably be stated in plain
+\MiniZinc~\cite{nethercote2007minizinc}.
+
+A blackbox propagator~\cite{minizinc2026blackbox,dekker2026defining} can
+add these tests to any solver that supports the interface. The showcase
+prototype found that a placement-order blackbox and Korf's 2D bound cut
+proof trees by a factor of 4.6 to 6, but measured against the models of
+the
+minimizing partridge post~\cite{lagerkvist2026partridge}. The question
+here is whether a blackbox beats the strongest plain \MiniZinc model in the
+same solver, with the same search. An improvement means more instances
+decided or proved within the limit, or less time on the instances both
+prove.
+
+\section{Problems and instances}
+\emph{Consecutive squares in the smallest square.} Squares of sides $1$ to
+$N$ go into the smallest enclosing square, whose side is the sequence
+A005842~\cite{oeisA005842}, with known optima for $N \leq 37$. The suite
+uses sq-$n13$ to sq-$n24$, with each solver running the sizes matched to
+its strength.
+
+\emph{Consecutive squares in a fixed rectangle.} Squares of sides $1$ to $N$
+must fit into a fixed $W \times H$ box. These decision problems are what
+optimal rectangle packers spend their time on. For $N = 18$ to $22$, we
+take the optimal box of Huang and Korf~\cite[Table~8]{huang2013absolute},
+which is feasible, and three candidates of at most its area from Simonis
+and O'Sullivan's candidate rule~\cite{simonis2008rectpack}, which must be
+infeasible. Among the candidates, we take the most square ones and
+those tested last, which both papers report as the hardest to refute.
+\Gecode runs the 14 boxes with $N = 18$ to $21$, and the learning solvers
+run the boxes they do not decide in a second.
+
+\emph{Minimizing partridge packing.} For $k = 1$ to $N$, $k$ squares of
+side $k$ go into the smallest enclosing square, on the post's board of
+side $N(N + 1)$~\cite{lagerkvist2026partridge}. Perfect packings exist
+from $N = 8$, so the optima for $N = 8$, $9$ and $10$ are $36$, $45$
+and~$55$.
+This family measures anytime quality.
+
+\section{Models}
+Every model shares a common base: the corners, \texttt{diffn}, a cumulative
+along each axis without the $1 \times 1$ square~\cite{simonis2008rectpack},
+the lower bound $\max(\lceil\sqrt{\text{area}}\,\rceil, s_1 + s_2)$ on the
+side and the empty-strip dominance rule of Simonis and O'Sullivan, which is
+Korf's table~\cite{korf2003rectpack}. Equal squares are ordered, and with
+distinct sizes the largest square is reflected into the lower-left
+quadrant. The plain models differ in their search:
+\begin{itemize}
+\item \model{so-split}: the x coordinates of all squares by bisection,
+  largest square first, then the y coordinates. This keeps the x-first
+  structure of Simonis and O'Sullivan and of Huang and Korf.
+\item \model{so-interval}: Simonis and O'Sullivan's interval branching.
+\item \model{lb-disj} and \model{cheb-shell}: the partridge post's models,
+  with column-major positions and an implied \texttt{disjunctive}, or
+  Chebyshev shells.
+\end{itemize}
+The study ran every plain model in \Gecode and \Chuffed, and
+\model{so-split} won in both. In \Gecode, it proves sq-$n18$ in 1.6\,s,
+whereas \model{lb-disj} and \model{so-interval} do not finish in 30\,s.
+Interval branching suits a search over candidate boxes; with a fixed side
+it thrashes. On the square problem, every model branches on the side first,
+smallest value first, so the first packing is optimal and the rest of the
+run is the proof, as in the literature's packers. On partridge, the search
+is branch and bound from the board downwards, as in the post.
+
+One library provides three blackbox rules, all bounds propagators:
+\begin{itemize}
+\item \emph{Order} (\model{bb-colmajor}, \model{bb-chebyshev}): each
+  square's position is pushed to the first free cell in column-major or
+  Chebyshev order. This rule replaces the \texttt{disjunctive} or shell
+  channel
+  of the post's model, with the same search.
+\item \emph{2D waste}~\cite{korf2004rectpack}: from the squares with both
+  coordinates fixed, each empty cell can hold squares up to the shorter of
+  its empty runs. For every size $h$, the unplaced squares of size at
+  least~$h$ must fit by area into the cells that can hold them. The
+  propagator raises the lower bound of the side to the smallest side that passes.
+\item \emph{Strip}~\cite[Eq.~1]{huang2013absolute}: the same test on
+  columns, from the squares whose x is fixed, whatever their y; a column
+  serves size $h$ only inside a run of at least $h$ columns with room
+  $h$. The same test applies to rows. It prunes during an x-first search, where
+  the 2D bound sees nothing placed.
+\end{itemize}
+The blackbox models add a rule to a plain model and change nothing else:
+\model{so-split-strip} and \model{so-split-waste} on \model{so-split},
+the order models on the post's models and the 2D bound on the order
+models (\model{bb-colmajor-waste}, \model{bb-chebyshev-waste}). The reason
+for the side bound cites both bounds of every coordinate and the side.
+
+\section{Setup}\label{sec:setup}
+We evaluate \Gecode~\cite{gecode2026,schulte2019mpg},
+\Chuffed~\cite{chuffed2026}, \Huub~\cite{huub2026,dekker2025huub} and
+\CPSAT~\cite{ortools2026,perron2023cpsat}, comparing each solver only with
+itself. \Huub and \CPSAT are the proof-of-concept builds with blackbox
+support described in the repository's README. The study's runs come from
+its own runner; the new runs and the cross-check are scheduled with
+mzn-bench~\cite{mznbench}.
+
+Each baseline and blackbox pair uses the same search: the model's
+annotations (fixed) or free search (\texttt{-f}) for \Chuffed, \Huub and
+\CPSAT. \Huub has no \texttt{indomain\_split} and falls back to
+\texttt{indomain\_min}, so its fixed search branches on the smallest
+value, and both sides of each \Huub pair share this search. For each solver and family,
+the analysis selects the plain variant (model and search) that proves the
+most instances, with ties broken by PAR2, and selects the best blackbox
+variant in the same way. Each solver gets instances matched to its
+strength, since the comparison stays within a solver.
+
+The three study campaigns ran on an Apple M1 Max (8 performance and 2
+efficiency cores, 64\,GB, macOS 27.0.1) with four single-threaded runs at
+a time. The time limit is 60\,s per run in the main set and 300\,s in the
+second pass and the partridge runs, measured as wall time including
+compilation. The one-minute load average before a run had a median of 8.3
+in campaign~1 (range 4.0 to 31.9), 10.2 in the second pass (7.3 to 16.1)
+and 8.6 in the partridge runs (6.8 to 9.9), so the machine was not idle
+beyond the four runs. The new runs started at a load average of 5.5 and
+have a 4\,GB memory cap. Every run was timed once.
+
+\section{Results}
+\Cref{tab:summary} compares the best plain variant with the best blackbox
+variant, and \cref{fig:runtime} shows the same pairs per instance.
+
+\Gecode gains most. On the rectangles, \model{so-split-strip} decides 12
+of 14 boxes within 60\,s against 8 for \model{so-split}; on the 8 both decide, the
+blackbox is 3.2 times faster with 4 times fewer nodes. On the square
+problem, it proves 5 of 6 against 4, and the extra proof is sq-$n23$, in
+23\,s. The blackbox costs little per node: \Gecode explores a median of
+107\,000 nodes per second with it on the rectangles, against 127\,000
+without.
+
+The other rules do not carry their weight. The 2D bound on
+\model{so-split} leaves the tree unchanged and costs time (0.7 times the
+speed). On the order search, where it fires, it lifts
+\model{bb-colmajor} from 1 to 4 proofs on sq-$n18$ to sq-$n23$, but each
+takes longer than with \model{so-split}. The order blackbox explores the
+same tree as \model{lb-disj} (within 2\,\% of the nodes) and is 3.8 times
+faster on sq-$n13$ to sq-$n17$ (and 30 times faster on sq-$n17$), but the
+order search is far weaker than \model{so-split}: \model{bb-colmajor}
+proves 1 of the 6 larger square instances, \model{lb-disj} none and
+\model{so-split} 4 (\cref{tab:pairs}).
+
+The learning solvers gain on the hard rectangles and lose on the square
+problem. With fixed search, the strip blackbox makes \Chuffed 2.4 times
+faster on the rectangles both decide, and \Huub and \CPSAT 2.1 times, with
+one more box decided in \Chuffed and in \Huub. Free search is the best
+plain search in all three, however, and with it \Chuffed's speed-up
+shrinks to 1.1 times and \CPSAT's to 1.2 times, while \Huub runs at 0.75
+times the speed. On the square problem, \Chuffed's best pair is 1.1 times
+faster, but its fixed search runs 2.3 times slower. With free search,
+\CPSAT runs at 0.70 times the speed and \Huub at 0.46 times; with fixed
+search, \Huub runs 6 times slower, with 36 times more failures on
+sq-$n22$. Every explanation of the side bound cites every coordinate
+bound, so the nogoods are long and generalise poorly; we take this to be
+the cause.
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.5pt}
+  \generated{data/summary.tex}
+  \caption{Best plain against best blackbox variant, per solver and family,
+    at 60\,s. A variant is a model with a search, the model's own unless
+    marked $^{\mathrm{f}}$ for free search. $n$ is the number of
+    instances, Sol.\ the number proved optimal or decided within the limit
+    and Best the number where the variant ends on the best known answer.
+    Speed-up and Effort are geometric means of plain over blackbox wall
+    time and nodes (\Gecode, \Chuffed) or failures (\Huub, \CPSAT), on the
+    instances both solved.}
+  \label{tab:summary}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \generated{data/runtime.pgf}
+  \caption{Wall time per instance at 60\,s, best plain variant ($x$)
+    against best blackbox variant ($y$), on the square problem (circles)
+    and the rectangles (squares). Points below the diagonal favour the
+    blackbox; t/o marks a run that did not finish within the limit.}
+  \label{fig:runtime}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2pt}
+  \generated{data/pairs.tex}
+  \caption{Every blackbox model against the model it extends, with the
+    same configuration, at 60\,s. Columns as in \cref{tab:summary}.}
+  \label{tab:pairs}
+\end{table}
+
+At 300\,s, the second pass reran each side of a decisive pair that did not
+finish within 60\,s (\cref{tab:long}). With five times the limit,
+\model{so-split} in \Gecode refutes the four boxes that
+\model{so-split-strip} had refuted in 19 to 44\,s, taking 70 to 292\,s.
+Neither refuted rect-$n20$-$78{\times}37$ within 60\,s; at 300\,s, the
+blackbox refutes it in 97\,s whereas \model{so-split} does not. With fixed
+search, \Chuffed decides rect-$n21$-$88{\times}38$ only with the blackbox,
+in 108\,s. On rect-$n20$-$76{\times}38$, \Huub and \CPSAT take 3.5 to 4.3
+times as long without the blackbox.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/long.tex}
+  \caption{The study's second pass at 300\,s, fixed search. A star marks a
+    result from the 60\,s run, where that side had already finished; t/o
+    marks a run without an answer at the limit.}
+  \label{tab:long}
+\end{table}
+
+On partridge (\cref{tab:partridge}), the order blackboxes give no
+quality advantage: each ends within one of its plain model, in both
+directions. The x-first models behave differently in each solver. In
+\Gecode, they find no packing for $N = 9$ and $10$, even in 300\,s, but
+\model{so-split-strip} proves the optimum 36 for $N = 8$ in 164\,s, which
+\model{so-split} does not reach. With fixed search, \Chuffed proves 36 for
+$N = 8$ in 5\,s with both models, but for $N = 10$ they end at 90 after
+60\,s and at 56 after 300\,s. \Chuffed's free search finds the best
+packings (sides 36, 46 and 56) with every model within 60\,s, and proves
+36 for $N = 8$ with all four. The blackboxes take about half as long for
+that proof: 12 against 23\,s for the strip and 26 against 42\,s for the
+Chebyshev order. No configuration reaches the optima 45 and 55.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{2.5pt}
+  \generated{data/partridge.tex}
+  \caption{Partridge: the best side found, per model, with the fixed
+    search unless the configuration says free. A star marks a proved
+    optimum and -- a run without a solution. The optima are 36, 45 and 55.}
+  \label{tab:partridge}
+\end{table}
+
+\section{Correctness}\label{sec:correctness}
+A brute-force test of the library makes 1,452,489 checks on small boards.
+The order rule gives the exact first and last free positions of each
+square on every partial placement; the 2D and strip tests never reject a
+partial packing that can be completed and never raise the side above the
+smallest completable side. Weakening any of three conditions in the
+library makes hundreds to thousands of checks fail.
+
+Through the campaign's own execution path, a cross-check runs every model
+with every configuration at 20\,s on sq-$n4$ to sq-$n9$, partridge with
+$N = 3$ and $4$ and six small boxes, testing each square instance with
+both searches. \Gecode also runs \model{so-split},
+\model{so-split-strip} and \model{bb-colmajor-waste} on every box with
+$N = 4$ to $7$, $W \geq H \geq N$ and an area up to 1.3 times the squares'
+total (63 boxes in all). An exact packer without a CP solver supplies every
+answer, and every proved optimum and every decided box must agree with
+it. All 1,883 runs finish, the longest in about a second, every solution
+passes the validator and every answer agrees. The study's first cross-check caught an unsound form of the
+empty-strip rule, which forbade a gap at both borders when the slack of
+the box was itself a forbidden gap (for example, the $4 \times 4$ square in a box
+5~high). The rule now applies per axis only when it is sound; the
+condition holds on every benchmark instance, so the benchmark models did not
+change.
+
+The validator checks every solution from the instance file alone: every
+square on the board and inside the side, no overlap on a cell grid and
+the objective equal to the side. With the known answers, it also checks
+that no solution is reported for an infeasible box and that no side is
+below a known optimum. The study applied it to every solution during its
+campaigns, and the analysis applies it to every solution of the 58 new
+runs; all 310 runs are valid. No two runs prove different optima, every
+proved optimum matches the known one and every decided box gets the known
+answer.
+
+\section{Differences from the study}
+The study's runs are reused, not repeated: the solver builds, models, data
+and blackbox source are the same, and the import checks every file a
+record names. This report adds runs to the study's grid so that every
+configuration runs the pairs fair search needs. The cross-check runs
+through the campaign's own execution path, includes \Huub and \CPSAT and
+absorbs the study's separate box test. The validator also checks the
+reported objective.
+
+\section{Limitations}
+The baseline is only as strong as we could make it in \MiniZinc. Huang and
+Korf's dedicated packer proves $N = 27$ in 35 minutes, while our models
+stop at $N = 22$ or $23$ within 60\,s, and neither their code nor Simonis
+and O'Sullivan's was run. \Gecode's \texttt{cumulative} and
+\texttt{nooverlap} are not idempotent, so adding a propagator changes the
+fixpoints reached, and node ratios measure the whole configuration. The
+dense explanations are part of what this experiment measures, but they
+mean the results for the learning solvers say little about wasted-space
+reasoning with tighter explanations. The partridge family gives weak
+evidence: it has three instances, and only $N = 8$ is ever proved.
+
+\bibliographystyle{plainurl}
+\bibliography{references,packing}
+
+\end{document}

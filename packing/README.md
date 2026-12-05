@@ -9,6 +9,45 @@ experiment tests them against the strongest plain MiniZinc model we could
 write from the rectangle-packing literature, in Gecode, Chuffed, Huub and
 CP-SAT, comparing each solver only with itself.
 
+All 310 runs here are preliminary (252 imported from the showcase study
+and 58 new runs that complete the fair-search pairs); the final runs will
+be on the SLURM cluster. The short answer:
+
+- The placement-order blackbox makes the post's search cheaper, not
+  smarter. Against `lb-disj`, the post's model with the same search, it
+  explores the same tree (within 2% of the nodes) and runs 3.8 times faster
+  on sq-n13..17, and 30 times faster on sq-n17. But that search is far
+  weaker than the strongest plain model: on sq-n18..23, `bb-colmajor`
+  proves 1 instance, `lb-disj` none and `so-split` 4. The prototype's
+  advantage came from comparing with weaker models.
+- Korf's 2D wasted-space bound sees nothing during an x-first search
+  because it needs squares with both coordinates fixed. On `so-split` it
+  saves no nodes and makes runs 1.5 times slower. On the order search,
+  where it fires, it lifts `bb-colmajor` from 1 to 4 proofs on sq-n18..23,
+  but each of them takes longer than with `so-split`.
+- A 1D wasted-space blackbox does carry new reasoning: the strip
+  relaxation of Huang and Korf (JAIR 2013, Eq. 1), which tests columns as
+  soon as the x coordinates are fixed. In Gecode, on top of the strongest
+  plain model and with the same search, it proves 12 of 14 literature
+  rectangles within 60 s, while the plain model proves 8. On the instances
+  both prove, it is 3.2 times faster and explores 4 times fewer nodes.
+- With the learning solvers, the effect of the strip blackbox depends on
+  the family and the search. With fixed search, it helps on the hard
+  rectangles: 2.4 times faster in Chuffed and 2.1 times faster in Huub and
+  CP-SAT, with one more proof in Chuffed and in Huub. Free search is the
+  best plain search in all three, however, and with it the gain shrinks to
+  1.1 times in Chuffed and 1.2 times in CP-SAT, while Huub runs at 0.75
+  times the speed. On the square problem, it does not help: Chuffed's best
+  pair is 1.1 times faster, but its fixed search runs 2.3 times slower.
+  With free search, CP-SAT runs at 0.70 times the speed and Huub at 0.46
+  times; with fixed search, Huub runs 6 times slower, with 36 times more
+  failures on sq-n22. The blackbox's reasons cite every bound, which we
+  take to be the cause.
+- On partridge, the order blackboxes give no quality advantage over their
+  plain models. Chuffed's free search finds the best packings (sides 36, 46
+  and 56) with every model. Gecode's x-first models find no packing for
+  N = 9 and 10, even in 300 s.
+
 [Differences from the study](#differences-from-the-study) lists what
 changed in the port.
 
@@ -370,3 +409,7 @@ instance, so the benchmark models did not change, and the box set includes 12 ×
 - **The partridge family is weak evidence.** It has three instances, and
   only N = 8 is ever proved, so any gain from a blackbox rests on one
   instance.
+
+## Results
+
+Preliminary results are in `report/preliminary.tex`.
