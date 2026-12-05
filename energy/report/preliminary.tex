@@ -1,0 +1,342 @@
+% Preliminary report for the fixed-energy experiment. Build with
+% `latexmk preliminary` in this directory; the tables and the figure come from
+% `uv run python energy/analysis.py --name prelim --report energy/report/data`.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Preliminary results: energetic reasoning with exact energies}
+\titlerunning{Preliminary results: energetic reasoning with exact energies}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming, cumulative,
+  energetic reasoning, rectangle packing}
+
+\newcommand{\model}[1]{\texttt{#1}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  A task whose duration~$d$ and height~$h$ are both variables, with a fixed
+  product, looks to a standard cumulative propagator like a task of energy
+  $\mathit{lb}(d) \cdot \mathit{lb}(h)$. We add energetic reasoning with the
+  exact energy as one blackbox bounds propagator and compare it with the
+  strongest plain \MiniZinc model in \Gecode, \Chuffed, \Huub and \CPSAT, on
+  free rectangle packing and on PSPLIB projects with fixed work content.
+  \Gecode, which does not learn, shows clear gains: within 60\,s, the
+  blackbox proves 7 of 11 packing instances against 4 for the best plain
+  variant, and 4 of 6 scheduling instances against none. The learning
+  solvers prove one or two more scheduling instances with the blackbox; on
+  the instances both the best plain and best blackbox variants prove, they
+  explore 1.6 to 9 times fewer nodes or failures but run at 0.54 to 0.91
+  times the speed of the plain variant. The propagator's explanations cite every input bound.
+  Without exact energies, the blackbox proves 4 packing instances in \Gecode
+  instead of 7, and no scheduling instance instead of 4. These preliminary
+  numbers come from 207 runs of the showcase study and 191 new runs.
+\end{abstract}
+
+\paragraph*{Status}
+This draft reports 186 runs of the showcase study's campaign~1, 21 runs
+of its second pass and 191 new runs, all on the same machine with the same
+models and data. Of the new runs, 144 complete the grid. In \Gecode, they
+add the other two searches on scheduling and the weak
+ablation on every instance. In \Chuffed, they add the fixed search on
+scheduling and the remaining free-search models. They add the fixed search
+on every instance in \CPSAT and on scheduling in \Huub, as well as free
+search in both on the three scheduling instances the study omitted. The
+other 47 are all of \Huub's packing runs, rerun with upstream's fix for a
+\texttt{diffn} bug (\cref{sec:correctness}). All numbers are preliminary;
+the final runs will be on a cluster.
+
+\section{Question}
+A cumulative resource with tasks of fixed duration and height is well
+served by time-tabling, edge finding and energetic reasoning. When the
+duration~$d$ and the height~$h$ are both variables while $d \cdot h = E$ is
+fixed, a standard propagator counts each task as
+$\mathit{lb}(d) \cdot \mathit{lb}(h)$. For a rectangle of area 24 that can
+be $3 \times 8$ or $8 \times 3$, that is 9 instead of 24. Vil{\'\i}m's max
+energy filtering handles variable durations and heights, but it tightens
+upper bounds from an energy envelope and does not use a fixed
+product~\cite{vilim2009maxenergy}. Yang, Schutt and Stuckey extended
+\Chuffed's time-table edge finding to count a task fully inside a window
+using its least energy, with explanations for lazy clause
+generation~\cite{yang2019ttefen}. Their built-in is not public, and neither
+\Gecode nor \Chuffed has a cumulative with energy variables.
+
+A blackbox propagator~\cite{minizinc2026blackbox,dekker2026defining} can add
+this reasoning to any solver that supports the interface. The first question is
+whether it beats the strongest plain \MiniZinc model in the same solver. Its
+reason blueprint is dense, since every output depends on every input bound,
+so the second question is what that density costs the learning solvers. An
+improvement means more instances proved within the limit, less time on the
+instances both prove or better solutions where nothing proves optimality.
+
+\section{Problems and instances}
+\emph{Free rectangle packing.} Each rectangle has a fixed area and any
+integer shape with that area. All rectangles are placed in a strip of width
+$\lceil\sqrt{\text{total area}}\,\rceil$, and the strip height is minimised.
+The areas of instance free-$N$ are $i(2N - i)$ for $i = 1..N$, taken from
+Yang et al.'s free family~\cite{yang2019ttefen}. Yang et al. minimise the
+bounding-box area instead, with unpublished shape domains. With every
+divisor shape allowed, that problem is trivial, since rectangles
+$1 \times E_i$ side by side fill a perfect box, so we use a strip. On every
+free-$N$ proved so far, the optimum equals the area bound; the work is
+finding a packing at the bound or refuting one. Three random instances with 24 rectangles of area
+$a \cdot b$, $a, b \in 2..6$, complete the family.
+
+\emph{Scheduling with fixed work content.} From PSPLIB
+j30~\cite{kolisch1997psplib}, we take the parameter sets with resource
+factor~1 (every job uses every resource). From each instance, we keep the
+30 jobs, their precedences and the most loaded resource; job~$j$ receives
+work $W_j = d_j r_j$. A job may run in any shape $d \cdot h = W_j$ with
+$h$ between $\lceil r_j / 2 \rceil$ and $\min(R, 2 r_j)$, and the makespan
+is minimised. This is the discrete time/resource trade-off
+problem~\cite{dereyck1998dtrtp,demeulemeester2000dtrtp} with exact work
+content instead of $d \cdot r \geq W$. No instances of that problem are
+public.
+
+The suite has 11 packing instances (free-9 to free-16 and three random
+ones) and 6 scheduling instances (j3013, j3029 and j3045, instances 1 and
+2). At 60\,s, free-16 is out of reach for every configuration; the best
+objective found on it shows how close each configuration gets.
+
+\section{Models}
+Every model shares the positions and the shapes, \texttt{diffn} or the
+precedences, the area or energy bound on the objective and symmetry
+breaking: equal areas are ordered, and the largest unique-area rectangle is
+reflected into the lower-left quarter. Each model links the shape to the area
+with a table of divisor pairs and adds cumulative relaxations over the shape
+variables. The plain models differ in what else they add:
+\begin{itemize}
+\item \model{table}: nothing more. \Gecode maps the cumulative with variable
+  sizes to \texttt{cumulatives}, without energetic reasoning; \Chuffed maps
+  it to time-tabling and time-table edge finding on
+  $\mathit{lb}(d) \cdot \mathit{lb}(h)$.
+\item \model{altopt}: one Boolean per divisor shape and a cumulative over
+  optional tasks of fixed size, which reaches \Gecode's native optional
+  cumulative with exact sizes.
+\item \model{altvars}: the same Booleans and a cumulative whose usage per
+  shape is 0 or its size; this form targets \Chuffed, which has no optional
+  cumulative.
+\end{itemize}
+The alternative-shapes models are the strongest plain formulation we found
+for letting a solver's own reasoning see exact energies, but they only help
+once the shapes are chosen.
+
+The blackbox is one bounds propagator per resource over the capacity and
+each task's start, end, duration and height. For every window from an earliest
+or latest start to an earliest or latest end (a subset of the relevant
+intervals of energetic reasoning~\cite{derrien2014relevant}), it computes
+each task's least energy inside the window over its remaining divisor
+shapes. It fails on overload, raises the capacity (the
+objective, along the strip width) and prunes the start range of each shape,
+dropping a shape whose range empties. It runs one round per call. Every
+output cites all $8n + 1$ input bounds. Each blackbox model adds this
+propagator to a plain model: \model{table-bb}, \model{altopt-bb} and
+\model{altvars-bb}. The ablation \model{table-bbweak} uses the same windows
+and rules but counts each task as $\mathit{lb}(d) \times \mathit{lb}(h)$.
+
+\section{Setup}\label{sec:setup}
+We evaluate \Gecode~\cite{gecode2026,schulte2019mpg},
+\Chuffed~\cite{chuffed2026}, \Huub~\cite{huub2026,dekker2025huub} and
+\CPSAT~\cite{ortools2026,perron2023cpsat}, comparing each solver only with
+itself. \Huub and \CPSAT are the proof-of-concept builds with blackbox
+support described in the repository's README; \Huub also carries
+upstream's fix for its \texttt{diffn} bug. The study's runs came from its
+own runner; the 191 new runs were scheduled with
+mzn-bench~\cite{mznbench}.
+
+Each baseline and blackbox pair uses the same search. The fixed search
+(pos) places rectangles bottom-up, or starts tasks earliest first, with the
+shapes last. \Gecode also runs \texttt{dom\_w\_deg} with Luby restarts
+(wdeg) and a shapes-first search, under which it runs \model{altopt}.
+\Chuffed, \Huub and \CPSAT also run free search (\texttt{-f}). For each
+solver and family, the analysis selects the plain variant (model and
+search) that proves the most instances, with ties broken by PAR2, and
+selects the best blackbox variant in the same way.
+
+Both study campaigns ran on one Apple M1 Max (8 performance and 2
+efficiency cores, 64\,GB, macOS 27.0.1) with four single-threaded runs at a
+time. The time limit is 60\,s per run in the main set and 300\,s in the
+second pass, measured as wall time including compilation. The one-minute
+load average before a run had a median of 8.4 in campaign~1 (range 4.0 to
+31.4) and 9.5 in the second pass (range 7.0 to 18.4), so the machine was not
+idle beyond the four runs. The new runs used the same machine, four at a
+time, starting at a load average of 4.2. The study repeated every run
+shorter than 10\,s three times and reported the median; the new runs were
+timed once, with a 4\,GB memory cap.
+
+\section{Results}
+\Cref{tab:summary} compares the best plain variant with the best blackbox
+variant, and \cref{fig:runtime} shows the same pairs per instance.
+
+\Gecode gains most. On packing, \model{table-bb} with the fixed search
+proves 7 of 11 instances, against 4 for the best plain variant
+(\model{table} with wdeg) and 2 for \model{table} with the same search
+(\cref{tab:variants}). On scheduling, it proves 4 of 6. No plain variant
+proves a scheduling instance under any of the three searches, and neither
+does the blackbox under wdeg or the shapes-first search. The blackbox
+costs speed: \Gecode explores about 26\,000 nodes per second with it
+against 238\,000 without, so the gain comes from pruning. On packing, the
+order reverses under wdeg (\model{table} proves 4, \model{table-bb} 2): a
+failure of the single global propagator raises the weight of all its
+variables alike, so \texttt{dom\_w\_deg} loses its focus. Under the
+shapes-first search, \model{altopt-bb} proves 3 against 2 for
+\model{altopt}. Across all instances, the weak ablation proves 4 packing
+instances (against 7 with exact energies and 2 for \model{table}) and no
+scheduling instance (against 4). On free-9, free-10 and free-13, only the
+exact energies give a proof. The windows alone also prune: the weak
+blackbox proves rand-n24-s1 and rand-n24-s3 in about a second, where
+\model{table} times out after 15 to 20 million nodes. On free-11, which
+all three prove, it cuts the nodes from 68,220 to 5,998, against 5,271
+with exact energies.
+
+The learning solvers see smaller trees but rarely shorter runs. With free
+search, each of them proves more scheduling instances with the blackbox:
+5 of 6 against 4 in \Chuffed and \Huub, and 6 against 4 in \CPSAT. On
+packing, \Chuffed proves 10 of 11 with \model{table-bb} or
+\model{altvars-bb}, against 9 for \model{altvars}. By PAR2,
+\model{altvars-bb} is the best blackbox variant, but it runs at 0.91 times
+the speed of \model{altvars} on the instances both prove; \model{table-bb}
+runs 1.5 times faster with 5.4 times fewer nodes. \Huub and \CPSAT each
+prove 10 packing instances with and without the blackbox. Best against
+best, the blackbox needs 1.6 to 9 times fewer nodes or failures on the instances
+both variants prove and runs at 0.54 to 0.91 times the speed of the plain
+variant. With dense explanations, every nogood mentions all $8n + 1$
+bounds, which generalises poorly. In \Chuffed, the weak ablation proves 8
+packing and 4 scheduling instances, against 10 and 5 with exact energies.
+
+Free search is stronger in all three learning solvers. With the fixed
+search, the blackbox proves more instances everywhere except \Huub on
+packing: in \Chuffed, 8 against 7 on packing and 4 against 2 on
+scheduling; in \CPSAT, 8 against 6 and 4 against 2; in \Huub, 4 against 2
+on scheduling but 5 against 8 on packing (\cref{tab:variants}).
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{2.5pt}
+  \generated{data/summary.tex}
+  \caption{Best plain against best blackbox variant, per solver and family,
+    at 60\,s. A variant is a model with a search. $n$ is the number of
+    instances, Sol.\ the number proved optimal within the limit and Best the
+    number where the variant ends on the best known objective. Speed-up and
+    Effort are geometric means of plain over blackbox wall time and nodes
+    (\Gecode, \Chuffed) or failures (\Huub, \CPSAT), on the instances both
+    proved.}
+  \label{tab:summary}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \generated{data/runtime.pgf}
+  \caption{Wall time per instance at 60\,s, best plain variant ($x$)
+    against best blackbox variant ($y$). Points below the diagonal favour
+    the blackbox; t/o marks a run without a proof within the limit.}
+  \label{fig:runtime}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/variants.tex}
+  \caption{Every variant against the best plain variant for its search, at
+    60\,s. PAR2 is the mean time in seconds, counting unsolved runs as twice
+    the limit. Rate is the geometric mean of thousands of nodes (\Gecode,
+    \Chuffed) or failures (\Huub, \CPSAT) per second. Speed-up and Effort
+    are as in \cref{tab:summary}, on the $n$ instances both proved.}
+  \label{tab:variants}
+\end{table}
+
+At 300\,s, the second pass reran each side of a decisive pair that did not
+finish within 60\,s (\cref{tab:long}). With five times the time limit,
+\model{table} in \Gecode proves 2 of the 11 instances, free-9 and
+rand-n24-s3, in 78 and 80\,s, whereas \model{table-bb} proves both in under
+a second and proves 9 of the 11 within 60\,s. In \Chuffed with free search,
+\model{table} proves free-12 and free-13 in 238 and 109\,s, against 7 and
+24\,s for \model{table-bb}. It does not prove free-14, which
+\model{altvars} proves in 129\,s and \model{table-bb} in 39\,s. Nothing proves
+free-16.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/long.tex}
+  \caption{The study's second pass at 300\,s. A star marks a result from
+    the 60\,s run, where that side had already finished, and t/o gives the
+    best objective at the limit.}
+  \label{tab:long}
+\end{table}
+
+\section{Correctness}\label{sec:correctness}
+A brute-force test enumerates every schedule of 50,000 random resources of
+one to five tasks. On the first call, at the fixpoint of repeated calls and
+on a call at the fixpoint, the propagator never fails when a schedule exists
+and always keeps the hull of all schedules, with and without exact energies.
+At the fixpoint, the exact mode detects 32,191 of 32,267 infeasible
+resources and brings 98.4\,\% of the bounds to the hull; the weak mode
+detects 17,450 and brings 60.3\,\% of the bounds to the hull.
+
+A cross-check runs thirteen small instances (seven packing, including two
+whose optimum is above the area bound, and six PSPLIB sub-projects of 8 or
+10 jobs) through the campaign's own execution path with every configuration and
+every model it can run, at 20\,s. All 585 runs prove optimality and every
+solution passes the validator; each instance has a single proved optimum,
+matching the study's own cross-check. A blueprint that omits input bounds
+misleads only \Huub on these instances, so, unlike the ReLU experiment,
+this one has no incomplete-blueprint control.
+
+The validator checks every solution from the instance file alone: for
+packing, shapes against areas, containment and non-overlap; for scheduling,
+shapes, precedences, the load at every start and the makespan. The study
+applied it to every solution during its campaigns, and the analysis applies
+it to every solution from the new runs; all are valid. In the study, one
+run failed validation: \Huub with the plain \model{table} model and free
+search on rand-n24-s2 reported two overlapping rectangles, and did so again
+in the 300\,s rerun. The model has no blackbox, and stock \Huub 100.1.0
+shows the same overlap, so this is a bug in \Huub's \texttt{diffn} when
+sizes are variables. Upstream fixed it in commit 18dd4f4, which the \Huub
+build here carries. Every packing model has variable sizes, so all 47 \Huub
+packing runs were rerun with the fix. All are valid; rand-n24-s2 is proved
+within a second, and every other run ends with the same outcome and
+objective as before. No two runs prove different optima, and no run reports
+an objective below a proved optimum.
+
+\section{Differences from the study}
+The study's runs are reused, not repeated: the models, data and blackbox
+source are the same, and the import checks every file a record names. The
+solver builds are also the same, apart from \Huub's \texttt{diffn} fix, and
+\Huub's packing runs are repeated with it. This report adds 144 runs to the
+study's grid so that every configuration runs each of its models on every
+instance. The cross-check runs through the
+campaign's own execution path and includes \CPSAT, and the validator also checks the
+reported objective.
+
+\section{Limitations}
+No public benchmark has exact work content with free shapes. The packing
+family adapts Yang et al.'s areas to a strip objective, and the scheduling
+family is derived from PSPLIB, so a reader may see both as made for the
+purpose. The fair competitor for the learning solvers, Yang et al.'s
+energy-aware time-table edge finding inside \Chuffed with real
+explanations, is not public. The dense blueprint is part of what this
+experiment measures, but it means the results for the learning solvers say
+little about energetic reasoning with tighter explanations. The two
+campaigns time runs differently: for runs below 10\,s, the study reports the
+median of three runs, whereas the new campaign times each run once. Node and
+failure counts are exact in both.
+
+\bibliographystyle{plainurl}
+\bibliography{references,energy}
+
+\end{document}

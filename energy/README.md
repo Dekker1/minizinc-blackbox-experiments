@@ -401,3 +401,34 @@ solver bug instead of failing; its `KNOWN_INVALID` list is now empty.
   loses its focus. The study saw this on an easy random instance, where the
   blackbox run stalled at its first solution, and the plain table model without
   restarts stalls the same way.
+
+## Results
+
+The numbers below combine the 207 study runs and 144 gap runs that still
+stand with the 47 Huub reruns. They are preliminary; the final runs will be
+on the SLURM cluster. Instances
+proved within 60 s by the best plain variant and the best blackbox variant:
+
+| solver | packing (of 11), plain → blackbox | scheduling (of 6), plain → blackbox |
+|--------|----------------:|------------------:|
+| Gecode | 4 → 7 | 0 → 4 |
+| Chuffed | 9 → 10 | 4 → 5 |
+| Huub | 10 → 10 | 4 → 5 |
+| CP-SAT | 10 → 10 | 4 → 6 |
+
+Gecode, which does not learn, gains from pruning alone: it explores about
+26,000 nodes per second with the blackbox against 238,000 without, and
+still proves more. The weak ablation proves 4 packing instances and no
+scheduling instance, so most of the gain comes from the exact energies.
+
+On the instances both variants prove, the learning solvers need 1.6 to 9
+times fewer nodes or failures with the blackbox, but run at 0.54 to 0.91
+times the speed of the best plain variant. What they gain is proofs: one
+or two more scheduling instances each, and free-14 for Chuffed. Huub and
+CP-SAT each prove 10 packing instances with and without the blackbox.
+With the fixed search,
+the blackbox proves more instances in every learning solver except Huub on
+packing (5 against 8).
+
+The full tables, the per-instance figure and the 300 s reruns are in
+`report/preliminary.tex`.
