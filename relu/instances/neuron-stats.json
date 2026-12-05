@@ -1,0 +1,2107 @@
+[
+ {
+  "net": "h8x2",
+  "name": "p3a",
+  "steps": 3,
+  "neurons_per_step": 16,
+  "constant": 6,
+  "stable_active": 6,
+  "unstable": 36,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   502
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "p3b",
+  "steps": 3,
+  "neurons_per_step": 16,
+  "constant": 6,
+  "stable_active": 6,
+  "unstable": 36,
+  "theta_lo": [
+   610,
+   568,
+   537,
+   506
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "p4a",
+  "steps": 4,
+  "neurons_per_step": 16,
+  "constant": 8,
+  "stable_active": 8,
+  "unstable": 48,
+  "theta_lo": [
+   600,
+   559,
+   529,
+   503,
+   477
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "p4b",
+  "steps": 4,
+  "neurons_per_step": 16,
+  "constant": 8,
+  "stable_active": 8,
+  "unstable": 48,
+  "theta_lo": [
+   610,
+   566,
+   534,
+   508,
+   482
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "p5a",
+  "steps": 5,
+  "neurons_per_step": 16,
+  "constant": 10,
+  "stable_active": 10,
+  "unstable": 60,
+  "theta_lo": [
+   600,
+   558,
+   527,
+   503,
+   481,
+   458
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "p5b",
+  "steps": 5,
+  "neurons_per_step": 16,
+  "constant": 10,
+  "stable_active": 10,
+  "unstable": 60,
+  "theta_lo": [
+   600,
+   557,
+   526,
+   502,
+   480,
+   457
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "p6a",
+  "steps": 6,
+  "neurons_per_step": 16,
+  "constant": 12,
+  "stable_active": 12,
+  "unstable": 72,
+  "theta_lo": [
+   600,
+   557,
+   525,
+   500,
+   480,
+   461,
+   441
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c4a",
+  "steps": 4,
+  "neurons_per_step": 16,
+  "constant": 8,
+  "stable_active": 9,
+  "unstable": 47,
+  "theta_lo": [
+   600,
+   558,
+   528,
+   504,
+   480
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c4b",
+  "steps": 4,
+  "neurons_per_step": 16,
+  "constant": 8,
+  "stable_active": 8,
+  "unstable": 48,
+  "theta_lo": [
+   610,
+   568,
+   537,
+   512,
+   486
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c5a",
+  "steps": 5,
+  "neurons_per_step": 16,
+  "constant": 10,
+  "stable_active": 10,
+  "unstable": 60,
+  "theta_lo": [
+   600,
+   558,
+   527,
+   504,
+   482,
+   461
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c5b",
+  "steps": 5,
+  "neurons_per_step": 16,
+  "constant": 10,
+  "stable_active": 10,
+  "unstable": 60,
+  "theta_lo": [
+   610,
+   567,
+   535,
+   511,
+   487,
+   464
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c6a",
+  "steps": 6,
+  "neurons_per_step": 16,
+  "constant": 12,
+  "stable_active": 13,
+  "unstable": 71,
+  "theta_lo": [
+   600,
+   558,
+   527,
+   503,
+   484,
+   464,
+   443
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c6b",
+  "steps": 6,
+  "neurons_per_step": 16,
+  "constant": 12,
+  "stable_active": 12,
+  "unstable": 72,
+  "theta_lo": [
+   590,
+   550,
+   520,
+   498,
+   479,
+   460,
+   440
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c7a",
+  "steps": 7,
+  "neurons_per_step": 16,
+  "constant": 14,
+  "stable_active": 15,
+  "unstable": 83,
+  "theta_lo": [
+   620,
+   574,
+   540,
+   514,
+   493,
+   475,
+   456,
+   437
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c8a",
+  "steps": 8,
+  "neurons_per_step": 16,
+  "constant": 16,
+  "stable_active": 16,
+  "unstable": 96,
+  "theta_lo": [
+   600,
+   557,
+   526,
+   502,
+   482,
+   465,
+   449,
+   436,
+   421
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c10a",
+  "steps": 10,
+  "neurons_per_step": 16,
+  "constant": 20,
+  "stable_active": 21,
+  "unstable": 119,
+  "theta_lo": [
+   600,
+   558,
+   524,
+   498,
+   479,
+   464,
+   449,
+   437,
+   426,
+   415,
+   403
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c12a",
+  "steps": 12,
+  "neurons_per_step": 16,
+  "constant": 24,
+  "stable_active": 24,
+  "unstable": 144,
+  "theta_lo": [
+   600,
+   558,
+   524,
+   499,
+   478,
+   461,
+   448,
+   437,
+   427,
+   418,
+   409,
+   399,
+   388
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c16a",
+  "steps": 16,
+  "neurons_per_step": 16,
+  "constant": 28,
+  "stable_active": 32,
+  "unstable": 196,
+  "theta_lo": [
+   600,
+   557,
+   522,
+   496,
+   475,
+   458,
+   444,
+   433,
+   424,
+   417,
+   412,
+   407,
+   401,
+   396,
+   390,
+   382,
+   375
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "c20a",
+  "steps": 20,
+  "neurons_per_step": 16,
+  "constant": 35,
+  "stable_active": 41,
+  "unstable": 244,
+  "theta_lo": [
+   600,
+   556,
+   522,
+   495,
+   473,
+   454,
+   440,
+   431,
+   422,
+   416,
+   411,
+   406,
+   404,
+   400,
+   396,
+   392,
+   387,
+   383,
+   378,
+   371,
+   366
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "t2a",
+  "steps": 2,
+  "neurons_per_step": 16,
+  "constant": 4,
+  "stable_active": 4,
+  "unstable": 24,
+  "theta_lo": [
+   600,
+   560,
+   528
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "t3a",
+  "steps": 3,
+  "neurons_per_step": 16,
+  "constant": 6,
+  "stable_active": 6,
+  "unstable": 36,
+  "theta_lo": [
+   600,
+   559,
+   529,
+   500
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "t3b",
+  "steps": 3,
+  "neurons_per_step": 16,
+  "constant": 6,
+  "stable_active": 6,
+  "unstable": 36,
+  "theta_lo": [
+   620,
+   576,
+   543,
+   511
+  ]
+ },
+ {
+  "net": "h8x2",
+  "name": "t4c",
+  "steps": 4,
+  "neurons_per_step": 16,
+  "constant": 8,
+  "stable_active": 9,
+  "unstable": 47,
+  "theta_lo": [
+   600,
+   558,
+   528,
+   503,
+   478
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "p3a",
+  "steps": 3,
+  "neurons_per_step": 32,
+  "constant": 3,
+  "stable_active": 6,
+  "unstable": 87,
+  "theta_lo": [
+   600,
+   561,
+   533,
+   506
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "p3b",
+  "steps": 3,
+  "neurons_per_step": 32,
+  "constant": 3,
+  "stable_active": 6,
+  "unstable": 87,
+  "theta_lo": [
+   610,
+   569,
+   540,
+   511
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "p4a",
+  "steps": 4,
+  "neurons_per_step": 32,
+  "constant": 4,
+  "stable_active": 6,
+  "unstable": 118,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   507,
+   482
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "p4b",
+  "steps": 4,
+  "neurons_per_step": 32,
+  "constant": 4,
+  "stable_active": 8,
+  "unstable": 116,
+  "theta_lo": [
+   610,
+   568,
+   538,
+   513,
+   487
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "p5a",
+  "steps": 5,
+  "neurons_per_step": 32,
+  "constant": 5,
+  "stable_active": 7,
+  "unstable": 148,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   508,
+   488,
+   466
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "p5b",
+  "steps": 5,
+  "neurons_per_step": 32,
+  "constant": 5,
+  "stable_active": 7,
+  "unstable": 148,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   507,
+   486,
+   464
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "p6a",
+  "steps": 6,
+  "neurons_per_step": 32,
+  "constant": 6,
+  "stable_active": 8,
+  "unstable": 178,
+  "theta_lo": [
+   600,
+   559,
+   529,
+   506,
+   487,
+   468,
+   449
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c4a",
+  "steps": 4,
+  "neurons_per_step": 32,
+  "constant": 5,
+  "stable_active": 9,
+  "unstable": 114,
+  "theta_lo": [
+   600,
+   560,
+   532,
+   508,
+   484
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c4b",
+  "steps": 4,
+  "neurons_per_step": 32,
+  "constant": 6,
+  "stable_active": 8,
+  "unstable": 114,
+  "theta_lo": [
+   610,
+   568,
+   538,
+   514,
+   489
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c5a",
+  "steps": 5,
+  "neurons_per_step": 32,
+  "constant": 7,
+  "stable_active": 9,
+  "unstable": 144,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   509,
+   488,
+   467
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c5b",
+  "steps": 5,
+  "neurons_per_step": 32,
+  "constant": 6,
+  "stable_active": 10,
+  "unstable": 144,
+  "theta_lo": [
+   610,
+   568,
+   538,
+   514,
+   492,
+   470
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c6a",
+  "steps": 6,
+  "neurons_per_step": 32,
+  "constant": 8,
+  "stable_active": 11,
+  "unstable": 173,
+  "theta_lo": [
+   600,
+   559,
+   529,
+   507,
+   489,
+   470,
+   450
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c6b",
+  "steps": 6,
+  "neurons_per_step": 32,
+  "constant": 8,
+  "stable_active": 10,
+  "unstable": 174,
+  "theta_lo": [
+   590,
+   551,
+   522,
+   501,
+   483,
+   466,
+   448
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c7a",
+  "steps": 7,
+  "neurons_per_step": 32,
+  "constant": 7,
+  "stable_active": 10,
+  "unstable": 207,
+  "theta_lo": [
+   620,
+   576,
+   542,
+   516,
+   496,
+   479,
+   462,
+   444
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c8a",
+  "steps": 8,
+  "neurons_per_step": 32,
+  "constant": 9,
+  "stable_active": 12,
+  "unstable": 235,
+  "theta_lo": [
+   600,
+   559,
+   528,
+   505,
+   486,
+   470,
+   456,
+   443,
+   429
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c10a",
+  "steps": 10,
+  "neurons_per_step": 32,
+  "constant": 12,
+  "stable_active": 16,
+  "unstable": 292,
+  "theta_lo": [
+   600,
+   558,
+   526,
+   502,
+   484,
+   470,
+   457,
+   445,
+   435,
+   425,
+   413
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c12a",
+  "steps": 12,
+  "neurons_per_step": 32,
+  "constant": 16,
+  "stable_active": 18,
+  "unstable": 350,
+  "theta_lo": [
+   600,
+   559,
+   526,
+   501,
+   481,
+   466,
+   455,
+   445,
+   437,
+   429,
+   420,
+   410,
+   399
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c16a",
+  "steps": 16,
+  "neurons_per_step": 32,
+  "constant": 18,
+  "stable_active": 26,
+  "unstable": 468,
+  "theta_lo": [
+   600,
+   558,
+   525,
+   499,
+   479,
+   463,
+   451,
+   441,
+   433,
+   426,
+   421,
+   416,
+   410,
+   405,
+   400,
+   392,
+   386
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "c20a",
+  "steps": 20,
+  "neurons_per_step": 32,
+  "constant": 25,
+  "stable_active": 27,
+  "unstable": 588,
+  "theta_lo": [
+   600,
+   558,
+   523,
+   497,
+   476,
+   459,
+   446,
+   438,
+   430,
+   424,
+   419,
+   414,
+   412,
+   409,
+   405,
+   400,
+   396,
+   392,
+   387,
+   381,
+   376
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "t2a",
+  "steps": 2,
+  "neurons_per_step": 32,
+  "constant": 2,
+  "stable_active": 4,
+  "unstable": 58,
+  "theta_lo": [
+   600,
+   563,
+   532
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "t3a",
+  "steps": 3,
+  "neurons_per_step": 32,
+  "constant": 3,
+  "stable_active": 6,
+  "unstable": 87,
+  "theta_lo": [
+   600,
+   561,
+   533,
+   505
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "t3b",
+  "steps": 3,
+  "neurons_per_step": 32,
+  "constant": 3,
+  "stable_active": 6,
+  "unstable": 87,
+  "theta_lo": [
+   620,
+   578,
+   547,
+   517
+  ]
+ },
+ {
+  "net": "h16x2",
+  "name": "t4c",
+  "steps": 4,
+  "neurons_per_step": 32,
+  "constant": 4,
+  "stable_active": 10,
+  "unstable": 114,
+  "theta_lo": [
+   600,
+   560,
+   532,
+   509,
+   484
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "p3a",
+  "steps": 3,
+  "neurons_per_step": 64,
+  "constant": 11,
+  "stable_active": 5,
+  "unstable": 176,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   503
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "p3b",
+  "steps": 3,
+  "neurons_per_step": 64,
+  "constant": 11,
+  "stable_active": 4,
+  "unstable": 177,
+  "theta_lo": [
+   610,
+   568,
+   538,
+   508
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "p4a",
+  "steps": 4,
+  "neurons_per_step": 64,
+  "constant": 16,
+  "stable_active": 7,
+  "unstable": 233,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   505,
+   480
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "p4b",
+  "steps": 4,
+  "neurons_per_step": 64,
+  "constant": 11,
+  "stable_active": 7,
+  "unstable": 238,
+  "theta_lo": [
+   610,
+   567,
+   536,
+   511,
+   485
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "p5a",
+  "steps": 5,
+  "neurons_per_step": 64,
+  "constant": 13,
+  "stable_active": 6,
+  "unstable": 301,
+  "theta_lo": [
+   600,
+   558,
+   528,
+   504,
+   483,
+   461
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "p5b",
+  "steps": 5,
+  "neurons_per_step": 64,
+  "constant": 14,
+  "stable_active": 3,
+  "unstable": 303,
+  "theta_lo": [
+   600,
+   558,
+   528,
+   505,
+   484,
+   462
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "p6a",
+  "steps": 6,
+  "neurons_per_step": 64,
+  "constant": 15,
+  "stable_active": 10,
+  "unstable": 359,
+  "theta_lo": [
+   600,
+   557,
+   526,
+   503,
+   484,
+   465,
+   446
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c4a",
+  "steps": 4,
+  "neurons_per_step": 64,
+  "constant": 19,
+  "stable_active": 15,
+  "unstable": 222,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   506,
+   481
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c4b",
+  "steps": 4,
+  "neurons_per_step": 64,
+  "constant": 21,
+  "stable_active": 15,
+  "unstable": 220,
+  "theta_lo": [
+   610,
+   567,
+   536,
+   511,
+   485
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c5a",
+  "steps": 5,
+  "neurons_per_step": 64,
+  "constant": 21,
+  "stable_active": 15,
+  "unstable": 284,
+  "theta_lo": [
+   600,
+   558,
+   528,
+   505,
+   484,
+   462
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c5b",
+  "steps": 5,
+  "neurons_per_step": 64,
+  "constant": 21,
+  "stable_active": 16,
+  "unstable": 283,
+  "theta_lo": [
+   610,
+   567,
+   535,
+   510,
+   488,
+   465
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c6a",
+  "steps": 6,
+  "neurons_per_step": 64,
+  "constant": 24,
+  "stable_active": 19,
+  "unstable": 341,
+  "theta_lo": [
+   600,
+   558,
+   527,
+   504,
+   484,
+   466,
+   447
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c6b",
+  "steps": 6,
+  "neurons_per_step": 64,
+  "constant": 24,
+  "stable_active": 17,
+  "unstable": 343,
+  "theta_lo": [
+   590,
+   550,
+   520,
+   497,
+   479,
+   462,
+   444
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c7a",
+  "steps": 7,
+  "neurons_per_step": 64,
+  "constant": 26,
+  "stable_active": 18,
+  "unstable": 404,
+  "theta_lo": [
+   620,
+   574,
+   539,
+   513,
+   492,
+   474,
+   457,
+   439
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c8a",
+  "steps": 8,
+  "neurons_per_step": 64,
+  "constant": 31,
+  "stable_active": 21,
+  "unstable": 460,
+  "theta_lo": [
+   600,
+   558,
+   525,
+   501,
+   482,
+   467,
+   453,
+   439,
+   424
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c10a",
+  "steps": 10,
+  "neurons_per_step": 64,
+  "constant": 40,
+  "stable_active": 23,
+  "unstable": 577,
+  "theta_lo": [
+   600,
+   557,
+   524,
+   499,
+   480,
+   465,
+   452,
+   441,
+   430,
+   419,
+   407
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c12a",
+  "steps": 12,
+  "neurons_per_step": 64,
+  "constant": 48,
+  "stable_active": 29,
+  "unstable": 691,
+  "theta_lo": [
+   600,
+   558,
+   524,
+   498,
+   478,
+   463,
+   451,
+   441,
+   432,
+   424,
+   415,
+   406,
+   396
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c16a",
+  "steps": 16,
+  "neurons_per_step": 64,
+  "constant": 64,
+  "stable_active": 42,
+  "unstable": 918,
+  "theta_lo": [
+   600,
+   557,
+   522,
+   496,
+   475,
+   459,
+   447,
+   438,
+   430,
+   423,
+   417,
+   411,
+   405,
+   399,
+   393,
+   386,
+   379
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "c20a",
+  "steps": 20,
+  "neurons_per_step": 64,
+  "constant": 77,
+  "stable_active": 50,
+  "unstable": 1153,
+  "theta_lo": [
+   600,
+   557,
+   522,
+   494,
+   473,
+   456,
+   443,
+   433,
+   425,
+   418,
+   413,
+   409,
+   406,
+   402,
+   399,
+   395,
+   391,
+   387,
+   382,
+   377,
+   371
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "t2a",
+  "steps": 2,
+  "neurons_per_step": 64,
+  "constant": 9,
+  "stable_active": 4,
+  "unstable": 115,
+  "theta_lo": [
+   600,
+   561,
+   529
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "t3a",
+  "steps": 3,
+  "neurons_per_step": 64,
+  "constant": 11,
+  "stable_active": 3,
+  "unstable": 178,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   503
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "t3b",
+  "steps": 3,
+  "neurons_per_step": 64,
+  "constant": 13,
+  "stable_active": 5,
+  "unstable": 174,
+  "theta_lo": [
+   620,
+   576,
+   544,
+   513
+  ]
+ },
+ {
+  "net": "h32x2",
+  "name": "t4c",
+  "steps": 4,
+  "neurons_per_step": 64,
+  "constant": 18,
+  "stable_active": 8,
+  "unstable": 230,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   506,
+   481
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "p3a",
+  "steps": 3,
+  "neurons_per_step": 48,
+  "constant": 3,
+  "stable_active": 7,
+  "unstable": 134,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   503
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "p3b",
+  "steps": 3,
+  "neurons_per_step": 48,
+  "constant": 3,
+  "stable_active": 6,
+  "unstable": 135,
+  "theta_lo": [
+   610,
+   568,
+   538,
+   508
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "p4a",
+  "steps": 4,
+  "neurons_per_step": 48,
+  "constant": 4,
+  "stable_active": 8,
+  "unstable": 180,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   506,
+   481
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "p4b",
+  "steps": 4,
+  "neurons_per_step": 48,
+  "constant": 4,
+  "stable_active": 6,
+  "unstable": 182,
+  "theta_lo": [
+   610,
+   567,
+   537,
+   511,
+   485
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "p5a",
+  "steps": 5,
+  "neurons_per_step": 48,
+  "constant": 5,
+  "stable_active": 7,
+  "unstable": 228,
+  "theta_lo": [
+   600,
+   559,
+   529,
+   506,
+   485,
+   463
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "p5b",
+  "steps": 5,
+  "neurons_per_step": 48,
+  "constant": 5,
+  "stable_active": 7,
+  "unstable": 228,
+  "theta_lo": [
+   600,
+   559,
+   529,
+   506,
+   485,
+   463
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "p6a",
+  "steps": 6,
+  "neurons_per_step": 48,
+  "constant": 6,
+  "stable_active": 8,
+  "unstable": 274,
+  "theta_lo": [
+   600,
+   558,
+   527,
+   503,
+   483,
+   464,
+   445
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c4a",
+  "steps": 4,
+  "neurons_per_step": 48,
+  "constant": 6,
+  "stable_active": 10,
+  "unstable": 176,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   506,
+   482
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c4b",
+  "steps": 4,
+  "neurons_per_step": 48,
+  "constant": 4,
+  "stable_active": 9,
+  "unstable": 179,
+  "theta_lo": [
+   610,
+   568,
+   538,
+   513,
+   487
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c5a",
+  "steps": 5,
+  "neurons_per_step": 48,
+  "constant": 7,
+  "stable_active": 10,
+  "unstable": 223,
+  "theta_lo": [
+   600,
+   559,
+   529,
+   506,
+   485,
+   463
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c5b",
+  "steps": 5,
+  "neurons_per_step": 48,
+  "constant": 6,
+  "stable_active": 13,
+  "unstable": 221,
+  "theta_lo": [
+   610,
+   568,
+   536,
+   512,
+   490,
+   468
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c6a",
+  "steps": 6,
+  "neurons_per_step": 48,
+  "constant": 8,
+  "stable_active": 18,
+  "unstable": 262,
+  "theta_lo": [
+   600,
+   559,
+   528,
+   505,
+   486,
+   467,
+   447
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c6b",
+  "steps": 6,
+  "neurons_per_step": 48,
+  "constant": 6,
+  "stable_active": 15,
+  "unstable": 267,
+  "theta_lo": [
+   590,
+   551,
+   522,
+   500,
+   482,
+   464,
+   445
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c7a",
+  "steps": 7,
+  "neurons_per_step": 48,
+  "constant": 8,
+  "stable_active": 16,
+  "unstable": 312,
+  "theta_lo": [
+   620,
+   574,
+   540,
+   514,
+   494,
+   476,
+   459,
+   441
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c8a",
+  "steps": 8,
+  "neurons_per_step": 48,
+  "constant": 9,
+  "stable_active": 19,
+  "unstable": 356,
+  "theta_lo": [
+   600,
+   558,
+   527,
+   503,
+   485,
+   469,
+   455,
+   441,
+   426
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c10a",
+  "steps": 10,
+  "neurons_per_step": 48,
+  "constant": 12,
+  "stable_active": 24,
+  "unstable": 444,
+  "theta_lo": [
+   600,
+   558,
+   525,
+   500,
+   481,
+   466,
+   453,
+   442,
+   431,
+   421,
+   410
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c12a",
+  "steps": 12,
+  "neurons_per_step": 48,
+  "constant": 14,
+  "stable_active": 29,
+  "unstable": 533,
+  "theta_lo": [
+   600,
+   558,
+   525,
+   500,
+   480,
+   464,
+   453,
+   443,
+   435,
+   427,
+   418,
+   409,
+   399
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c16a",
+  "steps": 16,
+  "neurons_per_step": 48,
+  "constant": 18,
+  "stable_active": 34,
+  "unstable": 716,
+  "theta_lo": [
+   600,
+   557,
+   523,
+   497,
+   476,
+   460,
+   447,
+   438,
+   430,
+   423,
+   419,
+   414,
+   409,
+   404,
+   399,
+   392,
+   385
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "c20a",
+  "steps": 20,
+  "neurons_per_step": 48,
+  "constant": 25,
+  "stable_active": 47,
+  "unstable": 888,
+  "theta_lo": [
+   600,
+   557,
+   523,
+   496,
+   474,
+   457,
+   444,
+   435,
+   428,
+   423,
+   419,
+   414,
+   411,
+   408,
+   405,
+   400,
+   396,
+   392,
+   387,
+   381,
+   376
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "t2a",
+  "steps": 2,
+  "neurons_per_step": 48,
+  "constant": 2,
+  "stable_active": 5,
+  "unstable": 89,
+  "theta_lo": [
+   600,
+   561,
+   529
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "t3a",
+  "steps": 3,
+  "neurons_per_step": 48,
+  "constant": 3,
+  "stable_active": 4,
+  "unstable": 137,
+  "theta_lo": [
+   600,
+   561,
+   532,
+   504
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "t3b",
+  "steps": 3,
+  "neurons_per_step": 48,
+  "constant": 3,
+  "stable_active": 5,
+  "unstable": 136,
+  "theta_lo": [
+   620,
+   577,
+   546,
+   515
+  ]
+ },
+ {
+  "net": "h16x3",
+  "name": "t4c",
+  "steps": 4,
+  "neurons_per_step": 48,
+  "constant": 5,
+  "stable_active": 14,
+  "unstable": 173,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   506,
+   481
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "p3a",
+  "steps": 3,
+  "neurons_per_step": 96,
+  "constant": 6,
+  "stable_active": 20,
+  "unstable": 262,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   503
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "p3b",
+  "steps": 3,
+  "neurons_per_step": 96,
+  "constant": 6,
+  "stable_active": 10,
+  "unstable": 272,
+  "theta_lo": [
+   610,
+   569,
+   539,
+   509
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "p4a",
+  "steps": 4,
+  "neurons_per_step": 96,
+  "constant": 8,
+  "stable_active": 16,
+  "unstable": 360,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   506,
+   481
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "p4b",
+  "steps": 4,
+  "neurons_per_step": 96,
+  "constant": 8,
+  "stable_active": 14,
+  "unstable": 362,
+  "theta_lo": [
+   610,
+   568,
+   537,
+   512,
+   486
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "p5a",
+  "steps": 5,
+  "neurons_per_step": 96,
+  "constant": 10,
+  "stable_active": 30,
+  "unstable": 440,
+  "theta_lo": [
+   600,
+   559,
+   529,
+   506,
+   485,
+   462
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "p5b",
+  "steps": 5,
+  "neurons_per_step": 96,
+  "constant": 10,
+  "stable_active": 16,
+  "unstable": 454,
+  "theta_lo": [
+   600,
+   559,
+   528,
+   505,
+   484,
+   462
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "p6a",
+  "steps": 6,
+  "neurons_per_step": 96,
+  "constant": 12,
+  "stable_active": 22,
+  "unstable": 542,
+  "theta_lo": [
+   600,
+   558,
+   527,
+   504,
+   485,
+   467,
+   447
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c4a",
+  "steps": 4,
+  "neurons_per_step": 96,
+  "constant": 16,
+  "stable_active": 36,
+  "unstable": 332,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   507,
+   483
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c4b",
+  "steps": 4,
+  "neurons_per_step": 96,
+  "constant": 12,
+  "stable_active": 39,
+  "unstable": 333,
+  "theta_lo": [
+   610,
+   569,
+   539,
+   514,
+   489
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c5a",
+  "steps": 5,
+  "neurons_per_step": 96,
+  "constant": 16,
+  "stable_active": 44,
+  "unstable": 420,
+  "theta_lo": [
+   600,
+   560,
+   530,
+   508,
+   487,
+   465
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c5b",
+  "steps": 5,
+  "neurons_per_step": 96,
+  "constant": 15,
+  "stable_active": 39,
+  "unstable": 426,
+  "theta_lo": [
+   610,
+   568,
+   536,
+   513,
+   491,
+   468
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c6a",
+  "steps": 6,
+  "neurons_per_step": 96,
+  "constant": 17,
+  "stable_active": 41,
+  "unstable": 518,
+  "theta_lo": [
+   600,
+   558,
+   527,
+   504,
+   485,
+   467,
+   448
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c6b",
+  "steps": 6,
+  "neurons_per_step": 96,
+  "constant": 19,
+  "stable_active": 50,
+  "unstable": 507,
+  "theta_lo": [
+   590,
+   551,
+   522,
+   500,
+   481,
+   463,
+   445
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c7a",
+  "steps": 7,
+  "neurons_per_step": 96,
+  "constant": 20,
+  "stable_active": 49,
+  "unstable": 603,
+  "theta_lo": [
+   620,
+   575,
+   542,
+   517,
+   496,
+   478,
+   460,
+   442
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c8a",
+  "steps": 8,
+  "neurons_per_step": 96,
+  "constant": 22,
+  "stable_active": 56,
+  "unstable": 690,
+  "theta_lo": [
+   600,
+   559,
+   528,
+   504,
+   485,
+   469,
+   455,
+   441,
+   425
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c10a",
+  "steps": 10,
+  "neurons_per_step": 96,
+  "constant": 27,
+  "stable_active": 62,
+  "unstable": 871,
+  "theta_lo": [
+   600,
+   558,
+   524,
+   499,
+   480,
+   465,
+   453,
+   442,
+   430,
+   419,
+   407
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c12a",
+  "steps": 12,
+  "neurons_per_step": 96,
+  "constant": 32,
+  "stable_active": 81,
+  "unstable": 1039,
+  "theta_lo": [
+   600,
+   559,
+   525,
+   500,
+   480,
+   464,
+   452,
+   442,
+   433,
+   424,
+   415,
+   406,
+   396
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c16a",
+  "steps": 16,
+  "neurons_per_step": 96,
+  "constant": 43,
+  "stable_active": 112,
+  "unstable": 1381,
+  "theta_lo": [
+   600,
+   558,
+   524,
+   498,
+   477,
+   460,
+   448,
+   438,
+   430,
+   424,
+   419,
+   413,
+   407,
+   401,
+   395,
+   388,
+   381
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "c20a",
+  "steps": 20,
+  "neurons_per_step": 96,
+  "constant": 53,
+  "stable_active": 137,
+  "unstable": 1730,
+  "theta_lo": [
+   600,
+   557,
+   524,
+   497,
+   477,
+   459,
+   445,
+   436,
+   428,
+   422,
+   417,
+   412,
+   409,
+   406,
+   402,
+   398,
+   393,
+   389,
+   384,
+   379,
+   373
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "t2a",
+  "steps": 2,
+  "neurons_per_step": 96,
+  "constant": 4,
+  "stable_active": 9,
+  "unstable": 179,
+  "theta_lo": [
+   600,
+   562,
+   530
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "t3a",
+  "steps": 3,
+  "neurons_per_step": 96,
+  "constant": 6,
+  "stable_active": 13,
+  "unstable": 269,
+  "theta_lo": [
+   600,
+   560,
+   531,
+   503
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "t3b",
+  "steps": 3,
+  "neurons_per_step": 96,
+  "constant": 6,
+  "stable_active": 13,
+  "unstable": 269,
+  "theta_lo": [
+   620,
+   577,
+   545,
+   514
+  ]
+ },
+ {
+  "net": "h32x3",
+  "name": "t4c",
+  "steps": 4,
+  "neurons_per_step": 96,
+  "constant": 11,
+  "stable_active": 25,
+  "unstable": 348,
+  "theta_lo": [
+   600,
+   559,
+   530,
+   506,
+   481
+  ]
+ }
+]

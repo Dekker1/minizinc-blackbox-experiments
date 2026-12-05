@@ -1,7 +1,7 @@
 # Top-level checks. Each experiment has its own run and analysis commands; see README.md.
-.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check
+.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check relu-check
 
-check: software-check common-check windfarm-check gini-spread-check transitions-check
+check: software-check common-check windfarm-check gini-spread-check transitions-check relu-check
 
 software-check:
 	./software/check.sh
@@ -20,3 +20,6 @@ gini-spread-check:
 
 transitions-check:
 	$(MAKE) -C transitions check
+
+relu-check:
+	$(MAKE) -C relu check

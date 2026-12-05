@@ -9,6 +9,7 @@ step that reads only the raw result files.
 | `windfarm/`    | Discrete wind farm layout (IEA37 Case Study 1), with a PyWake wake model as the blackbox objective. MiniZinc (Gecode, Chuffed) against generic blackbox optimisers. |
 | `gini-spread/` | Fair jobshop scheduling with Gini and Spread (Ek et al., CP 2022). Four Chuffed implementations of the two constraints: decomposition, a bounds propagator written in MiniZinc, a C++ value blackbox, and Ek et al.'s native propagator. |
 | `transitions/` | Time-dependent transition times (TD-TSPTW) on the Arigliano et al. benchmarks. A blackbox that evaluates each arc's arrival function, compared with a table and a piecewise-linear encoding, in Gecode, Chuffed, Huub and CP-SAT. |
+| `relu/`        | A trained integer ReLU network as the temperature model of a thermal-aware scheduling problem, in the style of Empirical Model Learning. One blackbox per network evaluation, compared with neuron-by-neuron decompositions in Gecode, Chuffed, Huub and CP-SAT. |
 | `software/`    | The pinned solver stack, and the build script for it. |
 | `common/`      | The shared harness: pinned and measured solvers, scheduling on top of mzn-bench, and the collector that turns a run set into one table. See `common/README.md`. |
 | `report/`      | The LIPIcs class, preamble, stack bibliography and preliminary-report template shared by all reports. See `report/README.md`. |
@@ -35,6 +36,7 @@ The remaining components are this repository's own code, not subtrees:
   Guido Tack's version on the February 2026 `feat/blackbox` branch.
 - `gini-spread/blackboxes`: the Gini and Spread blackbox libraries.
 - `transitions/blackboxes`: the time-dependent transition blackbox libraries.
+- `relu/blackboxes`: the ReLU network blackbox library.
 
 ### Huub with blackbox support
 
@@ -144,10 +146,10 @@ Its build fetches dependencies from github.com and gitlab.com at pinned
 versions, and takes about 500 MB in `software/build`.
 
 `install.sh` also writes machine-specific files that are not in git:
-`env.sh`, plus `gini-spread/models/blackbox_libs.mzn` and
-`transitions/models/blackbox_libs.mzn` with the absolute paths of the
-blackbox libraries. If you copy a checkout to another machine, run
-`install.sh` again.
+`env.sh`, plus `gini-spread/models/blackbox_libs.mzn`,
+`transitions/models/blackbox_libs.mzn` and `relu/models/blackbox_libs.mzn`
+with the absolute paths of the blackbox libraries. If you copy a checkout
+to another machine, run `install.sh` again.
 
 MiniZinc also finds solvers in `~/.minizinc`, in the directories listed in the
 user's `Preferences.json` and in system directories such as Homebrew's. When
@@ -211,6 +213,20 @@ software; `study.py` imports those runs and `bench.py gaps` runs the rest.
 `bench.py all --slurm` runs the whole grid instead. The generated instances
 are not in git; `make_instances.py --check` compares them with
 `transitions/instances/MANIFEST.sha256`.
+
+### ReLU network
+
+```sh
+uv run python relu/study.py                           # import the study's runs
+uv run python relu/bench.py gaps --name prelim --jobs 4
+uv run python relu/analysis.py --name prelim --report relu/report/data
+```
+
+The showcase study already ran half of this experiment's grid on the same
+software. `study.py` imports those runs and `bench.py gaps` runs the rest;
+`bench.py all --slurm` runs the whole grid instead. The networks and
+instances are in git. `relu/instances/generate.py --check` regenerates the
+instances and compares them with the committed files.
 
 ## Results
 
