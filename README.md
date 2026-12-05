@@ -21,7 +21,7 @@ commit of this repository fixes the exact source of every binary:
 | `software/gecode`      | github.com/Gecode/gecode                   | 6.6.2 (`f4f0058`)      |
 | `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
-| `software/huub`        | github.com/huub-solver/huub, plus a local blackbox patch | 100.1.0 (`3b8a437`)    |
+| `software/huub`        | github.com/huub-solver/huub, plus two local patches | 100.1.0 (`3b8a437`)    |
 
 Two more components are this repository's own code, not subtrees:
 
@@ -34,12 +34,14 @@ Two more components are this repository's own code, not subtrees:
 ### Huub with blackbox support
 
 Stock Huub has no blackbox support. `software/huub` is upstream Huub 100.1.0
-with one local commit on top. That commit is a proof of concept that adds
+with two local commits on top. The first is a proof of concept that adds
 MiniZinc's `blackbox_dll` interface: bounds and value propagators, whose
-explanations are built lazily from the reason blueprint. The solver is
-installed as `solutions.huub.blackbox-poc`, so it cannot be confused with stock
-Huub on the same machine. `./software/update.sh huub <ref>` moves the upstream
-part; the local patch then has to be carried over by hand.
+explanations are built lazily from the reason blueprint. The second is a bug
+fix from upstream, described below. The solver is installed as
+`solutions.huub.blackbox-poc`, so it cannot be confused with stock Huub on the
+same machine. `./software/update.sh huub <ref>` moves the upstream part; the
+blackbox patch then has to be carried over by hand, and the fix can be
+dropped once the new version contains it.
 
 Limitations of the proof of concept:
 
@@ -53,11 +55,17 @@ Limitations of the proof of concept:
   bound that an output depends on, Huub produces unsound learned clauses, as in
   Chuffed.
 
-Stock Huub 100.1.0 has a bug of its own. On one instance of the energy
-benchmark, which a later PR brings in (plain table model, free search), it
-prints an intermediate solution with two overlapping rectangles. The proof of
-concept prints the same solutions, so the bug is not in the patch. The instance
-has not been minimised yet.
+Stock Huub 100.1.0 has a bug of its own. Its `diffn` can accept overlapping
+rectangles when their sizes are variables and the search fixes a rectangle's
+corner before its size. On one instance of the energy benchmark, which a later
+PR brings in, it printed an intermediate solution with two overlapping
+rectangles. Upstream fixed this on `develop` in commit 18dd4f4 ("fix: target
+and source optimization in no_overlap for non-fixed sizes"), which is not in a
+release yet, so `software/huub` carries that commit unchanged. The fix
+changes only `diffn` with variable sizes. With fixed sizes, Huub posts a
+separate specialisation of the propagator, which behaves as before.
+`check.sh` verifies that the fix is installed by testing six rectangles that
+cannot fit in their strip, where unfixed Huub reports a placement.
 
 The Python packages are pinned by `uv.lock`, and mzn-bench is pinned to a
 commit in `pyproject.toml`.

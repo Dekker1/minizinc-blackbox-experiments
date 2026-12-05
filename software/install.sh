@@ -11,8 +11,9 @@
 #   chuffed     Chuffed 0.14.0 (fzn-chuffed)
 #   chuffed-ek  Ek's Chuffed with native Gini/Spread propagators, installed as
 #               the separate solver org.chuffed.chuffed_ek (fzn-chuffed_ek)
-#   huub        Huub 100.1.0 with the blackbox proof of concept, installed as
-#               the solver solutions.huub.blackbox-poc (needs cargo)
+#   huub        Huub 100.1.0 with the blackbox proof of concept and upstream's
+#               diffn fix 18dd4f4, installed as the solver
+#               solutions.huub.blackbox-poc (needs cargo)
 #   mzn-eval    our MiniZinc evaluator library (not a subtree, see its README)
 #   gini-spread/blackboxes  the Gini/Spread blackbox libraries
 #   probe       the value blackbox software/check.sh calls through each solver

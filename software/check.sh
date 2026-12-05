@@ -52,6 +52,28 @@ for id in ${SOLVERS}; do
   check "solver ${id} solves a model" sh -c "minizinc --solver ${id} ${probe}.mzn | grep -q 'x = 3'"
 done
 
+# Six rectangles of variable shape and total area 11 cannot fit a 2 x 5 strip.
+# Huub 100.1.0's diffn, searching the corners before the shapes, reports a
+# placement with overlapping rectangles; upstream's fix 18dd4f4, which
+# software/huub carries, makes it report the instance unsatisfiable.
+cat > "${probe}-diffn.mzn" <<'MZN'
+include "globals.mzn";
+array[1..6] of int: area = [1, 1, 1, 1, 3, 4];
+array[1..6] of var 0..1: x;
+array[1..6] of var 0..4: y;
+array[1..6] of var 1..2: w;
+array[1..6] of var 1..5: h;
+constraint forall(i in 1..6)(w[i] * h[i] = area[i] /\ x[i] + w[i] <= 2 /\ y[i] + h[i] <= 5);
+constraint diffn(x, y, w, h);
+solve :: seq_search([
+  int_search(y, smallest, indomain_min),
+  int_search(x, smallest, indomain_min),
+  int_search(w, input_order, indomain_min),
+]) satisfy;
+MZN
+check "solver solutions.huub.blackbox-poc has the diffn fix" \
+  sh -c "minizinc --solver solutions.huub.blackbox-poc ${probe}-diffn.mzn | grep -q UNSATISFIABLE"
+
 # A value blackbox (software/probe/bbprobe.c, y = (3*x1*x1 + x2) mod 13) must
 # be called and its output used: once with fixed inputs, where y = 1, and
 # inside an optimisation search, whose optimum is 32.
@@ -82,7 +104,7 @@ for id in ${BLACKBOX_SOLVERS}; do
   check "solver ${id} optimises through a value blackbox" \
     sh -c "minizinc --solver ${id} ${probe}-bbopt.mzn | grep 'objective' | tail -n 1 | grep -q 'objective = 32'"
 done
-rm -f "${probe}" "${probe}.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn"
+rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn"
 check "MiniZinc evaluator (test_mzn_eval)" test_mzn_eval
 for lib in gini_bb spread_bb gini_val spread_val bbprobe; do
   check "blackbox library ${lib}" sh -c "ls ${PREFIX}/lib/lib${lib}.* >/dev/null"
