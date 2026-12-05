@@ -1,0 +1,459 @@
+"""Fast checks for the transition experiment: no search, about 15 s in total.
+
+- the two propagators against brute force (C++ unit tests, 50,000 random
+  functions and boxes each);
+- the test instances rebuild to the files in the manifest;
+- for every arc and every departure time of the test instances, the segments,
+  the table and both blackbox evaluators equal the direct evaluation of the
+  arrival function;
+- the installed blackbox libraries, the ones the models load, prune exactly
+  as the relation allows on random boxes;
+- the validator accepts the optimal tour and rejects broken ones;
+- the run sets name built instances and known models;
+- the analysis flags conflicting optima, picks the best variant as documented
+  and pairs the 300 s runs with the 60 s runs that stand in for them;
+- the study import ignores only what cannot move a result, maps its records
+  to this experiment's run sets, and the gaps are the rest.
+
+The solver cross-check is crosscheck.py; `make check` runs both.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import itertools
+import random
+import re
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from transitions import analysis, bench, make_instances, study, tdlib, validate
+
+HERE = Path(__file__).resolve().parent
+TRANSITIONS = HERE.parent
+LIBS = TRANSITIONS / "models" / "blackbox_libs.mzn"
+
+
+@pytest.fixture(scope="session")
+def built(tmp_path_factory) -> Path:
+    """The blackboxes with the unit tests and the arrival probes, built from source."""
+    build = tmp_path_factory.mktemp("blackboxes")
+    src = TRANSITIONS / "blackboxes"
+    subprocess.run(
+        ["cmake", "-S", src, "-B", build, "-DTRANSITIONS_TESTS=ON", "-DCMAKE_BUILD_TYPE=Release"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(["cmake", "--build", build, "--parallel"], check=True, capture_output=True)
+    return build
+
+
+@pytest.fixture(scope="session")
+def test_instances(tmp_path_factory) -> tuple[Path, list[Path]]:
+    out = tmp_path_factory.mktemp("instances")
+    files = make_instances.build("test", out=out, quiet=True)
+    return out, files
+
+
+def instance_paths(test_instances) -> list[Path]:
+    out, _ = test_instances
+    return sorted((out / "test").glob("*.json"))
+
+
+TEST_NAMES = [
+    "ari18r-15_70_A_100_A1-S1",
+    "ari18x-15_70_A_100_A1-S1",
+    "ari15-15_70_A_A1-S1",
+    "ari15-15_70_A_A1-S10",
+    "sine-n6-T300-s1",
+    "sine-n8-T300-s2",
+    "sine-n8-T1000-s1",
+]
+
+
+@pytest.mark.parametrize("program", ["test_tdpwl", "test_tdsine"])
+def test_propagators_against_brute_force(built, program):
+    r = subprocess.run([built / program], capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert re.search(r"\b0 failures", r.stdout), r.stdout
+
+
+def test_test_instances_match_the_manifest(test_instances):
+    out, files = test_instances
+    names = {f.name for f in files}
+    assert {f"{n}.json" for n in TEST_NAMES} <= names
+    checked = [f for f in files if not f.name.endswith(".stats.json")]
+    assert make_instances.check(checked, root=out) == []
+
+
+def _table(path: Path) -> tuple[list[int], list[list[int]]]:
+    text = path.read_text()
+    start = text.index("arrival_table = [") + len("arrival_table = [")
+    values = [int(x) for x in text[start : text.index("];", start)].split(",") if x.strip()]
+    rows = re.search(r"table_offset = \[\|(.*?)\|\];", text, re.DOTALL).group(1).split("|")
+    return values, [[int(v) for v in row.split(",")] for row in rows]
+
+
+def _probe(program: Path, args: list[str], times: list[int]) -> list[int]:
+    text = f"{len(args)} {' '.join(args)} {len(times)} {' '.join(map(str, times))}\n"
+    r = subprocess.run([program], input=text, capture_output=True, text=True, check=True)
+    return [int(x) for x in r.stdout.split()]
+
+
+def _pwl_args(segs: list[tdlib.Segment]) -> list[str]:
+    return [str(len(segs))] + [str(v) for s in segs for v in (s.start, s.P, s.Q, s.R)]
+
+
+@pytest.mark.parametrize("name", TEST_NAMES)
+def test_data_agrees_with_direct_evaluation(built, test_instances, name):
+    out, _ = test_instances
+    path = out / "test" / f"{name}.json"
+    inst = tdlib.Instance.load(path)
+    table, offset = _table(path.with_name(f"{name}-table.dzn"))
+    checked = 0
+    for i in range(inst.n + 1):
+        lo, hi = inst.depart_window(i)
+        times = list(range(lo, hi + 1))
+        for j in range(inst.n + 1):
+            if not inst.arc_ok(i, j):
+                continue
+            arc = f"{name} arc {i}->{j}"
+            direct = [inst.arrival(i, j, t) for t in times]
+            assert all(a <= b for a, b in itertools.pairwise(direct)), f"{arc}: not FIFO"
+            segs = inst.segments(i, j)
+            assert tdlib.segment_values(segs, lo, hi) == direct, f"{arc}: segments"
+            assert table[offset[i][j] : offset[i][j] + len(times)] == direct, f"{arc}: table"
+            assert _probe(built / "arrival_probe_pwl", _pwl_args(segs), times) == direct, arc
+            if inst.family == "sine":
+                coeff = [str(v) for v in inst.coeff[i][j]]
+                assert _probe(built / "arrival_probe_sine", coeff, times) == direct, arc
+            checked += len(times)
+    assert checked > 0
+
+
+# ---------------------------------------------------------------------------
+# The installed libraries
+# ---------------------------------------------------------------------------
+
+
+def _installed(lib: str) -> ctypes.CDLL:
+    m = re.search(rf'{lib}_lib\s*=\s*"([^"]+)"', LIBS.read_text())
+    assert m, f"{LIBS} names no {lib}_lib: run software/install.sh transitions"
+    dll = ctypes.CDLL(m.group(1))
+    dll.fzn_init.restype = ctypes.c_void_p
+    dll.fzn_init.argtypes = [ctypes.POINTER(ctypes.c_char_p), ctypes.c_size_t]
+    dll.fzn_free.argtypes = [ctypes.c_void_p]
+    i64p = ctypes.POINTER(ctypes.c_int64)
+    f64p = ctypes.POINTER(ctypes.c_double)
+    size = ctypes.c_size_t
+    dll.fzn_blackbox.argtypes = [ctypes.c_void_p, i64p, size, f64p, size, i64p, size, f64p, size]
+    return dll
+
+
+def _relation(arrival, box: list[int]) -> list[int]:
+    """The bounds-consistent box of before = 1 -> reach >= arr(leave), as tdpwl.cpp states it."""
+    b_lo, b_hi, l_lo, l_hi, r_lo, r_hi = box
+    out = list(box)
+    if b_hi <= 0 or l_lo > l_hi or r_lo > r_hi:
+        return out
+    earliest = arrival(l_lo)
+    fits = earliest <= r_hi
+    if b_lo >= 1:
+        out[4] = max(r_lo, earliest)
+        if fits:
+            out[3] = max(t for t in range(l_lo, l_hi + 1) if arrival(t) <= r_hi)
+    elif not fits:
+        out[1] = 0
+    return out
+
+
+@pytest.mark.parametrize(
+    "name", ["ari18r-15_70_A_100_A1-S1", "ari15-15_70_A_A1-S1", "sine-n6-T300-s1"]
+)
+def test_installed_libraries_prune_as_the_relation_allows(test_instances, name):
+    out, _ = test_instances
+    inst = tdlib.Instance.load(out / "test" / f"{name}.json")
+    libs = {"tdpwl": _installed("tdpwl")}
+    if inst.family == "sine":
+        libs["tdsine"] = _installed("tdsine")
+    rng = random.Random(7)
+    arcs = [(i, j) for i in range(inst.n + 1) for j in range(inst.n + 1) if inst.arc_ok(i, j)]
+    boxes = pruned = 0
+    for i, j in rng.sample(arcs, min(12, len(arcs))):
+        lo, hi = inst.depart_window(i)
+        top = inst.arrival(i, j, hi) + 5
+
+        def arrival(t, i=i, j=j):
+            return inst.arrival(i, j, t)
+
+        for lib, dll in libs.items():
+            if lib == "tdpwl":
+                args = _pwl_args(inst.segments(i, j))
+            else:
+                args = [str(v) for v in inst.coeff[i][j]]
+            argv = (ctypes.c_char_p * len(args))(*[a.encode() for a in args])
+            handle = dll.fzn_init(argv, len(args))
+            assert handle, f"{lib} rejected the arguments of {name} arc {i}->{j}"
+            try:
+                for _ in range(25):
+                    b_lo = rng.randint(0, 1)
+                    l_lo, l_hi = sorted(rng.randint(lo, hi) for _ in range(2))
+                    r_lo, r_hi = sorted(rng.randint(lo, top) for _ in range(2))
+                    box = [b_lo, rng.randint(b_lo, 1), l_lo, l_hi, r_lo, r_hi]
+                    given = (ctypes.c_int64 * 6)(*box)
+                    result = (ctypes.c_int64 * 6)()
+                    dll.fzn_blackbox(handle, given, 6, None, 0, result, 6, None, 0)
+                    want = _relation(arrival, box)
+                    assert list(result) == want, f"{lib} {name} {i}->{j} on {box}"
+                    boxes += 1
+                    pruned += want != box
+            finally:
+                dll.fzn_free(handle)
+    assert pruned > boxes // 10, f"only {pruned} of {boxes} boxes pruned"
+
+
+# ---------------------------------------------------------------------------
+# Validator and run sets
+# ---------------------------------------------------------------------------
+
+
+def test_validator_accepts_the_optimum_and_rejects_broken_solutions(test_instances):
+    out, _ = test_instances
+    stem = out / "test" / "sine-n6-T300-s1"
+    inst = tdlib.Instance.load(stem.with_suffix(".json"))
+    best, order = None, None
+    for perm in itertools.permutations(range(inst.n)):
+        v = tdlib.earliest_tour(inst, list(perm))
+        if v is not None and (best is None or v < best):
+            best, order = v, list(perm)
+    assert best is not None
+    # The earliest schedule of the optimal order, as a solver would print it.
+    start, prev, t = [0] * inst.n, inst.n, inst.depot_ready
+    for k in order:
+        start[k] = max(inst.release[k], inst.arrival(prev, k, t))
+        prev, t = k, start[k] + inst.duration[k]
+    succ = [0] * (inst.n + 1)
+    for a, b in itertools.pairwise([inst.n, *order, inst.n]):
+        succ[a] = b + 1
+    good = {"succ": succ, "start": start, "depart": inst.depot_ready, "objective": best}
+    row = {"data_file": f"{stem}.dzn:{stem}-table.dzn"}
+
+    def check(values):
+        return validate.validate(row, {"solution": values})
+
+    assert check(good) is None
+    assert check({**good, "objective": best + 3}) is None  # waiting at the end is allowed
+    assert "earliest return" in check({**good, "objective": best - 1})
+    early = list(start)
+    early[order[1]] -= 1
+    assert check({**good, "start": early}) is not None
+    looped = list(succ)
+    looped[order[0]] = order[0] + 1
+    assert "one tour" in check({**good, "succ": looped})
+    assert "no depart" in check({k: v for k, v in good.items() if k != "depart"})
+
+
+def test_run_sets_name_known_instances_and_models():
+    sets = bench.run_sets()
+    ari18r = set(bench.suite_instances("ari18r"))
+    assert len(ari18r) == 13 and len(bench.suite_instances("ari15")) == 6
+    assert set(sets["coarse"].instances) <= ari18r
+    assert set(sets["lns"].instances) == {"ari18r-15_70_A_0_A1-S10", "ari18r-20_70_A_0_A1-S10"}
+    for spec in sets.values():
+        assert set(spec.models) <= set(bench.MODELS)
+        assert set(spec.settings) <= set(bench.SETTINGS)
+    instances = {*ari18r, *bench.suite_instances("sine")}
+    long = sets["long"]
+    assert long.timeout_s == 300 and sum(len(rows) for rows in long.cells.values()) == 42
+    assert set(long.instances) <= instances
+    for config, plain, bb in bench.LONG_PAIRS:
+        assert {m for _, m in long.cells[config]} <= {plain, bb, "table", "pwl"}
+    runs = long.split("long")
+    assert set(runs) == {f"long/{s}" for s in long.cells}
+    assert all(len(r.settings) == 1 and r.cells is None for r in runs.values())
+    assert runs["long/huub-free"].rows == long.cells["huub-free"]
+    for key, m in bench.MODELS.items():
+        field = ":".join(f"/x/{f}" for f in m.files)
+        assert bench.model_key(field) == key
+        for f in m.files:
+            assert (TRANSITIONS / f).exists()
+
+
+# ---------------------------------------------------------------------------
+# Analysis
+# ---------------------------------------------------------------------------
+
+
+def _runs(rows: list[tuple], run_set: str = "ari18r", limit_s: int = 60) -> pd.DataFrame:
+    """Runs as analysis.load would build them, from (problem, model, config, status, obj, t)."""
+    cols = ["problem", "model_key", "configuration", "status", "objective", "time_s"]
+    t = pd.DataFrame(rows, columns=cols)
+    t["run_set"], t["limit_s"], t["valid"], t["invalid_reason"] = run_set, limit_s, True, None
+    t["outcome"] = np.where(t["status"] == "OPTIMAL_SOLUTION", "solved", "limit")
+    t["solved"] = t["outcome"] == "solved"
+    t["par2"] = np.where(t["solved"], t["time_s"], 2 * limit_s)
+    t["solver_name"] = t["configuration"].str.split("-").str[0]
+    t["effort"], t["peak_rss_mb"] = 100, 50.0
+    return t
+
+
+def test_analysis_flags_errors_disagreeing_optima_and_tours_below_them():
+    opt, sat = "OPTIMAL_SOLUTION", "SATISFIED"
+    good = _runs(
+        [("a", "pwl", "huub-fixed", opt, 10, 1.0), ("a", "bb-pwl", "huub-fixed", opt, 10, 1)]
+    )
+    assert analysis.problems(good) == []
+    clash = _runs(
+        [("a", "pwl", "huub-fixed", opt, 10, 1.0), ("a", "bb-pwl", "huub-free", opt, 11, 1)]
+    )
+    assert any("different optima" in p for p in analysis.problems(clash))
+    below = _runs(
+        [("a", "pwl", "huub-fixed", opt, 10, 1.0), ("a", "table", "huub-free", sat, 9, 60)]
+    )
+    assert any("below the proved optimum" in p for p in analysis.problems(below))
+    unsat = _runs([("a", "pwl", "huub-fixed", "UNSATISFIABLE", None, 1.0)])
+    assert any("unsatisfiable" in p for p in analysis.problems(unsat))
+    memout = _runs([("a", "table", "cpsat-fixed", "ERROR", None, 55.0)])
+    memout["outcome"] = "memout"
+    assert analysis.problems(memout) == []
+    error = _runs([("a", "table", "cpsat-fixed", "ERROR", None, 1.0)])
+    error["outcome"] = "error"
+    assert any("error" in p for p in analysis.problems(error))
+
+
+def test_analysis_picks_the_variant_that_solves_most_then_lowest_par2():
+    opt, sat = "OPTIMAL_SOLUTION", "SATISFIED"
+    runs = _runs(
+        [
+            ("a", "pwl", "chuffed-fixed", opt, 5, 9.0),
+            ("b", "pwl", "chuffed-fixed", sat, 6, 60),
+            ("a", "pwl", "chuffed-free", opt, 5, 2.0),
+            ("b", "pwl", "chuffed-free", sat, 6, 60),
+            ("a", "table", "chuffed-free", opt, 5, 30.0),
+            ("b", "table", "chuffed-free", opt, 6, 30.0),
+        ]
+    )
+    assert analysis.best_variant(runs, ["table", "pwl"]) == ("table", "chuffed-free")
+    assert analysis.best_variant(runs, ["pwl"]) == ("pwl", "chuffed-free")
+    a = analysis.runs_of(runs, ("pwl", "chuffed-fixed"))
+    b = analysis.runs_of(runs, ("pwl", "chuffed-free"))
+    assert analysis.compare(a, b) == pytest.approx(
+        {"both_solved": 1, "speedup": 4.5, "effort_ratio": 1}
+    )
+
+
+def test_long_pairs_the_rerun_side_with_the_side_that_finished_at_60_s():
+    opt, sat = "OPTIMAL_SOLUTION", "SATISFIED"
+    a, b, c = "ari18r-a", "ari18r-b", "ari18r-c"
+    main = _runs(
+        [
+            (a, "bb-pwl", "chuffed-fixed", opt, 7, 3.0),  # finished: not rerun
+            (b, "bb-pwl", "chuffed-fixed", sat, 9, 60),  # rerun below
+            (c, "bb-pwl", "chuffed-fixed", sat, 9, 60),  # not rerun, not finished
+            (a, "pwl", "huub-free", opt, 7, 2.0),
+        ]
+    )
+    long = _runs(
+        [
+            (a, "pwl", "chuffed-fixed", opt, 7, 200.0),
+            (b, "pwl", "chuffed-fixed", sat, 10, 300),
+            (b, "bb-pwl", "chuffed-fixed", opt, 8, 100.0),
+            (c, "pwl", "chuffed-fixed", sat, 9, 300),
+            (a, "bb-pwl", "huub-free", opt, 7, 50.0),
+        ],
+        run_set="long",
+        limit_s=300,
+    )
+    t = analysis.long(pd.concat([main, long], ignore_index=True))
+    got = {
+        (r.configuration, r.problem): (r.plain_limit_s, r.plain_solved, r.bb_limit_s, r.bb_solved)
+        for r in t.itertuples()
+    }
+    assert got == {
+        ("chuffed-fixed", a): (300, True, 60, True),
+        ("chuffed-fixed", b): (300, False, 300, True),
+        ("huub-free", a): (60, True, 300, True),
+    }
+    tex = analysis.long_tex(t)
+    assert "3.0\\,s$^*$" in tex and "t/o (10)" in tex and "100.0\\,s " in tex
+
+
+def test_study_import_ignores_only_comments_layout_and_the_library_path(tmp_path):
+    theirs, mine = tmp_path / "a.mzn", tmp_path / "b.mzn"
+    theirs.write_text(
+        "% study\nfunction ann: lib(list of string: a) =\n"
+        '    blackbox_dll(mzn_resolve_blackbox_source("../blackbox/lib/tdpwl", true), a);\n'
+    )
+    mine.write_text(
+        'include "blackbox_libs.mzn";\nfunction ann: lib(list of string: a) = blackbox_dll(tdpwl_lib, a);\n'
+    )
+    assert study._model_text(theirs) == study._model_text(mine)
+    mine.write_text("function ann: lib(list of string: a) = blackbox_dll(tdpwl_lib, a ++ a);\n")
+    assert study._model_text(theirs) != study._model_text(mine)
+
+
+def test_study_records_map_to_this_experiments_run_sets():
+    def record(limit, **kw):
+        r = {"config": "pwl", "solver": "huub", "search": "free", "labels": {"family": "ari18r"}}
+        return r | kw | {"identity": {"time_limit_s": float(limit)}}
+
+    assert study.limit(record(300)) == 300
+    assert study.run_set(record(300)) == "long"
+    assert study.run_set(record(60)) == "ari18r"
+    assert study.run_set(record(20, labels={"family": "ari15"})) == "ari15"
+    assert study.run_set(record(60, config="bb-pwl-coarse")) == "coarse"
+    assert study.run_set(record(60, solver="gecode", search="lns")) == "lns"
+    assert study.configuration(record(300)) == "huub-free"
+    assert study.configuration(record(60, solver="gecode", search="lns")) == "gecode-lns"
+
+
+def test_study_long_runs_must_be_the_long_run_set():
+    def record(instance, model, setting):
+        solver, search = setting.split("-")
+        r = {"instance": instance, "config": model, "solver": solver, "search": search}
+        return r | {"identity": {"time_limit_s": 300.0}}
+
+    cells = bench.run_sets()["long"].cells
+    records = [record(i, m, s) for s, rows in cells.items() for i, m in rows]
+    assert study.check_long(records) == []
+    extra = record("ari18r-15_70_A_0_A1-S10", "table", "cpsat-free")
+    problems = study.check_long([*records[1:], extra])
+    assert len(problems) == 2
+    assert "'table', 'cpsat-free'): in the study's long runs" in problems[0]
+    assert problems[1].startswith(str((*cells["gecode-fixed"][0], "gecode-fixed")))
+    assert problems[1].endswith("in bench.LONG, not in the study's long runs")
+
+
+def test_gaps_are_the_grid_without_the_imported_runs():
+    spec = bench.RunSet(["i1", "i2"], ["table", "bb-pwl"], ["huub-fixed", "cpsat-free"], 60)
+    done = {
+        ("i1", "table", "huub-fixed", 60),
+        ("i2", "table", "huub-fixed", 60),
+        ("i1", "bb-pwl", "huub-fixed", 60),
+        ("i2", "bb-pwl", "huub-fixed", 60),
+        ("i1", "table", "cpsat-free", 300),  # another limit: not a stand-in
+    }
+    todo = bench.gaps({"s": spec}, done)
+    assert set(todo) == {("s", "cpsat-free")}
+    assert todo[("s", "cpsat-free")] == [
+        ("i1", "table"),
+        ("i1", "bb-pwl"),
+        ("i2", "table"),
+        ("i2", "bb-pwl"),
+    ]
+
+
+def test_gaps_of_the_long_run_set_are_its_cells_at_300_s():
+    sets = {"long": bench.run_sets()["long"]}
+    cells = sets["long"].cells
+    every = {(i, m, s, 300) for s, rows in cells.items() for i, m in rows}
+    assert bench.gaps(sets, every) == {}
+    at_60 = {(i, m, s, 60) for i, m, s, _ in every}
+    assert bench.gaps(sets, at_60) == {("long", s): rows for s, rows in cells.items()}
+    one = cells["cpsat-free"][0]
+    left = bench.gaps(sets, every - {(*one, "cpsat-free", 300)})
+    assert left == {("long", "cpsat-free"): [one]}

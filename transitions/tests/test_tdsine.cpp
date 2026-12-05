@@ -1,0 +1,180 @@
+// Unit test for blackboxes/tdsine.cpp against brute force.
+//
+// For random FIFO coefficients and random input boxes over (before, end_i,
+// start_j) it checks that
+//   1. the output is exactly the bounds-consistent box of the relation
+//      before = 1 -> start_j >= arr(end_i), or contains an empty interval when
+//      the box has no solution;
+//   2. every changed bound is implied by the input bounds that the reason
+//      blueprint names for it (the explanation clause is valid over a wide
+//      range of values, not just inside the box);
+//   3. sizes that do not match, and bad arguments, leave the bounds unchanged.
+//
+// Built by ../blackboxes/CMakeLists.txt; run by tests/test_transitions.py.
+
+#include "../blackboxes/tdsine.cpp"
+
+#include <cstdio>
+#include <algorithm>
+#include <limits>
+#include <random>
+#include <vector>
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char* what, long trial) {
+  if (!ok) {
+    if (failures < 20) std::printf("FAIL trial %ld: %s\n", trial, what);
+    ++failures;
+  }
+}
+
+struct Box {
+  std::int64_t v[6];
+};
+
+Box run(void* inst, const Box& in) {
+  Box out{};
+  fzn_blackbox(inst, in.v, 6, nullptr, 0, out.v, 6, nullptr, 0);
+  return out;
+}
+
+}  // namespace
+
+int main() {
+  std::mt19937_64 rng(20261203);
+  auto uni = [&](std::int64_t lo, std::int64_t hi) {
+    return std::uniform_int_distribution<std::int64_t>(lo, hi)(rng);
+  };
+  const long trials = 50000;
+  long changed = 0, emptied = 0;
+  for (long trial = 0; trial < trials; ++trial) {
+    // Coefficients with slope amp1 pi / period1 + amp2 pi / period2 <= 0.9.
+    std::int64_t period1 = uni(4, 60), period2 = uni(4, 30);
+    double budget = 0.9;
+    std::int64_t amp1 = static_cast<std::int64_t>(std::floor(uni(0, 100) / 100.0 * budget * period1 / kPi));
+    budget -= amp1 * kPi / period1;
+    std::int64_t amp2 = static_cast<std::int64_t>(std::floor(std::max(0.0, budget) * period2 / kPi));
+    std::vector<std::string> text = {std::to_string(uni(0, 10)), std::to_string(amp1),  std::to_string(period1),
+                                     std::to_string(uni(0, 59)), std::to_string(amp2),  std::to_string(period2),
+                                     std::to_string(uni(0, 29))};
+    const char* args[7];
+    for (int k = 0; k < 7; ++k) args[k] = text[k].c_str();
+    void* inst = fzn_init(args, 7);
+    check(inst != nullptr, "fzn_init failed", trial);
+    void* copy = fzn_clone(inst);
+    const Pair& p = *static_cast<Instance*>(inst)->pair;
+
+    // FIFO on the test range.
+    for (std::int64_t t = -5; t < 120; ++t) check(p.arrival(t + 1) >= p.arrival(t), "FIFO", trial);
+
+    Box in{};
+    in.v[kBeforeLb] = uni(0, 1);
+    in.v[kBeforeUb] = uni(in.v[kBeforeLb], 1);
+    in.v[kEndLb] = uni(0, 60);
+    in.v[kEndUb] = in.v[kEndLb] + uni(0, 30);
+    in.v[kStartLb] = uni(0, 80);
+    in.v[kStartUb] = in.v[kStartLb] + uni(0, 40);
+    const Box out = run(copy, in);
+
+    // 1. Brute-force bounds consistency.
+    bool any = false;
+    std::int64_t lo[3] = {INT64_MAX, INT64_MAX, INT64_MAX}, hi[3] = {INT64_MIN, INT64_MIN, INT64_MIN};
+    for (std::int64_t b = in.v[kBeforeLb]; b <= in.v[kBeforeUb]; ++b)
+      for (std::int64_t e = in.v[kEndLb]; e <= in.v[kEndUb]; ++e)
+        for (std::int64_t s = in.v[kStartLb]; s <= in.v[kStartUb]; ++s) {
+          if (b == 1 && s < p.arrival(e)) continue;
+          any = true;
+          const std::int64_t val[3] = {b, e, s};
+          for (int k = 0; k < 3; ++k) {
+            lo[k] = std::min(lo[k], val[k]);
+            hi[k] = std::max(hi[k], val[k]);
+          }
+        }
+    if (any) {
+      for (int k = 0; k < 3; ++k) {
+        check(out.v[2 * k] == lo[k] && out.v[2 * k + 1] == hi[k], "not the bounds-consistent box", trial);
+      }
+    } else {
+      bool empty = false;
+      for (int k = 0; k < 3; ++k) empty = empty || out.v[2 * k] > out.v[2 * k + 1];
+      check(empty, "infeasible box not detected", trial);
+      ++emptied;
+    }
+
+    // 2. Each change follows from the blueprint's literals alone. The clause
+    // (literals -> new bound) must hold for every solution of the relation in
+    // a range much wider than the box.
+    std::int64_t arr_wide[141];
+    for (std::int64_t e = -10; e <= 130; ++e) arr_wide[e + 10] = p.arrival(e);
+    auto holds = [&](auto premise, auto conclusion) {
+      for (std::int64_t b = 0; b <= 1; ++b)
+        for (std::int64_t e = -10; e <= 130; ++e)
+          for (std::int64_t s = -10; s <= 200; ++s) {
+            if (b == 1 && s < arr_wide[e + 10]) continue;
+            if (premise(b, e, s) && !conclusion(b, e, s)) return false;
+          }
+      return true;
+    };
+    if (out.v[kStartLb] != in.v[kStartLb]) {
+      ++changed;
+      check(holds([&](auto b, auto e, auto) { return b >= in.v[kBeforeLb] && e >= in.v[kEndLb]; },
+                  [&](auto, auto, auto s) { return s >= out.v[kStartLb]; }),
+            "lb(start) reason", trial);
+    }
+    if (out.v[kEndUb] != in.v[kEndUb]) {
+      ++changed;
+      check(holds([&](auto b, auto, auto s) { return b >= in.v[kBeforeLb] && s <= in.v[kStartUb]; },
+                  [&](auto, auto e, auto) { return e <= out.v[kEndUb]; }),
+            "ub(end) reason", trial);
+    }
+    if (out.v[kBeforeUb] != in.v[kBeforeUb]) {
+      ++changed;
+      check(holds([&](auto, auto e, auto s) { return e >= in.v[kEndLb] && s <= in.v[kStartUb]; },
+                  [&](auto b, auto, auto) { return b <= out.v[kBeforeUb]; }),
+            "ub(before) reason", trial);
+    }
+    check(out.v[kBeforeLb] == in.v[kBeforeLb] && out.v[kEndLb] == in.v[kEndLb] && out.v[kStartUb] == in.v[kStartUb],
+          "changed a bound the blueprint says never changes", trial);
+
+    // 3. Size mismatch leaves the bounds unchanged.
+    std::int64_t small_out[4];
+    fzn_blackbox(inst, in.v, 4, nullptr, 0, small_out, 4, nullptr, 0);
+    check(std::equal(in.v, in.v + 4, small_out), "size mismatch changed bounds", trial);
+
+    // 64-bit bounds (Huub passes them for variables without a declared
+    // domain): no overflow, and only sound changes.
+    {
+      constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
+      constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+      const std::int64_t t = uni(0, 100);
+      Box wide{{1, 1, t, kMax, kMin, kMax}};
+      Box w = run(inst, wide);
+      check(w.v[kStartLb] == p.arrival(t) && w.v[kEndUb] == kMax && w.v[kStartUb] == kMax,
+            "64-bit bounds: wrong propagation", trial);
+      Box open{{0, 1, kMin, kMax, kMin, kMax}};
+      Box o = run(inst, open);
+      check(std::equal(open.v, open.v + 6, o.v), "64-bit bounds: unbounded box changed", trial);
+    }
+
+    fzn_free(copy);
+    fzn_free(inst);
+  }
+
+  // Bad arguments: no instance, bounds unchanged.
+  const char* bad[7] = {"1", "2", "0", "0", "0", "1", "0"};  // period1 = 0
+  void* none = fzn_init(bad, 7);
+  check(none == nullptr, "period 0 accepted", -1);
+  const char* junk[7] = {"1", "x", "3", "0", "0", "1", "0"};
+  check(fzn_init(junk, 7) == nullptr, "non-number accepted", -1);
+  check(fzn_init(bad, 3) == nullptr, "wrong argument count accepted", -1);
+  Box in{{1, 1, 5, 9, 0, 2}};
+  Box out = run(none, in);
+  check(std::equal(in.v, in.v + 6, out.v), "null instance changed bounds", -1);
+
+  std::printf("%ld trials, %ld bound changes checked, %ld infeasible boxes, %d failures\n", trials, changed, emptied,
+              failures);
+  return failures == 0 ? 0 : 1;
+}

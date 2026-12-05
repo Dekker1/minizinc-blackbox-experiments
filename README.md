@@ -8,6 +8,7 @@ step that reads only the raw result files.
 |----------------|-----------------------------------------------------------------------------|
 | `windfarm/`    | Discrete wind farm layout (IEA37 Case Study 1), with a PyWake wake model as the blackbox objective. MiniZinc (Gecode, Chuffed) against generic blackbox optimisers. |
 | `gini-spread/` | Fair jobshop scheduling with Gini and Spread (Ek et al., CP 2022). Four Chuffed implementations of the two constraints: decomposition, a bounds propagator written in MiniZinc, a C++ value blackbox, and Ek et al.'s native propagator. |
+| `transitions/` | Time-dependent transition times (TD-TSPTW) on the Arigliano et al. benchmarks. A blackbox that evaluates each arc's arrival function, compared with a table and a piecewise-linear encoding, in Gecode, Chuffed, Huub and CP-SAT. |
 | `software/`    | The pinned solver stack, and the build script for it. |
 | `common/`      | The shared harness: pinned and measured solvers, scheduling on top of mzn-bench, and the collector that turns a run set into one table. See `common/README.md`. |
 | `report/`      | The LIPIcs class, preamble, stack bibliography and preliminary-report template shared by all reports. See `report/README.md`. |
@@ -26,13 +27,14 @@ commit of this repository fixes the exact source of every binary:
 | `software/huub`        | github.com/huub-solver/huub, plus two local patches | 100.1.0 (`3b8a437`)    |
 | `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
 
-Two more components are this repository's own code, not subtrees:
+The remaining components are this repository's own code, not subtrees:
 
 - `software/mzn-eval`: the MiniZinc evaluator library. It lets C++ call a
   MiniZinc function, and it is how a propagator written in MiniZinc runs inside
   a solver. It is not part of any MiniZinc release. It is ported to 2.11 from
   Guido Tack's version on the February 2026 `feat/blackbox` branch.
 - `gini-spread/blackboxes`: the Gini and Spread blackbox libraries.
+- `transitions/blackboxes`: the time-dependent transition blackbox libraries.
 
 ### Huub with blackbox support
 
@@ -124,7 +126,8 @@ source ./env.sh              # written by install.sh: PATH, library and solver p
 uv sync                      # Python environment
 make -C windfarm shim
 (cd windfarm && uv run python gen_data.py windfarm)   # wind farm instances
-make check                   # software, harness, wind farm and Gini/Spread checks
+uv run python transitions/make_instances.py           # transition instances
+make check                   # software, harness and experiment checks
 ```
 
 Generate the wind farm instances before `make check`. Without them, the wind
@@ -140,9 +143,10 @@ OR-Tools needs CMake 3.24 or later and a C++20 compiler (GCC 10 or later).
 Its build fetches dependencies from github.com and gitlab.com at pinned
 versions, and takes about 500 MB in `software/build`.
 
-`install.sh` also writes two machine-specific files that are not in git:
-`env.sh`, and `gini-spread/models/blackbox_libs.mzn` with the absolute paths of
-the blackbox libraries. A checkout copied to another machine must run
+`install.sh` also writes machine-specific files that are not in git:
+`env.sh`, plus `gini-spread/models/blackbox_libs.mzn` and
+`transitions/models/blackbox_libs.mzn` with the absolute paths of the
+blackbox libraries. If you copy a checkout to another machine, run
 `install.sh` again.
 
 MiniZinc also finds solvers in `~/.minizinc`, in the directories listed in the
@@ -192,6 +196,21 @@ uv run python analysis.py                   # after all jobs finish
 
 The instance lists (`instances/*.csv`) and bound files are in git.
 `make_instances.py` regenerates them.
+
+### Time-dependent transitions
+
+```sh
+uv run python transitions/make_instances.py                  # once per machine
+uv run python transitions/study.py                           # import the study's runs
+uv run python transitions/bench.py gaps --name prelim --jobs 4
+uv run python transitions/analysis.py --name prelim --report transitions/report/data
+```
+
+The showcase study already ran half of this experiment's grid on the same
+software; `study.py` imports those runs and `bench.py gaps` runs the rest.
+`bench.py all --slurm` runs the whole grid instead. The generated instances
+are not in git; `make_instances.py --check` compares them with
+`transitions/instances/MANIFEST.sha256`.
 
 ## Results
 

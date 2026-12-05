@@ -53,6 +53,24 @@ def test_stage_instances_makes_paths_absolute(tmp_path):
         bench.stage_instances(listing, tmp_path / "out", base)
 
 
+def test_stage_instances_takes_several_model_files(tmp_path):
+    # mzn-bench splits the model column on ':' like the data column; each file
+    # must exist.
+    base = tmp_path / "exp"
+    base.mkdir()
+    for f in ("a.mzn", "b.mzn"):
+        (base / f).write_text("")
+    listing = tmp_path / "list.csv"
+    listing.write_text("problem,model,data_file\np,a.mzn:b.mzn,\n")
+    staged = bench.stage_instances(listing, tmp_path / "out", base)
+    model = staged.read_text().splitlines()[1].split(",")[1]
+    assert model == f'"{base.resolve()}/a.mzn:{base.resolve()}/b.mzn"'
+
+    listing.write_text("problem,model,data_file\np,a.mzn:c.mzn,\n")
+    with pytest.raises(SystemExit, match=r"c\.mzn does not exist"):
+        bench.stage_instances(listing, tmp_path / "out", base)
+
+
 def test_run_record_refuses_a_different_run_set(tmp_path):
     record = {
         "configurations": ["a", "b"],

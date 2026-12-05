@@ -16,6 +16,8 @@ __pycache__/
 
 # Machine-specific generated files
 gini-spread/models/blackbox_libs.mzn
+transitions/models/blackbox_libs.mzn
+transitions/instances/generated/
 windfarm/bb/libbbshim.*
 windfarm/smoketest/libbbshim.*
 windfarm/models/windfarm/*.dzn

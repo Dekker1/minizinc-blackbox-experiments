@@ -59,7 +59,7 @@ def stage_instances(csv_path: Path, out_dir: Path, base: Path) -> Path:
     for row in rows:
         row["model"] = absolute(row["model"])
         row["data_file"] = absolute(row.get("data_file") or "")
-        for path in [row["model"], *row["data_file"].split(":")]:
+        for path in [*row["model"].split(":"), *row["data_file"].split(":")]:
             if path and not Path(path).exists():
                 raise SystemExit(f"{csv_path}: {path} does not exist")
 

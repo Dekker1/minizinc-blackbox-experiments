@@ -1,7 +1,7 @@
 # Top-level checks. Each experiment has its own run and analysis commands; see README.md.
-.PHONY: check software-check common-check windfarm-check gini-spread-check
+.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check
 
-check: software-check common-check windfarm-check gini-spread-check
+check: software-check common-check windfarm-check gini-spread-check transitions-check
 
 software-check:
 	./software/check.sh
@@ -17,3 +17,6 @@ windfarm-check:
 
 gini-spread-check:
 	uv run pytest -q gini-spread/tests
+
+transitions-check:
+	$(MAKE) -C transitions check
