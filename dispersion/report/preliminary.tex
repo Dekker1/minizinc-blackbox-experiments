@@ -1,0 +1,293 @@
+% Preliminary report for the p-dispersion experiment. Build with
+% `latexmk preliminary` in this directory; the tables come from
+% `uv run python dispersion/analysis.py --name prelim --report dispersion/report/data`.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Preliminary results: a minimum-distance blackbox for p-dispersion}
+\titlerunning{Preliminary results: a minimum-distance blackbox for p-dispersion}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming,
+  p-dispersion, table constraints, memory}
+
+\newcommand{\model}[1]{\texttt{#1}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  The table model of the p-dispersion problem with distance constraints
+  is the fastest CP model on small instances, but it runs out of memory
+  from a few hundred sites on. We replace its quadratic family of
+  pair-distance variables and tables with a pairwise minimum-distance
+  blackbox propagator and compare the two in \Gecode, \Chuffed, \Huub
+  and \CPSAT on 50 published instances, with the same search. In
+  \Chuffed, \Huub and \CPSAT, the table model exhausts a 10\,GB memory
+  budget on 30 to 35 instances and the blackbox on none; where both start,
+  the table model needs at least 6 to 16 times the memory, and the blackbox
+  finds a solution on 27 to 32 instances against at most 2. In \Gecode,
+  the memory gap was a FlatZinc parser artefact removed in \Gecode 6.6.2;
+  the blackbox still finds a solution on 33 instances against
+  14. These preliminary numbers come from 600 runs of the showcase study
+  on a busy machine and 100 new runs of \Chuffed with fixed search.
+\end{abstract}
+
+\paragraph*{Status}
+This draft combines the 600 runs of the showcase study's \texttt{disp-pub}
+campaign with 100 new runs of \Chuffed with fixed search (the study ran
+\Chuffed only with free search). Those 600 runs were executed on the same
+machine with the same solver releases, models, data and blackbox source.
+Because the machine was heavily loaded during that campaign
+(\cref{sec:setup}), solution counts and primal integrals are preliminary;
+memory and memouts do not depend on load. The final runs will be on a
+cluster.
+
+\section{Question}
+The p-dispersion problem with distance constraints (pDD) selects $p$ of
+$n$ candidate sites so that the smallest distance between any two selected
+sites is as large as possible, while each pair of positions $(i, j)$ is
+at least $r_{ij}$ apart~\cite{ploskas2023pdd}. Iosif et
+al.~\cite{iosif2025modref,iosif2026pdd} compare two CP models. The
+table model $M_{tb}$ gives each pair of positions a distance variable,
+linked to the two selected sites by a table of every site pair, and is
+the fastest model on the small classes in every solver they test. From 400
+sites on, Choco, OscaR and CP-SAT run out of memory with it, and CP
+Optimizer needs up to 22\,GB~\cite{iosif2026pdd}.
+
+The objective needs much less than this model provides. Branch and bound
+asks for an upper bound on the smallest distance and for the sites that
+an incumbent rules out; it never asks for the exact set of distances a
+pair can still take. Lagerkvist~\cite{lagerkvist2026mindist} implements
+minimum-distance propagators in \Gecode that work on the bounds of the
+objective and concludes that maintaining every hole in the pair-distance
+domains is not automatically useful. A blackbox
+propagator~\cite{minizinc2026blackbox,dekker2026defining} can bring this
+reasoning to any solver that supports the interface. The question is
+whether it saves memory against the strongest plain \MiniZinc model in
+the same solver, with the same search, and what it costs in solution
+quality. Memory is the headline measure. A formulation that needs a tenth
+of the memory is a result even without a speed-up.
+
+\section{Problem and instances}
+The instances are the published benchmark of Iosif et
+al.~\cite{iosif2026benchmarks} (MIT licence): MDPLIB-based classes
+(GKD, MDG-a and MDG-b), grids and the BINS case study of waste-bin
+locations, ten instances per class. We take the first two instances of
+the 15 classes with 150 to 2000 sites and $p$ from 50 to 150. The files
+hold real distances; like the authors, we keep the integer part ($k = 0$
+decimals). On five of the classes with real-valued distances (BINS with 500
+and 2000 sites; MDG-b with 500 and 2000; GKD with 500), we also convert
+with $k = 1$ and $2$, where only the table model's domains change. That
+gives 50 instances.
+
+\section{Models}
+All models share one base: a site variable per position,
+\texttt{all\_different}, the objective \texttt{min\_distance} and, when
+the requirements are homogeneous, an ordering of the positions.
+The search is \texttt{dom\_w\_deg} on the sites, smallest site first, then
+the objective from its largest value. The formulations differ only in how
+they link the objective to the sites:
+\begin{itemize}
+\item \model{tuple}: $M_{tb}$, with one table of all $n(n-1)$ site
+  pairs and their distances, shared by every pair of positions. The
+  requirement bounds the pair's distance variable instead of filtering
+  the table, and the objective is the minimum of the pair variables.
+\item \model{native}: \Gecode's \texttt{gecode\_minimum\_distance}, the
+  propagators of~\cite{lagerkvist2026mindist} (\Gecode only).
+\item \model{bbpair}: one blackbox per pair of positions. Each position
+  also gets a boolean per site, channelled to its site variable, through
+  which a bounds propagator sees and removes individual sites. When
+  position $i$ is at site $a$, every site $b$ with
+  $d(a, b) < \max(r_{ij}, \underline{\texttt{min\_distance}})$ is
+  removed from $j$, and the objective is bounded above by the distance to
+  the farthest site still possible for $j$. The reason blueprint is exact:
+  a removal is explained by the site of $i$ and the lower bound of the
+  objective.
+\item \model{bb}: the same rule as one blackbox over all positions
+  (\Gecode only, as it ignores the coarser reasons).
+\end{itemize}
+The blackbox reads the distance matrix from a binary file named by the
+instance data, along with a checksum computed in \MiniZinc from the
+model's own matrix, and aborts on a mismatch.
+
+\paragraph*{Bounds against domains.} In \model{tuple}, each pair-distance
+variable has a domain, and table propagation removes every distance that
+no remaining site pair supports. Each removal can punch a hole in the
+domain, and finer
+distances (larger $k$) mean more distinct values and more holes, all
+stored in every copy of the search state. The blackbox and the native
+propagator keep no pair-distance variables: they bound the objective and
+remove sites, the blackbox through the site booleans.
+
+\section{Setup}\label{sec:setup}
+We evaluate \Gecode~\cite{gecode2026,schulte2019mpg},
+\Chuffed~\cite{chuffed2026}, \Huub~\cite{huub2026,dekker2025huub} and
+\CPSAT~\cite{ortools2026,perron2023cpsat}, comparing each solver only with
+itself. \Huub and \CPSAT are the proof-of-concept builds with blackbox
+support described in the repository's README. \Chuffed runs both the
+model's search and free search, \Huub free search and \CPSAT the model's
+search, all with one worker; in the study's
+pilot, \CPSAT's free search was much worse with the blackbox and ran out
+of memory with the table model. We use \Gecode 6.6.2; the study also ran 6.6.1,
+whose FlatZinc parser copies an array parameter into every constraint that
+names it. The study's runs come from its own runner; the cross-check and
+the new runs of \Chuffed with fixed search are scheduled with
+mzn-bench~\cite{mznbench}.
+
+The study's campaign ran on an Apple M1 Max (8 performance and 2 efficiency
+cores, 64\,GB, macOS 27.0.1) with four single-threaded runs at a time,
+180\,s of wall time per run including compilation and a 10\,GB cap on the
+resident memory of \MiniZinc and the solver together. The one-minute load
+average before a run had a median of 51 (range 8 to 405), so the machine
+was far from idle. Memory is measured as the solver's peak resident set
+size, polled every 0.5\,s. A memout counts as at least the cap, so medians
+and ratios that include one are lower bounds. A run whose solver never
+started (\MiniZinc was still compiling at the limit, or ran out of memory
+doing so) has no solver peak. The new runs used the same machine, time
+limit and memory cap at a load average of about 4; they measured the
+solver's exact peak and applied the cap only to the solver.
+
+\section{Results}
+\Cref{tab:summary} summarises every configuration and formulation, and
+\cref{tab:pairs} gives the pairwise comparisons. None of the 700 runs proves an optimum within
+180\,s, so quality is measured by the final gap to the best solution any
+run found and by the primal integral, the gap integrated over the time
+limit and divided by it (0 is the best solution at once, 1 is no solution).
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/summary.tex}
+  \caption{Per configuration and formulation, on 50 instances at 180\,s.
+    Solution: runs with a solution. Compiling: runs whose solver never
+    started. Peak and Max: the median and largest solver peak over the runs
+    whose solver started, with memouts at the cap. Gap and PI: median final
+    gap and primal integral.}
+  \label{tab:summary}
+\end{table}
+
+\emph{Memory.} In \Chuffed, \Huub and \CPSAT, \model{tuple} runs out of
+memory on 30 to 35 instances (31 with fixed search and 30 with free search
+in \Chuffed, 35 in \Huub and 33 in \CPSAT); \model{bbpair} never does,
+with a median peak of 0.5 to 1.5\,GB. On the instances where both solvers
+start, \model{tuple} needs at least 14 times the memory of \model{bbpair}
+in \Chuffed and \Huub and at least 6 times in \CPSAT. With so little memory
+left, \model{tuple} finds a solution on at most 2 instances, while
+\model{bbpair} finds one on 27 to 32. On 14 to 17 instances (those with
+1000 and 2000 sites), neither formulation gets past \MiniZinc's compiler
+within 180\,s. In \Chuffed, fixed and free search make little difference
+for \model{tuple}, which finds a solution on 2 instances with either. With
+\model{bbpair}, both searches find a solution on 32 instances, but free
+search ends closer to the best known solution (median final gap 0.04
+against 0.13).
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2pt}
+  \generated{data/pairs.tex}
+  \caption{Formulation A against B in the same configuration. Memory: the
+    geometric mean of the peak ratio A/B over the instances where both
+    solvers started. A/=/B better: the instances where A ends with the
+    better objective, both end equal (including both without a solution)
+    or B is better. PI: the geometric mean of the primal-integral ratio.}
+  \label{tab:pairs}
+\end{table}
+
+\emph{\Gecode's parser.} With \Gecode 6.6.1, \model{tuple} runs out of
+memory on 34 instances, like the other solvers (\cref{tab:parser}). The
+FlatZinc parser of 6.6.1 copies the shared table into every table
+constraint that names it, one copy per pair of positions. \Gecode 6.6.2
+shares array parameters, and \model{tuple} then never runs out of memory,
+with a median peak of 418\,MB, below the 481\,MB of \model{bbpair}. The
+fix also reduces \model{bbpair} from 791 to 481\,MB, since its reason
+blueprint is an array parameter shared by every pair. \model{bbpair} still
+finds a solution on 33 instances against 14 for \model{tuple}, and a better
+one on 25 against 2. \Gecode's native propagator is better than both: it
+uses a median of 18\,MB, finds a solution on 49 instances and is never
+worse than \model{bbpair}. The single blackbox
+\model{bb} needs a median of 1.9\,GB in \MiniZinc's compiler, where all
+13 of its memouts happen; where it compiles, it uses about half the solver
+memory of \model{bbpair} and finds a solution on 35 instances against 33.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \generated{data/parser.tex}
+  \caption{\Gecode's FlatZinc parser: 6.6.1 against 6.6.2, on 50
+    instances.}
+  \label{tab:parser}
+\end{table}
+
+\emph{Distance precision.} On the five classes run at $k = 0$, 1 and 2
+(\cref{tab:precision}), \Gecode 6.6.2's \model{tuple} finds a solution on
+6, 4 and 2 of 10 instances, and \model{bbpair} on 6 at every precision,
+with about the same memory. The table model loses the BINS instances first,
+where almost all distances become distinct at $k = 2$ and \model{tuple}'s
+peak grows from 0.6 and 0.7\,GB at $k = 0$ to 1.1 and 1.5\,GB at $k = 2$. In the
+other solvers, \model{tuple} finds no solution at any precision: it runs
+out of memory or is still compiling at the limit. \model{bbpair} finds a
+solution on 6 instances at every precision, with about the same memory.
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/precision.tex}
+  \caption{The five classes run with $k = 0$, 1 and 2 decimals, two
+    instances each: memouts, runs with a solution and median solver peak.}
+  \label{tab:precision}
+\end{table}
+
+\section{Correctness}
+The blackbox library, built from source, agrees with a restatement of its
+rule on 900 random bound vectors in both modes and aborts in a subprocess
+when the distance file does not match the model's checksum. An exact solver
+implemented without a CP solver agrees with exhaustive enumeration on 40
+random instances. A cross-check runs every configuration with every
+formulation on small generated instances (12 to 20 sites) with a 20\,s
+limit, through the campaign's own execution path, and requires one proved
+optimum per instance, matching both the exact solver and the smallest
+distance of the proving run's solution. On the pinned stack, every
+cross-check run passes. A validator checks every solution from the binary
+distance file and the requirements, without reading any \MiniZinc: $p$
+distinct sites, every requirement met and an objective no larger than the
+actual smallest distance. During its campaign, the study applied this
+validator to every solution; all 259 runs with a solution are valid, and
+the other 341 found none. For the new runs, the analysis applies the same
+validator to every solution, and all 34 \Chuffed runs with a solution are
+valid.
+
+\section{Differences from the study}
+The study's runs are reused rather than repeated. The solver releases,
+models, data and blackbox source are the same, and the import checks every
+file a record names. The study's \Gecode with shared array parameters ran a
+local copy of the parser change that became \Gecode 6.6.2; its runs are
+reported as 6.6.2. The new runs measure the solver's peak exactly and cap
+only the solver, whereas the study polled and capped \MiniZinc and the solver together. The
+cross-check runs through the campaign's own execution path.
+
+\section{Limitations}
+The machine was heavily loaded, so the solution-quality numbers may change
+in the final runs. The element model $M_{el}$ of Iosif et al., which they report
+needs less memory than $M_{tb}$ but searches slowly, is not run; it is
+the natural second baseline for the memory claim. On the largest instances,
+compilation, not solving, is the bottleneck for both \model{tuple} and
+\model{bbpair}. No optimum is proved, so the comparison is between
+incumbents.
+
+\bibliographystyle{plainurl}
+\bibliography{references,dispersion}
+
+\end{document}

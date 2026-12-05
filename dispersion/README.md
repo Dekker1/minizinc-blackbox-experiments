@@ -12,8 +12,43 @@ propagator avoids that cost in the same solver, with the same search. Peak
 memory is the headline measure. A formulation that needs a tenth of the
 memory is a result even at equal speed.
 
-[Differences from the study](#differences-from-the-study) lists what
-changed in the port.
+The short answer comes from 700 runs on 50 published instances (180 s
+and a 10 GB cap per run): 600 imported from the showcase study and 100
+new runs of Chuffed with the model's search.
+
+- In Chuffed, Huub and CP-SAT, the table model runs out of memory on 30
+  to 35 of the 50 instances (31 with the model's search and 30 with free
+  search in Chuffed, 35 in Huub and 33 in CP-SAT). The pairwise blackbox
+  never does. Where both solvers start, the table model needs at least 14
+  times the memory of the blackbox in Chuffed and Huub and at least 6
+  times in CP-SAT. These are lower bounds, since a memout counts as at
+  least the cap. The blackbox finds a solution on 32 instances in Chuffed
+  with either search, 32 in Huub and 27 in CP-SAT; the table model finds
+  one on 2, 0 and 0.
+- In Gecode, the table model's memory use was mostly an artefact of the
+  FlatZinc parser, which copied the shared table into every constraint that
+  named it. With Gecode 6.6.1, the table model runs out of memory on 34
+  instances; with the parser fix of 6.6.2, on none. Its median solver peak
+  drops to 418 MB, below the blackbox's 481 MB. The blackbox still finds a
+  solution on 33 instances against 14, and a better one on 25 against 2.
+- The table model's pair distances are domain variables, and table
+  propagation punches a hole in their domains for every distance that does
+  not occur. Finer distances mean more holes. With Gecode 6.6.2 on the five
+  classes run at 0, 1 and 2 decimals, the table model finds a solution on
+  6, 4 and 2 of 10 instances, and the blackbox on 6 at every precision. The
+  blackbox only bounds the minimum distance, which is all branch and bound
+  needs (Lagerkvist, ModRef 2026).
+- Gecode's native minimum-distance propagator is better than both: it uses
+  a median of 18 MB, finds a solution on 49 instances and is never worse
+  than the blackbox. The blackbox is the way to get this reasoning into
+  solvers that lack such a propagator.
+
+None of the 700 runs proves an optimum within 180 s. Load on the machine
+was high during the study's campaign (see [Limitations](#limitations)),
+so the times and primal integrals are noisy; memory and memouts do not
+depend on load. All numbers here are preliminary, as the final runs will
+be on the SLURM cluster. [Differences from the study](#differences-from-the-study)
+lists what changed in the port.
 
 ## Layout
 
@@ -276,3 +311,7 @@ and no two runs prove different optima.
   search finds a solution on 2 instances; with the blackbox, both find one
   on 32, but free search ends closer to the best known solution (median
   gap 0.04 against 0.13).
+
+## Results
+
+Preliminary results are in `report/preliminary.tex`.
