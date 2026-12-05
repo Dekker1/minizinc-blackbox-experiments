@@ -1,0 +1,94 @@
+From b61c83b0d6139a82cf89f58bfa9e8e4231aaf3e5 Mon Sep 17 00:00:00 2001
+From: Guido Tack <guido.tack@monash.edu>
+Date: Tue, 1 Dec 2026 16:17:40 +1100
+Subject: [PATCH] Print floats with the shortest representation that reads back
+ exactly
+
+Backport to 2.11.0 of the float printing part of 5bd157a ("Support
+ranges in set literals and print floats exactly"), which is on develop
+but in no release.
+
+2.11.0 prints floats with digits10 + 1 = 16 significant digits, and a
+double needs 17 to read back as the same value. In FlatZinc, a bound
+that the compiler derives from the exact doubles can then disagree with
+the printed coefficients, and a solver removes real solutions. For
+
+    var 3..10: k;
+    var float: z = 4.0 / 3.0 * k;
+    solve minimize z;
+
+2.11.0 prints the coefficient as 1.333333333333333 and the bound of z as
+4.0. Since 1.333333333333333 * 3 < 4.0, Gecode proves k = 4 optimal
+instead of k = 3.
+
+std::to_chars gives the shortest representation that reads back as the
+same double. It needs GCC 11, or libc++ with macOS 13.3 as deployment
+target.
+---
+ include/minizinc/values.hh                      | 16 ++++++++++------
+ tests/spec/unit/output/show_float_roundtrip.mzn | 12 ++++++++++++
+ 2 files changed, 22 insertions(+), 6 deletions(-)
+ create mode 100644 tests/spec/unit/output/show_float_roundtrip.mzn
+
+diff --git a/include/minizinc/values.hh b/include/minizinc/values.hh
+index 233d786..1bd4e69 100644
+--- a/include/minizinc/values.hh
++++ b/include/minizinc/values.hh
+@@ -15,12 +15,14 @@
+ #include <minizinc/memory.hh>
+ 
+ #include <algorithm>
++#include <charconv>
+ #include <cmath>
+ #include <functional>
+ #include <iomanip>
+ #include <limits>
+ #include <sstream>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ namespace MiniZinc {
+@@ -506,13 +508,15 @@ std::basic_ostream<Char, Traits>& operator<<(std::basic_ostream<Char, Traits>& o
+   if (s.isPlusInfinity()) {
+     return os << "infinity";
+   }
+-  std::ostringstream oss;
+-  oss << std::setprecision(std::numeric_limits<double>::digits10 + 1);
+-  oss << s.toDouble();
+-  if (oss.str().find('e') == std::string::npos && oss.str().find('.') == std::string::npos) {
+-    oss << ".0";
++  // The shortest representation that reads back as the same value
++  char buf[32];
++  char* end = std::to_chars(buf, buf + sizeof(buf), s.toDouble(), std::chars_format::general).ptr;
++  std::string_view str(buf, end - buf);
++  os << str;
++  if (str.find_first_of(".e") == std::string_view::npos) {
++    os << ".0";
+   }
+-  return os << oss.str();
++  return os;
+ }
+ 
+ inline IntVal::IntVal(const FloatVal& v)
+diff --git a/tests/spec/unit/output/show_float_roundtrip.mzn b/tests/spec/unit/output/show_float_roundtrip.mzn
+new file mode 100644
+index 0000000..e22d8e5
+--- /dev/null
++++ b/tests/spec/unit/output/show_float_roundtrip.mzn
+@@ -0,0 +1,12 @@
++/***
++!Test
++solvers: [gecode]
++expected: !Result
++  solution: !Solution
++    _output_item: |-
++      0.30000000000000004 0.3333333333333333 0.1 2.0 1e+300 2.9999999999999996
++***/
++
++% show prints floats with as many digits as needed to read back as the same value
++output [show(0.1 + 0.2), " ", show(1.0 / 3.0), " ", show(0.1), " ", show(2.0), " ", show(1e300),
++        " ", show(2.9999999999999996)];
+-- 
+2.42.0
+
