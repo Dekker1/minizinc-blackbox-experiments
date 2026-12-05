@@ -407,3 +407,20 @@ schedule better than the optimum.
 - **Difficulty comes mostly from the search over steps, not from the
   network.** Instances become hard at 5 to 7 steps regardless of network
   size, which limits how far the suite scales with the network.
+
+## Results
+
+Preliminary results are in `report/preliminary.tex`. With the grid complete
+(616 runs, 50 s per run in `main`), the best blackbox proves 12 of the 15
+instances in Gecode against 8 for the best decomposition, 14 against 5 in
+Chuffed, 14 against 3 in Huub and 11 against 5 in CP-SAT. The best blackbox
+is value in Gecode, Chuffed and Huub. In CP-SAT, bb-interval and value both
+prove 11, and bb-interval is ahead on PAR2 by 0.05 s.
+
+The gain comes from cheaper evaluation rather than stronger reasoning. In
+Gecode, value explores about twice as many nodes as dec-max at 13 times its
+node rate. The relaxations help only in CP-SAT with free search, where
+bb-linear-back proves 8 instances against 5 for bb-interval and value. That
+is still fewer than the 11 bb-interval proves with the step search.
+
+These numbers are preliminary. The final runs will be on the SLURM cluster.

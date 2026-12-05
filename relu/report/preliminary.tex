@@ -1,0 +1,347 @@
+% Preliminary report for the ReLU network experiment. Build with
+% `latexmk preliminary` in this directory; the tables and the figure come from
+% `uv run python relu/analysis.py --name prelim --report relu/report/data`.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Preliminary results: a ReLU network as a constraint}
+\titlerunning{Preliminary results: a ReLU network as a constraint}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming, neural
+  networks, empirical model learning}
+
+\newcommand{\model}[1]{\texttt{#1}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  An integer ReLU network predicts a processor's temperature step by step
+  in a thermal-aware scheduling problem. We compare blackbox propagators
+  that evaluate the whole network with the strongest neuron-by-neuron
+  \MiniZinc decomposition in \Gecode, \Chuffed, \Huub and \CPSAT. In every
+  solver but \CPSAT, the best blackbox is the value propagator, which
+  computes the exact output once the inputs are fixed; in \CPSAT, interval
+  bounds and the value propagator tie. Within 50\,s, the best blackbox
+  proves 12 of 15 instances in \Gecode against 8 for the decomposition, 14
+  against 5 in \Chuffed, 14 against 3 in \Huub and 11 against 5 in \CPSAT.
+  The gain comes from cheaper evaluation rather than stronger
+  reasoning: in \Gecode, the value propagator explores twice as many nodes
+  as the decomposition at 13 times its node rate. Linear relaxations cut
+  the node count up to tenfold, but they are slower and help only in \CPSAT
+  with free search. These preliminary numbers come from 311 runs of the
+  showcase study and 305 new runs that complete the grid.
+\end{abstract}
+
+\paragraph*{Status}
+This is a draft. It reports the 280 runs of the showcase study's campaign~1
+and the 31 runs of its second pass, together with 305 new runs that
+complete the grid: \Huub and \CPSAT on every instance and model, and the
+\Chuffed variants the study left out. The study ran on the same machine
+with the same solver builds, models and data. All numbers are preliminary;
+the final runs will be on a cluster.
+
+\section{Question}
+In Empirical Model Learning (EML)~\cite{lombardi2017eml}, a network trained
+on a simulator or on measurements becomes one constraint of a combinatorial
+model. Bartolini et al.\ embedded networks this way to dispatch work on a
+multicore processor under thermal limits, with one integer neuron constraint
+per neuron~\cite{bartolini2011neuron,bartolini2012thermal}. Neuron-by-neuron
+bounds are loose, which led Lombardi and Gualandi to propagate a whole
+network through a Lagrangian relaxation~\cite{lombardi2016lagrangian}. Lam
+et al.\ chain ReLU temperature networks over time in \Gecode, with ReLU
+stated through \texttt{max}~\cite{lam2020temperature}.
+
+\MiniZinc~\cite{nethercote2007minizinc} has no network constraint. The plain
+approach is a decomposition: a linear sum, a ReLU and, for an integer
+network, a floor division per neuron. A blackbox
+propagator~\cite{minizinc2026blackbox,dekker2026defining} can instead
+evaluate the whole network in one call. The question is whether that beats
+the strongest decomposition in the same solver, and whether the gain comes
+from stronger reasoning (tighter bounds from a relaxation) or from cheaper
+evaluation. An improvement means more instances proved within the limit,
+less time on the instances both prove or better solutions where nothing
+proves optimality.
+
+\section{Problem}
+A processor runs one job per control step. At each step it chooses the job,
+a frequency level from 0 to 20 and a fan level from 0 to 10. An integer ReLU
+network predicts the temperature after the step:
+\[
+  \theta_t = \mathit{net}(\theta_{t-1}, \mathit{level}_t, \mathit{fan}_t,
+  \mathit{activity}_{\mathit{job}_t}, \mathit{ambient}_t).
+\]
+Every temperature must stay at or below a limit, the fan levels share a
+budget and the level changes by at most 6 between steps. The objective is
+to maximise the total level. In the \emph{dispatch} family the job order is
+a decision; in the \emph{control} family job~$t$ runs in step~$t$. This is
+an EML-style variant of the dispatching problem of Bartolini et
+al.~\cite{bartolini2012thermal}, chained over time as in Lam et
+al.~\cite{lam2020temperature}, not a reproduction of either.
+
+\section{Setup}\label{sec:setup}
+We evaluate \Gecode~\cite{gecode2026,schulte2019mpg},
+\Chuffed~\cite{chuffed2026}, \Huub~\cite{huub2026,dekker2025huub} and
+\CPSAT~\cite{ortools2026,perron2023cpsat}, comparing each solver only with
+itself. \Huub and \CPSAT are the proof-of-concept builds with blackbox
+support described in the repository's README. The study's runs come from
+its own runner; the 305 new runs and the cross-check are scheduled with
+mzn-bench~\cite{mznbench}.
+
+Both study campaigns ran on one Apple M1 Max (8 performance and 2 efficiency
+cores, 64\,GB, macOS 27.0.1) with four single-threaded runs at a time. The
+time limit is 50\,s per run in the main set and 300\,s in the second pass,
+measured as wall time including compilation. The one-minute load average
+before a run had a median of 8.2 in campaign~1 (range 6.3 to 31.4) and 9.5
+in the second pass (range 3.6 to 18.5), so the machine was not idle beyond
+the four runs. The new runs used the same machine, four at a time, and
+began once the load average had dropped below 6 (5.8 at the start). The
+study repeated every run shorter than 10\,s three times and reported the
+median; the new runs were timed once, with a 4\,GB memory cap.
+
+\section{Networks and instances}
+No benchmark of ReLU networks in CP models has been released. The EML
+instances, networks and simulator were never published, and their networks
+are sigmoid networks~\cite{bartolini2012thermal}. Lam et al.\ release no
+networks or instances~\cite{lam2020temperature}. The networks and instances
+here are therefore synthetic, generated by seeded scripts.
+
+Five networks were trained on a lumped thermal model and quantised exactly:
+all weights are integers, every layer uses floor division by a power of two
+and every intermediate value stays below $2^{26}$, within \Chuffed's
+32-bit integers. They have two or three hidden layers of 8, 16 or 32
+neurons (h8x2 to h32x3). Their mean absolute error is 0.67 to 1.22 tenths of
+a degree, about 3\,\% of the target's standard deviation.
+
+Each instance comes with offline bounds that every model receives: the
+lowest reachable temperature after each step and the exact range of every
+pre-activation over the step's input box, found by enumerating every integer
+point of the box. These bounds are tighter than the interval or LP bounds of
+Tjeng et al.~\cite{tjeng2019evaluating}. A neuron that is constant on the
+box is folded into the next layer's bias, in the decompositions and the
+blackbox library alike. Few neurons are constant because the box spans every
+level and fan.
+
+The suite has 15 instances of 3 to 7 steps that cover all five networks and
+both families. The study chose them in a pilot, ranging from instances that
+every configuration proves to ones that nothing proved within 20\,s.
+Difficulty grows much faster with the number of steps than with the size of
+the network.
+
+\section{Configurations}
+All models share the base model, the bounds and one search annotation,
+which works step by step like a controller: the job, then the highest
+level, then the lowest fan.
+
+The decompositions state every neuron that is not constant on the box,
+with the static bounds as domains:
+\begin{itemize}
+\item \model{dec-max}: $z$ as a variable, $r = \max(0, z)$ and
+  $h = \lfloor r / 2^s \rfloor$, as in Lam et al.~\cite{lam2020temperature};
+\item \model{dec-qmax}: $q = \lfloor z / 2^s \rfloor$ on the linear sum and
+  $h = \max(0, q)$, the same function without a variable as wide as $z$;
+\item \model{dec-bigm}: $q$ as above with a phase Boolean and the big-M
+  formulation of Fischetti and Jo~\cite{fischetti2018deep}.
+\end{itemize}
+
+The blackbox variants use one propagator per step over the five temperature
+and input variables:
+\begin{itemize}
+\item \model{bb-interval}: output bounds by interval arithmetic, the
+  decompositions' forward reasoning in one call;
+\item \model{bb-linear}: output bounds by back-substitution through a linear
+  relaxation of every ReLU (DeepPoly~\cite{singh2019deeppoly} with the CROWN
+  choice of lower slope~\cite{zhang2018crown});
+\item \model{bb-linear-back}: \model{bb-linear} plus tightening each input
+  against the output's bounds;
+\item \model{value}: a value propagator that computes the exact output once
+  the inputs are fixed.
+\end{itemize}
+
+The study chose each solver's baseline on 12 small instances. In \Gecode,
+\model{dec-max} and \model{dec-qmax} explore identical trees and
+\model{dec-max} is faster; without an LP, \model{dec-bigm} propagates only
+bounds and needs up to 25 times more nodes. In \Chuffed, every decomposition
+stalls with lazy literals at 150 to 460 nodes per second; with
+\texttt{--lazy false}, \model{dec-qmax} runs 15 to 50 times faster. The
+blackbox models cannot run without lazy literals because their explanations
+need them, so \Chuffed's plain side runs with \texttt{--lazy false} and its
+blackbox side with the default. In \Huub, \model{dec-qmax} gets furthest.
+\CPSAT has an LP relaxation, so it runs both \model{dec-qmax} and
+\model{dec-bigm}.
+
+\Chuffed, \Huub and \CPSAT also run with free search (\texttt{-f}).
+For each solver, the analysis selects the plain variant (model, search and
+\Chuffed setting) that proves the most instances, with ties broken by PAR2,
+and selects the best blackbox variant in the same way.
+
+\section{Results}
+\Cref{tab:summary} compares the best plain variant with the best blackbox
+variant, and \cref{fig:runtime} shows the same pairs per instance. In
+\Gecode, \Chuffed and \Huub, the best blackbox variant is \model{value}. It
+proves 12 of 15 instances in \Gecode against 8 for \model{dec-max}, 14 in
+\Chuffed against 5 for \model{dec-qmax} without lazy literals and 14 in
+\Huub (with free search) against 3 for \model{dec-qmax}. In \CPSAT,
+\model{bb-interval} and \model{value} both prove 11 against 5 for
+\model{dec-bigm}, and \model{bb-interval} is ahead on PAR2 by 0.05\,s. The
+study, which ran \Huub and \CPSAT on 10 instances with \model{value} as the
+only blackbox, found \model{value} best in every solver. With the full
+grid, that holds in three of the four.
+
+The gain comes from throughput. In \Gecode, \model{value} explores about
+twice as many nodes as \model{dec-max} on the instances both prove, at
+643\,000 nodes per second against 50\,000 (\cref{tab:variants}). In \CPSAT,
+\model{bb-interval} needs about four times as many failures as
+\model{dec-bigm}, and \model{value} about six times as many. Only in \Chuffed
+does \model{value} explore clearly fewer nodes, 8.9 times fewer than the
+decomposition, which runs without lazy clause generation.
+
+\Cref{tab:variants} also gives the ablation in every solver.
+\model{bb-interval} is close behind \model{value}: in \Gecode it proves as
+many instances, and it explores 1.25 times as many nodes as \model{dec-max}
+because the decompositions also propagate back from the temperature limit
+to the inputs. The relaxations cut nodes (\model{bb-linear-back} by a factor
+of 10.6 against \model{dec-max} in \Gecode) but run at about a fiftieth of
+\model{value}'s node rate. They prove fewer instances than
+\model{bb-interval} in \Gecode and with the step search in \Chuffed and
+\CPSAT. In \Huub they prove as many, and in \Chuffed with free search they
+prove as many or one fewer. \CPSAT with free search is the exception:
+\model{bb-linear-back} proves 8 instances there, against 5 for
+\model{bb-interval} and \model{value}, though those two prove 11 with the
+step search. In no solver is a relaxation the best variant. The relaxation
+that the literature
+motivates~\cite{lombardi2016lagrangian,singh2019deeppoly,zhang2018crown}
+does not pay off here.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/summary.tex}
+  \caption{Best plain against best blackbox variant, per solver, at 50\,s.
+    A variant is a model with a configuration; $^\dagger$ marks \Chuffed
+    with \texttt{--lazy false}. $n$ is the number of instances, Sol.\ the
+    number proved optimal within the limit and Best the number where the
+    variant ends on the optimum. Speed-up and Effort are geometric means of
+    plain over blackbox wall time and nodes (\Gecode, \Chuffed) or failures
+    (\Huub, \CPSAT), on the instances both proved.}
+  \label{tab:summary}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \generated{data/runtime.pgf}
+  \caption{Wall time per instance at 50\,s, best plain variant ($x$)
+    against best blackbox variant ($y$). Points below the diagonal favour
+    the blackbox; t/o marks a run without a proof within the limit.}
+  \label{fig:runtime}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/variants.tex}
+  \caption{Every variant against the best plain variant for its search, at
+    50\,s. PAR2 is the mean time in seconds, counting unsolved runs as twice
+    the limit. Rate is the geometric mean of thousands of nodes (\Gecode,
+    \Chuffed) or failures (\Huub, \CPSAT) per second. Speed-up and Effort
+    are as in \cref{tab:summary}, on the $n$ instances both proved.}
+  \label{tab:variants}
+\end{table}
+
+At 300\,s, the second pass reran each side of a pair that did not finish
+within 50\,s (\cref{tab:long}). With six times the time, \model{dec-max}
+proves 4 of the 5 instances in \Gecode that \model{value} proves, taking 83
+to 290\,s against 2.8 to 148\,s. In \Chuffed, the decomposition proves 3 of
+10 against 9 for \model{value}; in \Huub, none of 6 against 6; in \CPSAT,
+\model{dec-bigm} proves 3 of 6 against 5.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/long.tex}
+  \caption{The study's second pass: best plain model and \model{value} with
+    the step search, at 300\,s. A star marks a result from the 50\,s run,
+    where that side had already finished; t/o gives the best objective at
+    the limit. The \CPSAT plain side is \model{dec-bigm}, the study's
+    choice.}
+  \label{tab:long}
+\end{table}
+
+\section{Correctness}
+An exact dynamic program gives the optimum of every instance independently
+of the models. The network's only state is the temperature, so a partial
+schedule is summarised by the jobs used, the temperature, the fan budget
+used and the last level, and only the best total per summary is kept. It
+solves each suite instance in under 2\,s and agrees with exhaustive
+enumeration on the smallest test instance.
+
+For each network, the library's unit test verifies the forward pass against
+the training code, checks the folding of constant neurons on random boxes
+and confirms that interval and linear bounds contain every point of a box.
+Every bound changed by the three bounds propagators is re-derived from its
+explanation alone, and every point of the explanation's box is enumerated to
+confirm that no solution is cut.
+
+A cross-check runs eight small instances through the campaign's own path
+with every model and configuration at 20\,s (374 runs). Every proved optimum
+equals the dynamic program's, and every solution passes the validator. With
+the step search, \Gecode explores the same number of nodes with
+\model{dec-max} and \model{dec-qmax}, and never more than with
+\model{bb-interval}. With a blueprint that leaves out every input bound
+except the temperature's, \Chuffed and \CPSAT report invalid solutions on
+all three instances, while \Huub reports invalid solutions on two and
+reports the third unsatisfiable; all three therefore build their
+explanations from the blueprint.
+
+The validator recomputes every temperature with the unfolded network. The
+study applied the same check to every solution during its campaigns, and
+none of the 311 runs failed it. The analysis applies it to every solution
+of the 305 new runs, and all pass. No two runs prove different optima, every
+proved optimum equals the dynamic program's and no run finds a schedule
+better than the optimum.
+
+\section{Differences from the study}
+The study's runs are reused, not repeated: the solver builds, models, data
+and blackbox sources are the same, and the import checks every file a record
+names. This report adds runs to the study's grid. \Huub and \CPSAT run every
+model on every instance, whereas the study ran only the best plain models
+and \model{value} on 10 instances. \Chuffed also adds \model{bb-linear},
+together with \model{bb-interval} and \model{bb-linear} under free search.
+The study reported that \Gecode explores the same number of nodes with the
+decompositions as with \model{bb-interval}, whereas the cross-check shows
+that \model{bb-interval} needs more.
+
+\section{Limitations}
+The dynamic program solves every instance in under 2\,s. It works because
+the network's only state is one temperature, so the number of reachable
+states stays small. This experiment measures how each solver handles the
+network constraint, not whether CP is the right tool for this problem.
+Instances that keep the network and defeat the dynamic program (for example,
+cores coupled through their neighbours' temperatures as in the EML
+problem~\cite{bartolini2012thermal}) are future work.
+
+\Chuffed's plain and blackbox sides run with different lazy settings, each
+the best for its side. The networks are small (8 to 32 neurons per layer)
+and synthetic. Public ReLU networks for planning and verification are float
+networks for other tasks, and quantising them would change the function they
+compute. The two campaigns time runs differently: for runs below 10\,s, the
+study reports the median of three runs, whereas the new campaign times each
+run once. Node and failure counts are exact in both.
+
+\bibliographystyle{plainurl}
+\bibliography{references,relu}
+
+\end{document}
