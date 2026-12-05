@@ -277,3 +277,9 @@ same instance or a run finds a tour below a proved optimum.
   and the collector) instead of a separate script.
 - `ari18x`, the one test instance with exact speeds, checks that rounding
   the speeds does not move its optimum.
+
+## Results
+
+Preliminary results are in `report/preliminary.tex`. They are from local
+runs and guide the work; the final numbers will come from running the whole
+grid on the SLURM cluster.

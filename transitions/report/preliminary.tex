@@ -1,0 +1,341 @@
+% Preliminary report for the transition experiment. Build with
+% `latexmk preliminary` in this directory; the tables and the figure come from
+% `uv run python transitions/analysis.py --name prelim --report transitions/report/data`.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Preliminary results: time-dependent transition times}
+\titlerunning{Preliminary results: time-dependent transition times}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming, TD-TSPTW}
+
+\newcommand{\model}[1]{\texttt{#1}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  In the time-dependent travelling salesman problem with time windows, each
+  arc's travel time depends on the departure time. We compare a blackbox bounds
+  propagator that evaluates the arrival function directly with the stronger of
+  two exact plain \MiniZinc encodings (a table and a piecewise-linear
+  decomposition) in \Gecode, \Chuffed, \Huub and \CPSAT.
+  On the 73-zone set of Arigliano et al.\ (11 instances, two of which also run
+  at a second time scale), the blackbox proves 9 of the 13 in 60\,s with
+  \Gecode and with \Chuffed, against 2 and 1 for the best plain model. \Huub
+  and \CPSAT prove 6 and 3 with the blackbox and none with either plain model.
+  Of 34 like-for-like pairs where only the blackbox proves the optimum within
+  60\,s, the plain model also proves it in 8 when given 300\,s, all with \Gecode. With one or two segments per arc,
+  the piecewise-linear decomposition is faster than the blackbox in every
+  solver. These preliminary numbers come from 555 runs, 292 of them from the
+  showcase study.
+\end{abstract}
+
+\paragraph*{Status}
+This is a draft with preliminary numbers. It combines the 250 runs from the
+showcase study's campaign~1 and the 42 runs at 300\,s from its second pass
+with the 263 new runs that complete the grid (\Huub
+and \CPSAT on every instance and model, \Chuffed's free search with
+\model{pwl}, \Gecode's fixed search on the two widest-window instances and the
+coarse ablation for \Huub and \CPSAT). Both study campaigns ran on the same
+machine with the same solver builds, models and data. The final numbers will come from
+running the whole grid on a cluster.
+
+\section{Question}
+A vehicle serves customers within their time windows and returns to the
+depot. Leaving customer~$i$ at time~$t$ for customer~$j$, the vehicle arrives at
+$\mathit{arr}_{ij}(t)$, a nondecreasing function, and the objective is the
+return time. This is the time-dependent travelling salesman problem with time
+windows (TD-TSPTW). The travel times follow the model of Ichoua, Gendreau and
+Potvin~\cite{ichoua2003vehicle}: a constant speed per arc class and time
+zone, which makes each arrival function piecewise linear.
+
+The constraint under test is the transition
+$\mathit{succ}_i = j \rightarrow \mathit{reach}_j \geq
+\mathit{arr}_{ij}(\mathit{leave}_i)$. \MiniZinc~\cite{nethercote2007minizinc}
+can state it exactly in two ways: as a table of $\mathit{arr}_{ij}$ over the
+departure window, accessed through \texttt{element} (\model{table}), or as one
+pair of linear inequalities per segment of the integer arrival function
+(\model{pwl}). The table grows with the window length times the time
+resolution; the segment encoding grows with the number of segments. A blackbox
+bounds propagator~\cite{minizinc2026blackbox,dekker2026defining} evaluates
+$\mathit{arr}_{ij}$ by binary search over the segments (\model{bb-pwl}), or
+evaluates a closed formula (\model{bb-sine}).
+
+Barrault et al.~\cite{barrault2026approximating} approximate such transitions
+in CP~Optimizer because it has no exact construct for them, and Melgarejo,
+Laborie and Solnon~\cite{melgarejo2015tdnooverlap} built a dedicated
+time-dependent no-overlap constraint into it. The question here is narrower:
+in the same solver, does the blackbox beat the stronger of the two exact
+plain encodings, and how does the answer depend on segments per arc and on
+time resolution? Here a result means more instances proved within the limit,
+less time on the instances both prove or lower peak memory. Dynamic
+programming~\cite{leraromero2022dp} solves every instance used here with
+$n \leq 30$; this experiment does not compete with it.
+
+\section{Setup}\label{sec:setup}
+We evaluate \Gecode~\cite{gecode2026,schulte2019mpg},
+\Chuffed~\cite{chuffed2026}, \Huub~\cite{huub2026,dekker2025huub} and
+\CPSAT~\cite{ortools2026,perron2023cpsat}, comparing each solver only with
+itself.
+\Huub and \CPSAT are the proof-of-concept builds with blackbox support
+described in the repository's README.
+The runs come from three campaigns. The showcase study's campaign~1 and its
+second pass used the study's own runner. The new runs are scheduled with
+mzn-bench~\cite{mznbench}.
+
+Both ran on one Apple M1 Max (8 performance and 2 efficiency cores, 64\,GB,
+macOS 27.0.1), four single-threaded runs at a time. The time limit is 60\,s
+per run (20\,s on the ari15 set, 300\,s in the second pass), measured as wall
+time including compilation.
+During campaign~1
+the one-minute load average before a run had a median of 8.2 (range 4.0 to
+30.3), and during the second pass 9.3 (range 3.6 to 20.2), so the machine was
+not idle beyond the four runs. The new runs started
+at a load average of 4.5. The study repeated every run shorter than 10\,s
+three times and reports the median; the new runs are timed once. New runs have
+an 8\,GB memory cap and record peak memory; campaign~1 did not record peak
+memory. All three campaigns used \Gecode~6.6.1. The repository now pins 6.6.2,
+which explores the same search trees on every cross-check instance.
+
+\section{Instances}
+We use two benchmark sets from the literature and one generated family;
+sources, licences and the conversion to integers are in \texttt{SOURCES.md}.
+
+\begin{itemize}
+\item \textbf{IGP-18} (\texttt{ari18r}): the 73-zone set of Arigliano et
+  al.~\cite{arigliano2019tdatsptw}, 11 instances with $n = 15$ and $20$
+  customers, 24 to 72 segments per arc. Time is scaled by $S = 10$, and two
+  instances also run at $S = 1$. Speeds are rounded to $0.01$ so that the
+  coefficients fit in 32 bits, which moves optima by a fraction of a per cent
+  from the published ones~\cite{leraromero2022dp}.
+\item \textbf{IGP-15} (\texttt{ari15}): the 3-zone set used by Montero et
+  al.~\cite{montero2017tdtsptw}, 2 instances with $n = 40$ at $S = 1$, $10$
+  and $100$, about 1.5 segments per arc. The table grows from 0.16 to 16
+  million entries over the three scales.
+\item \textbf{Sine}: generated, two sine terms per arc, 3 instances with
+  $n = 16$ and $18$ and horizons 2\,000 and 20\,000. Each run of constant
+  transition time is a segment, giving 48 to 488 segments per arc.
+\end{itemize}
+
+The study chose the instances in a pilot with \Gecode and the blackbox to
+cover the range from instances proved in under a second to ones unproven
+within the limit. On the two IGP-18 instances with the widest windows
+($\beta = 0$), depth-first search
+is far from the optimum, so \Gecode also runs large neighbourhood search
+there.
+
+\section{Configurations}
+All models share one base: \texttt{circuit} over the successors, the time
+windows, a non-strict \texttt{disjunctive} over the starts as an implied
+constraint and lower bounds on the return time. They differ only in the
+transition constraint, one per allowed arc:
+
+\begin{itemize}
+\item \model{table}: $\mathit{arr}_{ij}$ tabulated over the departure window,
+  through \texttt{element}.
+\item \model{pwl}: the integer arrival function as segments
+  $\lceil (P t + Q) / R \rceil$, with a forward and a backward inequality per
+  segment. \Gecode propagates it to the same fixpoint as the table.
+\item \model{bb-pwl}: a blackbox bounds propagator over
+  $(\mathit{succ}_i = j, \mathit{leave}_i, \mathit{reach}_j)$ that evaluates the
+  same segments by binary search. \model{bb-sine} evaluates the sine formula.
+  The reason blueprint names, for each output bound, the two input bounds it
+  depends on.
+\end{itemize}
+
+Every model runs with the same search annotation: first fail on the successors,
+smallest value first, then the times. \Chuffed, \Huub and \CPSAT also run with
+free search (\texttt{-f}). With the fixed search, \Gecode explores the same
+tree with all three models, so the comparison is cost per node. Neither
+plain model dominates: \model{pwl} is the faster on IGP-15 and the slower on
+Sine. The analysis therefore takes, per solver and instance set, the plain
+variant (model and search) that proves the most instances, ties broken by
+PAR2, and the best blackbox variant chosen the same way.
+
+Three variants were tried and not kept. \texttt{disjunctive\_strict} makes
+\Chuffed~0.14.0 report feasible instances unsatisfiable. A path-building search
+was better on one pilot instance and worse on another. A \model{pwl} encoding
+without the backward inequality propagates less than the table.
+
+\section{Results}
+\Cref{tab:summary} compares the best plain variant with the best blackbox
+variant, and \cref{fig:runtime} shows the same pairs per instance.
+
+On IGP-18, the blackbox proves 9 of the 13 instances with \Gecode and with
+\Chuffed, against 2 and 1 for the best plain variant (the table in both cases).
+\Gecode explores the same tree with every model, so the gain is the cost per
+node: each change of $\mathit{leave}_i$ wakes one propagator per arc out of $i$
+instead of a linear constraint per segment. \Chuffed's gain needs the fixed
+search; with free search, the blackbox proves 1 instance. \Huub and \CPSAT prove
+6 and 3 instances with the blackbox and none with either plain model. Four of the
+instances, including the two with the widest windows, are not proved by any
+configuration.
+
+Eleven new runs exceed the 8\,GB memory cap and count as unsolved: \CPSAT's
+table model on 5 IGP-18 instances with the fixed search and 4 with free
+search, and \Chuffed's \model{pwl} model on the largest sine instance with
+both searches. No blackbox run comes close to the cap.
+
+On IGP-15, with about 1.5 segments per arc, every configuration proves all 6
+instances with \model{pwl} and with the blackbox, and \model{pwl} is faster in
+every solver: the best \model{pwl} variant takes 0.58 to 0.97 times as long as
+the best blackbox variant. The table is the slowest model there; \Chuffed
+proves 4 of the 6 instances with it, and \Huub and \CPSAT prove 2. On Sine,
+where \model{pwl} is weakest, the table is the best plain model for every
+solver. The blackbox proves all 3 instances with \Gecode and \Huub, against 1
+for the table. \Chuffed and \CPSAT prove 1 instance with either the table or
+the blackbox, and on that instance the blackbox is 2.1 and 7.9 times faster.
+
+\Cref{tab:pairs} gives the like-for-like pairs.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \generated{data/pairs.tex}
+  \caption{Like-for-like pairs: the same configuration (and therefore the same
+    search) with each model. Solved counts proofs within the limit; the speed-ups are
+    geometric means of plain over blackbox wall time on the $n$ instances both
+    proved. The blackbox is \model{bb-pwl} on the IGP sets and \model{bb-sine}
+    on Sine.}
+  \label{tab:pairs}
+\end{table}
+
+The coarse blueprint, which declares that every output bound depends on every
+input bound, is the ablation of the reasons (\cref{tab:ablation}). With the
+fixed search, \Chuffed and \Huub prove 3 and 2 of the 4 instances with the exact
+blueprint and 2 and 1 with the coarse one. With free search, \Huub proves 2
+with either blueprint. \CPSAT proves 1 with either in both searches. On the
+instances both blueprints prove, the coarse one takes 1.04 to 1.32 times as
+long.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \generated{data/ablation.tex}
+  \caption{Exact against coarse reason blueprint for \model{bb-pwl}, on four
+    IGP-18 instances. Speed-up is coarse over exact wall time.}
+  \label{tab:ablation}
+\end{table}
+
+On the two widest-window instances (\cref{tab:lns}), \Gecode's large
+neighbourhood search with the blackbox finds the best-known tour on one and
+ends 2\,\% above it on the other, where that tour comes from \CPSAT's free
+search with the blackbox. With the plain models, large neighbourhood search
+stays 13 to 20\,\% above the best-known tour.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \generated{data/lns.tex}
+  \caption{Best tour after 60\,s on the IGP-18 instances with $\beta = 0$:
+    \Gecode's fixed search and its large neighbourhood search. A star marks a
+    proved optimum.}
+  \label{tab:lns}
+\end{table}
+
+The study's second pass gives the like-for-like pairs more time
+(\cref{tab:long}). For each pair, it took the instances where one side did
+not finish within 60\,s and ran that side again at 300\,s; a run that
+finished within 60\,s cannot change with more time, so it is reused. Of the
+instances where neither side finished, it reran one per pair. In 34 of the 38
+instance pairs this gives, the blackbox had finished within 60\,s and the
+plain model had not. With 300\,s, the plain model proves the optimum in 8 of
+them, all with \Gecode: the table model on 3 of its 10 instances and
+\model{pwl} on 5 of its 11. Those 8 runs take 4.2 to 55.5 times as long as
+the blackbox. With \Chuffed, \Huub and \CPSAT, \model{pwl} proves optimality
+on none of its 10, 4 and 3 instances at 300\,s, and \Chuffed finds no tour at
+all on one. On the four instances where neither side finishes even at 300\,s,
+the blackbox ends with the shorter tour in every solver.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \generated{data/long.tex}
+  \caption{The study's second pass: like-for-like pairs at 300\,s on the
+    instances where one side did not finish within 60\,s. A time is a proof
+    of optimality; a star marks a 60\,s run that finished and was not rerun.
+    A t/o entry marks a run without a proof at 300\,s, with its best tour in
+    parentheses. IGP-18 instances are named without the \texttt{ari18r}
+    prefix.}
+  \label{tab:long}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/summary.tex}
+  \caption{Best plain against best blackbox variant, per solver and instance
+    set. A variant is a model with a configuration. $n$ is the number of
+    instances and Solved is the number proved optimal within the limit. Speed-up and
+    Effort are geometric means of plain over blackbox wall time and nodes
+    (\Gecode, \Chuffed) or failures (\Huub, \CPSAT), on the instances both
+    proved.}
+  \label{tab:summary}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \generated{data/runtime.pgf}
+  \caption{Wall time per instance, best plain variant ($x$) against best
+    blackbox variant ($y$). Points below the diagonal favour the blackbox;
+    t/o marks a run without a proof within the limit.}
+  \label{fig:runtime}
+\end{figure}
+
+\section{Correctness}
+Both propagators are tested against brute force on 50\,000 random functions
+and boxes each: the output box must equal the bounds-consistent box, and every
+changed bound must follow from the bounds its blueprint names. For every arc
+and every departure time of seven test instances, the segments, the table and
+both libraries equal the direct evaluation of the arrival function.
+
+A cross-check runs the seven test instances through the campaign's own path
+with every model and every configuration at 20\,s: 238 runs agree on the seven
+optima, which are brute-force optima for the sine instances. With the fixed
+search, \Gecode explores the same number of nodes with every model on each
+instance. With a blueprint that leaves out one input bound, \Chuffed, \Huub
+and \CPSAT each prove a wrong optimum, so all three build their explanations
+from the blueprint.
+
+Every solution of the new runs passes the validator, which recomputes each
+arrival from the instance's exact data. The study validated every solution of
+campaign~1 and the second pass with the same check when they ran: 278 runs
+passed and 14 found no solution. No two runs prove different optima for the same instance, and no run
+finds a tour below a proved optimum.
+
+\section{Differences from the study}
+The study's runs are reused, not repeated: the solver builds, models, data and
+blackbox sources are the same, and the import checks every file a record names.
+This report adds runs to the study's grid. \Huub and \CPSAT run every model on
+every instance, whereas the study ran the model that its pilot found best.
+\Chuffed also runs \model{pwl} with free search. \Gecode runs the fixed search
+on the wide-window instances as well as large neighbourhood search. The coarse
+ablation also covers \Huub and \CPSAT.
+
+\section{Limitations}
+The two campaigns time runs differently. For runs below 10\,s, campaign~1
+reports the median of three runs whereas the new campaign times each run once;
+the machine load also differed between the two. Comparisons that mix the two,
+such as a new \Huub table run
+against a campaign~1 \Huub blackbox run, carry that noise. Nodes and failures
+are exact in both. Speeds on IGP-18 are rounded, so its optima must not be
+compared digit for digit with the literature. Dynamic programming solves all
+these instances~\cite{leraromero2022dp}; this experiment measures the
+representation of the constraint inside each solver, not competitiveness.
+
+\bibliographystyle{plainurl}
+\bibliography{references,transitions}
+
+\end{document}
