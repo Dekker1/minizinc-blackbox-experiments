@@ -1,0 +1,267 @@
+% Preliminary report of the LP-relaxation experiment. Build with
+% `latexmk preliminary` in this directory. analysis.py --report data writes
+% the tables in data/; \generated prints a placeholder for any that are
+% missing.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Preliminary results: LP relaxation as a propagator}
+\titlerunning{Preliminary results: LP relaxation as a propagator}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming, LP relaxation,
+  reduced-cost fixing}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Cost-based filtering bounds the objective with a relaxation and removes
+values whose reduced cost proves them worse than the incumbent. We test
+one generic MiniZinc blackbox that solves the LP relaxation with HiGHS at
+every node, bounds the objective with an exactly rounded dual bound and
+tightens columns by reduced-cost fixing. We compare it against the
+strongest plain model in Gecode, Chuffed, Huub and CP-SAT on
+multidimensional knapsack and generalised assignment instances from the
+OR-Library. In a small preliminary run at 15\,s, the blackbox lets Chuffed
+prove 28 of 30 knapsack instances against 12 and Huub 25 against 2, cuts
+Gecode's tree 48-fold without making it faster and makes CP-SAT, which has
+its own LP relaxation, worse. On generalised assignment, compiling the dense reason
+blueprint dominates the short limit.
+\end{abstract}
+
+\paragraph*{Status}
+The numbers in this draft are preliminary. They come from a small local
+slice of the grid (\cref{sec:configurations}) at a 15\,s limit, on a
+laptop that other jobs were using at the same time. The final runs will use
+the full grid on a SLURM cluster with a 180\,s limit.
+
+\section{Question}
+Cost-based filtering~\cite{focacci1999cost} uses a relaxation to bound the
+objective and to remove values whose reduced cost proves them worse than the
+incumbent. The question is whether one generic blackbox that solves the LP
+relaxation at every node with HiGHS~\cite{huangfu2018highs} pays for
+itself, compared with the strongest plain model, in each of four solvers.
+The plain models already include the root LP's reduced-cost fixing, as a
+linear constraint over the root duals. The blackbox therefore has to win
+by re-solving the LP below the root, not by being the only source of LP
+information. A positive result is a configuration that proves more
+instances, or the same instances in less time; effort (nodes or failures)
+shows whether a reduction in search survives the cost per call. The blackbox and the
+baselines use the stack of \cref{sec:setup}: \MiniZinc~\cite{nethercote2007minizinc}
+with its blackbox interface~\cite{minizinc2026blackbox,dekker2026defining}.
+
+\section{The blackbox}
+\texttt{lp\_relaxation(z, x, \ldots)} takes the objective variable $z$,
+the columns $x$, the objective sense and coefficients $c$ and the rows
+$Ax \mathrel{\{\le,\ge,=\}} b$, all of which the model also states. Over the
+current bounds of $x$, the propagator fails when the LP is infeasible or
+its bound is worse than the incumbent bound of $z$, caps $z$ by the LP
+bound and, with reduced-cost fixing, tightens each column against the
+incumbent. Internally it always maximises. For a minimisation it negates
+$c$ and $z$,
+so the incumbent bound is $z_{lo} = -\mathit{ub}(z)$ and a cap becomes
+$\mathit{lb}(z) = -\mathit{cap}$. It fails when $\mathit{cap} < z_{lo}$,
+which reads $\lfloor \mathrm{LP} \rfloor < \mathit{lb}(z)$ for a
+maximisation and $\lceil \mathrm{LP} \rceil > \mathit{ub}(z)$ for a
+minimisation; the cap is rounded down when maximising and up when
+minimising.
+
+No bound comes from floating point. The duals $y$ that HiGHS returns are
+rounded to $Y = \mathrm{round}(2^k y)$ with the sign each row allows, and in
+exact 128-bit integers
+\[
+  D_j = 2^k c_j - \textstyle\sum_i a_{ij} Y_i, \qquad
+  B = \textstyle\sum_i Y_i b_i + \sum_j \max(D_j \mathit{lb}_j, D_j \mathit{ub}_j),
+\]
+so that $2^k c\cdot x \le B$ for every $x$ in the box that satisfies the
+rows, whatever $y$ was~\cite{neumaier2004safe}. The cap is
+$\lfloor B / 2^k \rfloor$, and a column with $D_j \ne 0$ may move
+$\lfloor (B - 2^k z_{lo}) / |D_j| \rfloor$ from its best bound.
+Infeasibility counts only with a Farkas ray checked exactly. Calls are
+pure: one HiGHS object per blackbox is cleared before each call and starts
+cold or from the root basis (warm). The reason blueprint is dense because an
+LP bound depends on every column. With reduced-cost fixing it has about
+$4n^2$ entries for $n$ columns, and compiling it takes 74\,s and 1.9\,GB of memory at
+$n = 1000$. The grid therefore leaves out the 12 GAP instances with more
+than 1000 columns.
+
+\section{Setup}\label{sec:setup}
+The solvers are \Gecode~\cite{gecode2026,schulte2019mpg} 6.6.2,
+\Chuffed~\cite{chuffed2026}, \Huub~\cite{huub2026,dekker2025huub} and
+\CPSAT~\cite{ortools2026,perron2023cpsat} (each compared only with itself),
+together with HiGHS 1.16.0. Runs were scheduled with mzn-bench~\cite{mznbench}. The
+preliminary runs used an Apple laptop (macOS), one solver process at a
+time, single-threaded, under \texttt{nice -n 10}, with a 15\,s limit
+including compilation and an 8\,GB cap on the solver's memory. The machine
+was not quiet; other experiments ran alongside, so times are noisy and node
+and failure counts are the firmer measure.
+
+\section{Instances}
+All instances come from J.\,E.~Beasley's OR-Library~\cite{beasley1990orlib}
+(\url{https://people.brunel.ac.uk/~mastjjb/jeb/orlib/}, MIT licence),
+downloaded and checked against SHA-256 sums: the multidimensional knapsack
+sets mknap1~\cite{petersen1967balas} and mknap2 (55 instances with optima),
+Chu and Beasley's mknapcb1 to mknapcb9~\cite{chu1998mkp} (270 instances,
+100 to 500 items, 5 to 30 rows), the generalised assignment sets gap1 to
+gap12~\cite{osman1995gap,cattrysse1994gap} (60, maximisation) and Chu and
+Beasley's GAP sets A to D~\cite{chu1997gap} (24, minimisation). Proved
+optima come from the literature, for mknapcb1 and
+mknapcb4 from Puchinger et al.~\cite{puchinger2007mkp} and for GAP A to D
+from Yagiura et al.~\cite{yagiura2006gap}; \texttt{SOURCES.md} lists every source.
+The mknapcb7 values attributed to CORAL~\cite{mansini2012coral} are treated
+as best known values only. The preliminary run uses all 30 instances of
+mknapcb1 (100 items, 5 rows) and the 20 instances of gap9 to gap12.
+
+\section{Configurations}\label{sec:configurations}
+The knapsack model has 0/1 variables, capacity rows, item dominance, a
+cardinality bound and search by pseudo-utility~\cite{senju1968approach}.
+The GAP model has an agent per job, a 0/1 assignment matrix, capacity rows,
+the objective also stated per job through \texttt{element} and regret
+search. The root cut is the implied constraint $S z - \sum_j D_j x_j \le
+Y\cdot b$ over the root duals, which propagates as root reduced-cost fixing.
+The blackbox models add \texttt{lp\_relaxation} as a second model file, so
+their search annotations are the plain models'. Each configuration runs
+\texttt{plain}, \texttt{rootcut}, \texttt{lp-noroot} and \texttt{lp}
+(reduced-cost fixing, warm start); the ablations are \texttt{lp-bound} (no
+fixing) and \texttt{lp-cold} (no warm start). The variant study that chose
+the search and the implied constraints is in \texttt{README.md}.
+
+The full grid runs all four solvers with their models' search and
+\Chuffed, \Huub and \CPSAT also with free search (\Gecode~6.6.2 ignores
+free search), on all 397 instances within the column cap, at 180\,s. The local run
+covers 50 of the 397 instances: mknapcb1 with \texttt{gecode},
+\texttt{chuffed}, \texttt{chuffed-free}, \texttt{huub-free} and
+\texttt{cpsat-free}, and gap9 to gap12 with the same set except
+\texttt{chuffed}, each on the four main models (920 runs), plus the two
+ablations in \texttt{gecode} and \texttt{chuffed-free} (200 runs). \Huub
+and \CPSAT with the models' search, the other 347
+instances and the 180\,s limit are left to the cluster.
+
+\section{Results}
+All tables are preliminary. Ratios are A over B, as geometric means over
+the instances both configurations solve. In \cref{tab:best,tab:pairs}, A is
+plain and B is the blackbox, so above 1 the blackbox is faster or smaller;
+in \cref{tab:ablation}, A is \texttt{lp}, so below 1 the full blackbox is
+better. Wall time includes compilation and solve time does not. Effort is
+nodes for \Gecode and \Chuffed and failures for \Huub and \CPSAT.
+
+The learning solvers gain most (\cref{tab:best}). On mknapcb1 \Chuffed
+proves 28 instances with the blackbox against 12 with the root cut, and 26
+against 15 with free search; \Huub with free search proves 25 against 2. On
+cb1-11 \Chuffed needs 458\,007 nodes and 8.8\,s with the root cut and
+7\,072 nodes and 1.7\,s with the blackbox, the node counts the prototype
+gave. \Gecode proves 28 against 27 and explores 48 times fewer nodes, but
+the plain model is faster on 19 of the 27 instances both prove. The root
+cut already prunes well, and the blackbox takes 96\% of the solve time at
+about 68\,\textmu s per call (\cref{tab:lpcost}). \CPSAT, which runs its
+own LP relaxation, proves 27 plain and at most 12 with the blackbox.
+
+Without the root cut, no solver but \CPSAT proves a single mknapcb1
+instance in 15\,s, while the blackbox without the root cut proves 22 to 28
+in those solvers (\cref{tab:pairs}), so the root cut is what makes the plain baselines
+competitive at all.
+
+On gap9 to gap12 the blackbox still reduces nodes or failures by a factor
+of 4 to 15 in \Gecode, \Chuffed and \Huub (\cref{tab:effort}), and \Chuffed
+proves 8 instances against 6, but every solver is slower in wall time. The
+blackbox models compile in a median 4.3\,s against 0.15\,s, almost all of
+it the reason blueprint, and each call costs about 260\,\textmu s and 20
+simplex iterations.
+
+Reduced-cost fixing is what pays (\cref{tab:ablation}). Without it, the
+tree is two to three times larger. The bound-only model is faster in wall
+time on GAP only because its blueprint, about $2n$ entries instead of
+$4n^2$, compiles in 0.24\,s. A warm start cuts the simplex iterations per
+call from 8.4 to 5.5 on mknapcb1 and from 36 to 20 on GAP in \Gecode, but
+leaves every mknapcb1 node count unchanged and saves 4 to 8\% of the wall
+time.
+
+\begin{table}[ht]
+  \centering\scriptsize
+  \generated{data/best.tex}
+  \caption{Best plain (A) against best blackbox (B) configuration, per
+  solver and family. Preliminary.}
+  \label{tab:best}
+\end{table}
+
+\begin{table}[ht]
+  \centering\scriptsize
+  \generated{data/pairs.tex}
+  \caption{Like-for-like pairs: \texttt{plain} against \texttt{lp-noroot}
+  and \texttt{rootcut} against \texttt{lp}. Preliminary.}
+  \label{tab:pairs}
+\end{table}
+
+\begin{table}[ht]
+  \centering\scriptsize
+  \generated{data/effort.tex}
+  \caption{Instances solved, and geometric means of time, nodes and
+  failures over the common instances (those solved by every main model that
+  solves at least one instance in that configuration). Preliminary.}
+  \label{tab:effort}
+\end{table}
+
+\begin{table}[ht]
+  \centering\scriptsize
+  \generated{data/ablation.tex}
+  \caption{Ablations: \texttt{lp} (A) against the bound alone and against a
+  cold start (B). Preliminary.}
+  \label{tab:ablation}
+\end{table}
+
+\begin{table}[ht]
+  \centering\scriptsize
+  \generated{data/lpcost.tex}
+  \caption{Cost of the blackbox per call. Preliminary.}
+  \label{tab:lpcost}
+\end{table}
+
+\section{Correctness}
+A brute-force test runs 24\,000 calls on random integer programs with up
+to 6 columns, in 8 option sets, and checks soundness (no integer solution
+is cut off), strength (the cap equals the rounded LP optimum) and purity (a
+reused solver gives a fresh solver's output, independent of call order); it
+finds no error. Two mutants, one with flipped dual signs and one with a
+fixing range one too large, give 288 and 575 unsound calls. A cross-check
+runs every model in every configuration on small instances, at 30\,s
+each; every proved optimum equals the published one and the
+optimum HiGHS finds for the instance as a MIP. \Huub crashes with SIGBUS on
+the plain pb5 knapsack model under free search, a model without the
+blackbox; this known crash is listed by name in the cross-check and the
+analysis. An independent validator, which parses the instance data and
+reads no model code, checks every solution of every run. In the preliminary run every solution of the 1120 runs
+validates, every run's objectives improve and no two runs disagree on an
+optimum.
+
+\section{Differences from the prototype}
+The library, its test and the mutants are the showcase prototype's,
+unchanged. The solvers are this repository's pinned builds (\Gecode
+6.6.2) and HiGHS is built from a pinned subtree. The instance sets are
+larger (all nine Chu and Beasley sets and GAP sets A to D, with
+minimisation) and runs go through mzn-bench and the shared collector. The prototype fixed one
+baseline per solver in advance; here both plain and both blackbox models
+run in every configuration and the best is chosen after the fact.
+
+\section{Limitations}
+The preliminary slice is small and ran at 15\,s on a shared laptop. The
+dense blueprint rules out the largest GAP instances and makes compilation
+a large share of the limit at 1000 columns. The blackbox interface fixes
+the reason blueprint statically, so a sparse, basis-dependent explanation
+is not possible, and the learning solvers explain every LP deduction by all
+column bounds. The LP tightens columns only by reduced cost. Every cell
+runs once.
+
+\bibliographystyle{plainurl}
+\bibliography{references,lp-relaxation}
+
+\end{document}

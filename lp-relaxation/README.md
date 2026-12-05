@@ -10,6 +10,36 @@ which includes the root LP's reduced-cost fixing as a plain linear
 constraint. The problems are the multidimensional knapsack and generalised
 assignment problems, on OR-Library instances.
 
+The preliminary answer, from 1120 local runs at a 15 s limit
+(the 30 Chu and Beasley instances with 100 items and 5 rows plus gap9 to
+gap12), is that it depends on the solver and on the cost of compiling the
+blackbox:
+
+- On the knapsack instances, the LP decides what the learning solvers
+  prove. With the models' search, Chuffed proves 28 instances with the
+  blackbox against 12 with the best plain model; with free search, 26
+  against 15. Huub with free search proves 25 against 2. On cb1-11, Chuffed
+  takes 458007 nodes and 8.8 s with the root cut and 7072 nodes and 1.7 s
+  with the LP, the same node counts as in the prototype.
+- Gecode proves 28 against 27, with 48 times fewer nodes, but is slower
+  on 19 of the 27 instances both prove, since the root cut already prunes
+  well and each LP call costs about 68 µs.
+- CP-SAT, which has its own LP relaxation, proves 27 knapsack instances
+  plain and 12 with the blackbox, and all 20 GAP instances plain against 14.
+- On GAP at 15 s, the blackbox models spend a median 4.3 s compiling their
+  reason blueprint, against 0.15 s for the plain models. The blackbox
+  still cuts nodes or failures by a factor of 4 to 15 in Gecode, Chuffed
+  and Huub, and Chuffed proves 8 against 6, but every solver is slower in
+  wall time. The 180 s runs will show whether this holds once compilation
+  is a smaller share of the limit.
+- Reduced-cost fixing is what pays. Without it, the blackbox needs two to
+  three times as many nodes. The warm start cuts simplex iterations (5.5 against 8.4
+  per call on the knapsack, 20 against 36 on GAP under Gecode) but changes
+  no node count on the knapsack and saves only 4 to 8% of the wall time.
+
+Every number here is preliminary. The final numbers will come from the
+full grid on SLURM at 180 s.
+
 ## Layout
 
 ```
@@ -367,3 +397,89 @@ The library, its unit test and the mutants are the prototype's
 - The LP never tightens column bounds other than by reduced cost.
 - Every cell runs once, and times on a shared machine are noisy.
 - The preliminary run is a small slice on a shared laptop; see below.
+
+## Preliminary results
+
+All numbers in this section are preliminary. The run used this laptop
+(Apple silicon, macOS) while other experiments ran on it, one solver
+process at a time, single-threaded, under `nice -n 10`, with a 15 s limit
+and about 3 hours of solver time in all:
+
+| Run | Instances | Configurations | Models | Runs |
+| --- | --- | --- | --- | ---: |
+| `prelim-cb1` main | cb1 (30) | gecode, chuffed, chuffed-free, huub-free, cpsat-free | `main` | 600 |
+| `prelim-cb1` ablation | cb1 (30) | gecode, chuffed-free | `ablation` | 120 |
+| `prelim-gap` main | gap9 to gap12 (20) | gecode, chuffed-free, huub-free, cpsat-free | `main` | 320 |
+| `prelim-gap` ablation | gap9 to gap12 (20) | gecode, chuffed-free | `ablation` | 80 |
+
+That is 50 of the grid's 397 instances, 5 of its 7 configurations on the
+knapsack (Huub and CP-SAT with the models' search were not run) and 4 on
+GAP, and 2 of the 7 configurations for the ablations, at a twelfth of the
+final limit. All 1120 runs passed the analysis's checks.
+
+```sh
+uv run python lp-relaxation/bench.py main --name prelim-cb1 --sets cb1 \
+    --settings gecode chuffed chuffed-free huub-free cpsat-free --time-limit 15
+uv run python lp-relaxation/bench.py ablation --name prelim-cb1 --sets cb1 \
+    --settings gecode chuffed-free --time-limit 15
+uv run python lp-relaxation/bench.py main --name prelim-gap --sets gap9 gap10 gap11 gap12 \
+    --settings gecode chuffed-free huub-free cpsat-free --time-limit 15
+uv run python lp-relaxation/bench.py ablation --name prelim-gap --sets gap9 gap10 gap11 gap12 \
+    --settings gecode chuffed-free --time-limit 15
+uv run python lp-relaxation/analysis.py --name prelim-cb1 --name prelim-gap \
+    --report lp-relaxation/report/data
+```
+
+Best plain model (A) against best blackbox model (B). Ratios are A over B,
+as geometric means over the instances both prove, so above 1 the blackbox
+is faster or smaller; wall time includes compilation and solve time does not.
+Effort is nodes for Gecode and Chuffed and failures for Huub and CP-SAT.
+
+| Family | Configuration | A | B | Proved A/B | Both | Wall A/B | Solve A/B | Effort A/B |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| cb1 | gecode | rootcut | lp | 27/28 | 27 | 0.83 | 0.83 | 48 |
+| cb1 | chuffed | rootcut | lp | 12/28 | 12 | 2.6 | 4.0 | 34 |
+| cb1 | chuffed-free | rootcut | lp | 15/26 | 15 | 2.6 | 3.3 | 18 |
+| cb1 | huub-free | rootcut | lp | 2/25 | 2 | 4.7 | 7.8 | 11 |
+| cb1 | cpsat-free | rootcut | lp-noroot | 27/12 | 12 | 0.55 | 0.51 | 1.7 |
+| gap9-12 | gecode | rootcut | lp | 4/5 | 4 | 0.24 | 0.59 | 15 |
+| gap9-12 | chuffed-free | rootcut | lp | 6/8 | 5 | 0.22 | 0.42 | 4.1 |
+| gap9-12 | huub-free | rootcut | lp | 7/6 | 5 | 0.30 | 0.63 | 4.8 |
+| gap9-12 | cpsat-free | rootcut | lp | 20/14 | 14 | 0.11 | 0.11 | 1.0 |
+
+The like-for-like pairs tell the same story. Without the root cut, no
+configuration except CP-SAT proves a single cb1 instance in 15 s, while
+`lp-noroot` proves 22 to 28 in those configurations; the root cut is what makes the plain models
+competitive at all. On the common instances, Gecode explores 1.4 million
+nodes with the root cut and 29000 with the LP (geometric means, 3.1 s
+against 3.7 s) and Chuffed 269000 against 7850 (6.6 s against 2.5 s).
+
+The ablations compare `lp` (A) against `lp-bound` and `lp-cold` (B).
+Ratios are A over B, so below 1 `lp` is better:
+
+| Family | Configuration | Ablation | Proved A/B | Wall A/B | Effort A/B | Iterations per call A/B |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| cb1 | gecode | bound only | 28/25 | 0.85 | 0.52 | 5.5/6.0 |
+| cb1 | gecode | cold start | 28/28 | 0.95 | 1.00 | 5.5/8.4 |
+| cb1 | chuffed-free | bound only | 26/26 | 0.70 | 0.47 | 4.5/4.6 |
+| cb1 | chuffed-free | cold start | 26/28 | 0.96 | 1.00 | 4.5/8.0 |
+| gap9-12 | gecode | bound only | 5/4 | 2.6 | 0.33 | 20/21 |
+| gap9-12 | gecode | cold start | 5/4 | 0.92 | 1.01 | 20/36 |
+| gap9-12 | chuffed-free | bound only | 8/3 | 3.3 | 0.48 | 19/22 |
+| gap9-12 | chuffed-free | cold start | 8/6 | 0.93 | 1.27 | 19/55 |
+
+Reduced-cost fixing halves or thirds the tree. On GAP its wall-time ratio
+is above 1 only because `lp-bound` compiles in 0.24 s against 4.3 s (its
+blueprint has about 2n entries instead of 4n²). A cold start reaches the
+same bounds on the knapsack (identical node counts) with more simplex
+iterations; on GAP the LP is degenerate and the two starts can return
+different duals, so the trees differ. The 2-instance difference between
+`lp` and `lp-cold` in Chuffed on cb1 comes from load on the machine. On
+cb1-01 and cb1-05, both reach about the same node count (51713 on cb1-05
+in both), but `lp`, in the main run, hit the limit, while `lp-cold`, in
+the ablation run an hour later, finished in about 9 s.
+
+Per call, the blackbox costs 62 to 79 µs on the knapsack and 146 to 280
+µs on GAP (433 µs cold in Chuffed). It takes 58 to 96% of the solve time.
+That share is why Gecode, whose plain search runs at hundreds of thousands
+of nodes per second, gains little from a 48-fold smaller tree.
