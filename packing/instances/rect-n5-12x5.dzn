@@ -1,0 +1,6 @@
+% Consecutive squares 1..5 in a 12 x 5 rectangle (feasible)
+problem = FixedRectangle;
+n_squares = 5;
+size = [5, 4, 3, 2, 1];
+board_width = 12;
+board_height = 5;

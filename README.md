@@ -11,6 +11,7 @@ step that reads only the raw result files.
 | `transitions/` | Time-dependent transition times (TD-TSPTW) on the Arigliano et al. benchmarks. A blackbox that evaluates each arc's arrival function, compared with a table and a piecewise-linear encoding, in Gecode, Chuffed, Huub and CP-SAT. |
 | `relu/`        | A trained integer ReLU network as the temperature model of a thermal-aware scheduling problem, in the style of Empirical Model Learning. One blackbox per network evaluation, compared with neuron-by-neuron decompositions in Gecode, Chuffed, Huub and CP-SAT. |
 | `energy/`      | Tasks with fixed energy and free shape: free rectangle packing and PSPLIB projects with fixed work content. A blackbox propagator for energetic reasoning with the exact energies, compared with the strongest plain models in Gecode, Chuffed, Huub and CP-SAT. |
+| `packing/`     | Consecutive squares in the smallest square, in fixed rectangles from the literature and minimizing partridge packing. Placement-order and wasted-space blackboxes, compared with the strongest plain models in Gecode, Chuffed, Huub and CP-SAT. |
 | `software/`    | The pinned solver stack, and the build script for it. |
 | `common/`      | The shared harness: pinned and measured solvers, scheduling on top of mzn-bench, and the collector that turns a run set into one table. See `common/README.md`. |
 | `report/`      | The LIPIcs class, preamble, stack bibliography and preliminary-report template shared by all reports. See `report/README.md`. |
@@ -39,6 +40,7 @@ The remaining components are this repository's own code, not subtrees:
 - `transitions/blackboxes`: the time-dependent transition blackbox libraries.
 - `relu/blackboxes`: the ReLU network blackbox library.
 - `energy/blackboxes`: the energetic-reasoning blackbox library.
+- `packing/blackboxes`: the square-packing blackbox library.
 
 ### Huub with blackbox support
 
@@ -149,9 +151,10 @@ versions, and takes about 500 MB in `software/build`.
 
 `install.sh` also writes machine-specific files that are not in git:
 `env.sh`, plus `gini-spread/models/blackbox_libs.mzn`,
-`transitions/models/blackbox_libs.mzn`, `relu/models/blackbox_libs.mzn` and
-`energy/models/blackbox_libs.mzn` with the absolute paths of the blackbox
-libraries. If you copy a checkout to another machine, run `install.sh` again.
+`transitions/models/blackbox_libs.mzn`, `relu/models/blackbox_libs.mzn`,
+`energy/models/blackbox_libs.mzn` and `packing/models/blackbox_libs.mzn` with
+the absolute paths of the blackbox libraries. If you copy a checkout to
+another machine, run `install.sh` again.
 
 MiniZinc also finds solvers in `~/.minizinc`, in the directories listed in the
 user's `Preferences.json` and in system directories such as Homebrew's. When
@@ -239,6 +242,16 @@ uv run python energy/analysis.py --name prelim --report energy/report/data
 ```
 
 `energy/README.md` describes the models, the runs reused from the showcase
+
+### Square packing
+
+```sh
+uv run python packing/study.py                              # import the showcase study's runs
+uv run python packing/bench.py gaps --name prelim --jobs 4  # run only what the study lacks
+uv run python packing/analysis.py --name prelim --report packing/report/data
+```
+
+`packing/README.md` describes the models, the runs reused from the showcase
 study and the checks.
 
 ## Results

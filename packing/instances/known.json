@@ -1,0 +1,288 @@
+{
+ "partridge-n10": {
+  "optimum": 55,
+  "proved": false
+ },
+ "partridge-n2": {
+  "optimum": 4,
+  "proved": true
+ },
+ "partridge-n3": {
+  "optimum": 7,
+  "proved": true
+ },
+ "partridge-n4": {
+  "optimum": 11,
+  "proved": true
+ },
+ "partridge-n5": {
+  "optimum": 16,
+  "proved": true
+ },
+ "partridge-n6": {
+  "optimum": 22,
+  "proved": true
+ },
+ "partridge-n7": {
+  "optimum": 29,
+  "proved": true
+ },
+ "partridge-n8": {
+  "optimum": 36,
+  "proved": true
+ },
+ "partridge-n9": {
+  "optimum": 45,
+  "proved": true
+ },
+ "rect-n15-36x35": {
+  "feasible": false
+ },
+ "rect-n15-42x30": {
+  "feasible": false
+ },
+ "rect-n15-45x28": {
+  "feasible": false
+ },
+ "rect-n15-55x23": {
+  "feasible": true
+ },
+ "rect-n16-42x36": {
+  "feasible": false
+ },
+ "rect-n16-52x29": {
+  "feasible": false
+ },
+ "rect-n16-54x28": {
+  "feasible": true
+ },
+ "rect-n16-58x26": {
+  "feasible": false
+ },
+ "rect-n17-46x39": {
+  "feasible": true
+ },
+ "rect-n17-47x38": {
+  "feasible": false
+ },
+ "rect-n17-56x32": {
+  "feasible": false
+ },
+ "rect-n17-64x28": {
+  "feasible": false
+ },
+ "rect-n18-52x41": {
+  "feasible": false
+ },
+ "rect-n18-61x35": {
+  "feasible": false
+ },
+ "rect-n18-69x31": {
+  "feasible": true
+ },
+ "rect-n18-71x30": {
+  "feasible": false
+ },
+ "rect-n19-53x47": {
+  "feasible": true
+ },
+ "rect-n19-54x46": {
+  "feasible": false
+ },
+ "rect-n19-69x36": {
+  "feasible": false
+ },
+ "rect-n19-71x35": {
+  "feasible": false
+ },
+ "rect-n20-74x39": {
+  "feasible": false
+ },
+ "rect-n20-76x38": {
+  "feasible": false
+ },
+ "rect-n20-78x37": {
+  "feasible": false
+ },
+ "rect-n20-85x34": {
+  "feasible": true
+ },
+ "rect-n21-63x53": {
+  "feasible": false
+ },
+ "rect-n21-71x47": {
+  "feasible": false
+ },
+ "rect-n21-76x44": {
+  "feasible": false
+ },
+ "rect-n21-88x38": {
+  "feasible": true
+ },
+ "rect-n22-67x57": {
+  "feasible": false
+ },
+ "rect-n22-78x49": {
+  "feasible": false
+ },
+ "rect-n22-91x42": {
+  "feasible": false
+ },
+ "rect-n22-98x39": {
+  "feasible": true
+ },
+ "rect-n5-12x5": {
+  "feasible": true
+ },
+ "rect-n6-11x9": {
+  "feasible": true
+ },
+ "rect-n7-13x11": {
+  "feasible": false
+ },
+ "rect-n7-14x11": {
+  "feasible": true
+ },
+ "rect-n8-15x14": {
+  "feasible": true
+ },
+ "rect-n8-16x13": {
+  "feasible": false
+ },
+ "sq-n10": {
+  "optimum": 21,
+  "proved": true
+ },
+ "sq-n11": {
+  "optimum": 24,
+  "proved": true
+ },
+ "sq-n12": {
+  "optimum": 27,
+  "proved": true
+ },
+ "sq-n13": {
+  "optimum": 30,
+  "proved": true
+ },
+ "sq-n14": {
+  "optimum": 33,
+  "proved": true
+ },
+ "sq-n15": {
+  "optimum": 36,
+  "proved": true
+ },
+ "sq-n16": {
+  "optimum": 39,
+  "proved": true
+ },
+ "sq-n17": {
+  "optimum": 43,
+  "proved": true
+ },
+ "sq-n18": {
+  "optimum": 47,
+  "proved": true
+ },
+ "sq-n19": {
+  "optimum": 50,
+  "proved": true
+ },
+ "sq-n2": {
+  "optimum": 3,
+  "proved": true
+ },
+ "sq-n20": {
+  "optimum": 54,
+  "proved": true
+ },
+ "sq-n21": {
+  "optimum": 58,
+  "proved": true
+ },
+ "sq-n22": {
+  "optimum": 62,
+  "proved": true
+ },
+ "sq-n23": {
+  "optimum": 66,
+  "proved": true
+ },
+ "sq-n24": {
+  "optimum": 71,
+  "proved": true
+ },
+ "sq-n25": {
+  "optimum": 75,
+  "proved": true
+ },
+ "sq-n26": {
+  "optimum": 80,
+  "proved": true
+ },
+ "sq-n27": {
+  "optimum": 84,
+  "proved": true
+ },
+ "sq-n28": {
+  "optimum": 89,
+  "proved": true
+ },
+ "sq-n29": {
+  "optimum": 93,
+  "proved": true
+ },
+ "sq-n3": {
+  "optimum": 5,
+  "proved": true
+ },
+ "sq-n30": {
+  "optimum": 98,
+  "proved": true
+ },
+ "sq-n31": {
+  "optimum": 103,
+  "proved": true
+ },
+ "sq-n32": {
+  "optimum": 108,
+  "proved": true
+ },
+ "sq-n33": {
+  "optimum": 113,
+  "proved": true
+ },
+ "sq-n34": {
+  "optimum": 118,
+  "proved": true
+ },
+ "sq-n35": {
+  "optimum": 123,
+  "proved": true
+ },
+ "sq-n4": {
+  "optimum": 7,
+  "proved": true
+ },
+ "sq-n5": {
+  "optimum": 9,
+  "proved": true
+ },
+ "sq-n6": {
+  "optimum": 11,
+  "proved": true
+ },
+ "sq-n7": {
+  "optimum": 13,
+  "proved": true
+ },
+ "sq-n8": {
+  "optimum": 15,
+  "proved": true
+ },
+ "sq-n9": {
+  "optimum": 18,
+  "proved": true
+ }
+}

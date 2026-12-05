@@ -1,0 +1,6 @@
+% Consecutive squares 1..20 in a 74 x 39 rectangle (infeasible)
+problem = FixedRectangle;
+n_squares = 20;
+size = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+board_width = 74;
+board_height = 39;

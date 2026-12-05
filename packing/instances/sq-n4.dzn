@@ -1,0 +1,6 @@
+% Consecutive squares 1..4 in the smallest square
+problem = SmallestSquare;
+n_squares = 4;
+size = [4, 3, 2, 1];
+board_width = 7;
+board_height = 7;

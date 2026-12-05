@@ -1,0 +1,6 @@
+% Consecutive squares 1..19 in a 54 x 46 rectangle (infeasible)
+problem = FixedRectangle;
+n_squares = 19;
+size = [19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+board_width = 54;
+board_height = 46;

@@ -1,0 +1,6 @@
+% Consecutive squares 1..22 in a 91 x 42 rectangle (infeasible)
+problem = FixedRectangle;
+n_squares = 22;
+size = [22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+board_width = 91;
+board_height = 42;

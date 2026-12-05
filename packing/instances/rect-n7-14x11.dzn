@@ -1,0 +1,6 @@
+% Consecutive squares 1..7 in a 14 x 11 rectangle (feasible)
+problem = FixedRectangle;
+n_squares = 7;
+size = [7, 6, 5, 4, 3, 2, 1];
+board_width = 14;
+board_height = 11;

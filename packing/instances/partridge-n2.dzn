@@ -1,0 +1,6 @@
+% Minimizing partridge packing, n = 2
+problem = SmallestSquare;
+n_squares = 3;
+size = [2, 2, 1];
+board_width = 6;
+board_height = 6;
