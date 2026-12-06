@@ -20,6 +20,38 @@ experiment asks two questions:
    have no float variables and otherwise need a table of every policy?
 2. Does it beat Gecode's float model in time and search effort?
 
+The short answer comes from a local preliminary benchmark: 355 runs on the
+prototype's 20 instances at 60 s each, including compilation. All numbers
+here are preliminary; the final benchmark, on 300 instances at 180 s, will
+run on the SLURM cluster.
+
+- The answer to question 1 is yes. Without the blackbox, Chuffed, Huub and
+  CP-SAT can only use the table, which runs on the 7 instances with at most
+  10⁶ policies and proves all 7 (6 in CP-SAT). With free search, the
+  blackbox proves all 20 in every solver, in at most 0.45 s (Chuffed),
+  0.74 s (Huub) and 0.66 s (CP-SAT) per instance including compilation. On
+  the instances both prove, the table needs fewer nodes and failures (its
+  propagation is domain consistent) but takes 6 to 12 times longer, since
+  it has to be built first.
+- The answer to question 2 is also yes, by orders of magnitude in search
+  effort. In Gecode, the blackbox proves 16 instances, the flow float model
+  7 and PSums 2. On the 7 that flow proves, the blackbox needs 53 nodes in
+  all against 509,928, and 3.8 times less time. Its own times, about 0.4 s,
+  are almost all compilation. On q-s070-1 and q-s100-1, flow's best
+  solution after 60 s is worse than the optimum the blackbox proves.
+- On four instances, the search order fails rather than the propagation.
+  With the paper's search, the blackbox leaves q-s040-1, q-s050-1,
+  q-s060-1 and q-s080-2 unproved in Gecode, Chuffed and Huub (and two of
+  them in CP-SAT). Gecode finds their optima but explores 0.7 to 1.05
+  million nodes without a proof. With free search, every learning solver
+  proves all four, Chuffed in at most 425 nodes.
+- The exact blueprint helps Chuffed and Huub with free search. It cuts
+  failures from 2,143 to 1,311 in Chuffed and from 13,615 to 7,442 in Huub
+  over the 20 instances. CP-SAT with free search goes the other way, 1,144
+  failures against 739, but its free search is not deterministic. With the
+  paper's search the two blueprints give the same or nearly the same trees,
+  and in Gecode, which ignores reasons, they always do.
+
 ## Problem
 
 This is problem P1 of Berman, Wang and Sapna (2005), as Terekhov and Beck
@@ -241,6 +273,64 @@ along with solve time, nodes and failures. Its outputs are:
 
 Before a ratio is taken, nodes and failures are floored at 1 and times at
 0.01 s, so a proof at the root still counts.
+
+## Results
+
+These results are from the local preliminary run (`results/prelim/prelim/`):
+the first two instances per capacity at 60 s, one run at a time under
+`nice -n 10` on an Apple M1 Max shared with other work. The one-minute load
+average, sampled every minute, had a median of 12.5 (4 to 252), and spot
+checks showed the solver at about a full core. An orphaned solver from
+another experiment also held one core for the whole run. The run also
+included a `gecode-free` configuration, since dropped, which
+performed the same search as `gecode`. At the limit, the paired runs
+reached node counts up to a factor of 2 apart, but every run proved in both
+or in neither, and no float-model proof took more than 21 s. No proof here was lost to
+contention. The other 355 runs took 59 minutes. The full grid runs the same
+configurations on all 300 instances at 180 s.
+
+Best plain against best blackbox configuration per solver. Total time is
+summed over all 20 instances, with the limit for an unproved or unscheduled
+run. Nodes and failures are summed over the instances both prove, and the
+time ratio is a geometric mean over them.
+
+| Solver | Plain | Blackbox | Proved | Total time (s) | Time ratio | Nodes (sum) | Failures (sum) |
+| --- | --- | --- | --- | --- | ---: | --- | --- |
+| Gecode | flow | bb | 7 / 16 | 811 / 258 | 3.8 | 509,928 / 53 | 254,950 / 16 |
+| Chuffed | table, free | bb, free | 7 / 20 | 847 / 8 | 11.5 | 53 / 69 | 0 / 11 |
+| Huub | table, free | bb, free | 7 / 20 | 846 / 9 | 9.9 | n/a | 6 / 16 |
+| CP-SAT | table | bb, free | 6 / 20 | 883 / 11 | 6.4 | n/a | 0 / 0 |
+
+The like-for-like pairs (`report/data/pairs.tex`) agree. In Gecode, `bb`
+proves 16 instances against 2 for `psums`; against `table`, which is domain
+consistent, it explores about the same trees (node ratio 0.97) and is 9.1
+times faster because it needs no table. The table compiles in 0.1 to 28 s
+on the 7 instances it runs, and CP-SAT finds no solution from the table of
+q-s020-1 (1.7 · 10⁵ policies) within the limit.
+
+The blueprint ablation, with failures summed over the instances both prove:
+
+| Solver | Search | Proved, exact / dense | Failures, exact / dense | Total time (s), exact / dense |
+| --- | --- | --- | --- | --- |
+| Gecode | fixed | 16 / 16 | 80,319 / 80,319 | 258.5 / 258.6 |
+| Chuffed | fixed | 16 / 16 | 80,293 / 80,293 | 260.5 / 260.7 |
+| Chuffed | free | 20 / 20 | 1,311 / 2,143 | 7.9 / 8.1 |
+| Huub | fixed | 16 / 16 | 80,310 / 80,332 | 272.8 / 285.6 |
+| Huub | free | 20 / 20 | 7,442 / 13,615 | 9.0 / 11.4 |
+| CP-SAT | fixed | 18 / 18 | 63,373 / 63,373 | 138.0 / 138.4 |
+| CP-SAT | free | 20 / 20 | 1,144 / 739 | 10.7 / 10.7 |
+
+With the paper's search, most of the failures come from q-s070-2, which
+takes about 79,000 in Gecode, Chuffed and Huub, and the fixed order leaves
+conflict analysis little to change. With free search, the instances are
+easy enough that compilation dominates the times, so the full grid has to
+show whether halving the failures saves time.
+
+Huub reports failures but no nodes. CP-SAT's failures are its conflicts
+and its nodes are its branches; the preliminary runs predate the patch
+that adds node reporting, so they record no nodes for CP-SAT. On the 6
+instances CP-SAT proves with the table, neither the table nor the blackbox
+needs a single conflict.
 
 ## Correctness
 

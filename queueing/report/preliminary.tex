@@ -1,0 +1,363 @@
+% Preliminary report for the queueing-control experiment. Build with
+% `latexmk preliminary` in this directory; the tables come from
+% `uv run python queueing/analysis.py --name prelim --run-set prelim --report queueing/report/data`.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Preliminary results: a monotone blackbox for queueing control}
+\titlerunning{Preliminary results: a monotone blackbox for queueing control}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming,
+  queueing control, float variables}
+
+\newcommand{\model}[1]{\texttt{#1}}
+% Matplotlib writes log-axis labels with \mathdefault.
+\providecommand{\mathdefault}[1]{#1}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  Terekhov and Beck solve a queueing control problem with float models,
+  whose interval propagation cannot carry bounds on the expected waiting
+  time back to the switching points of a policy. Since the waiting time and
+  the back-room staffing are monotone in every switching point, a blackbox
+  bounds propagator that evaluates the queue at the corners of the domain
+  box obtains exact bounds and shaves every switching point at every node.
+  We compare it with the strongest plain model in each of \Gecode,
+  \Chuffed, \Huub and \CPSAT on 20 instances redrawn with the paper's
+  generator, with a 60\,s limit. In \Gecode, it proves 16 instances
+  against 7 for the best float model; on the 7 that both prove, it needs
+  848 times fewer nodes and 3.8 times less time. The integer solvers
+  otherwise need a table of every policy, which runs only on the 7
+  instances with at most $10^6$ policies. With free search, the blackbox
+  proves all 20 instances in each of them, taking at most 0.74\,s per
+  instance including compilation, against 6 or 7 for the table. These numbers are
+  preliminary.
+\end{abstract}
+
+\paragraph*{Status}
+This draft reports a local run on the 20 instances of the
+prototype in the blackbox showcases (\texttt{09-queueing-control}), at 60\,s per run. The final cluster runs cover
+300 instances at 180\,s (\cref{sec:setup}). Every number here is
+preliminary.
+
+\section{Question}
+Terekhov and Beck~\cite{terekhov2008queueing} solve a queueing control
+problem with constraint programming. A facility has a back room and a front room that holds
+at most $S$ customers, with $N$ cross-trained workers moving
+between them. Customers arrive at rate $\lambda$ (Poisson) and each
+front-room worker serves at rate $\mu$ (exponential). A policy is a
+sequence of switching points $k_0 < k_1 < \dots < k_{N-1} < S$. With $j$
+customers present, $i$ workers are in the front room when
+$k_{i-1} < j \le k_i$. The policy defines a birth-death chain, and the
+problem, P1 of Berman, Wang and Sapna~\cite{berman2005crosstrained}, is to
+minimise its expected waiting time $W_q$ subject to its expected back-room
+staffing $B$ being at least $B_l$.
+
+Because $W_q$ and $B$ are nonlinear in the policy, Terekhov and Beck's
+best model uses float variables. As their Section~8.1 notes, interval
+propagation does not carry bounds on $W_q$ and $B$ back to the switching
+points. Their remedy is shaving, a search procedure that probes each
+switching point at the root. Both $W_q$ and $B$ are monotone in every
+switching point~\cite[Theorem~1]{berman2005crosstrained}, so a blackbox
+propagator~\cite{minizinc2026blackbox,dekker2026defining} that evaluates
+the queue at the two corners of the switching-point domain box obtains
+exact bounds on both and can shave every switching point by binary search
+at every node. We ask whether this blackbox states the problem for
+\Chuffed, \Huub and \CPSAT, which have no float variables and otherwise
+need a table of every policy, and whether it beats \Gecode's float model
+in time and search effort.
+
+\section{Models}\label{sec:models}
+Every model works on scaled integers, $w = \lceil 10^6 W_q \rceil$ and
+$b = \lfloor 10^6 B \rfloor$, so all formulations optimise the same
+objective; as $B_l$ is an integer, $b \ge 10^6 B_l$ holds exactly when
+$B \ge B_l$. All models share the switching points with domains
+$i \dots S - N + i$, the \texttt{strictly\_increasing} constraint and the
+paper's search (branching on switching points in order, smallest value
+first). They differ in
+how they link the policy to $w$ and $b$:
+\begin{itemize}
+\item \model{psums}: the paper's PSums model (its Figure~2), with float
+  probabilities for the switching points and segment sums given by closed
+  forms. \Gecode only.
+\item \model{flow}: a float model on unnormalised probabilities, $u_0 = 1$
+  and $u_{i+1} = r_i^{d_i} u_i$, with the segment sums taken by
+  \texttt{element} from precomputed tables and $B \ge B_l$ stated by flow
+  balance as one linear constraint. It drops the normalisation
+  $\sum P = 1$, around which interval propagation in \model{psums} creeps
+  in small steps. \Gecode only.
+\item \model{table}: a table of every policy that meets $B \ge B_l$, with
+  its $w$, enumerated while \MiniZinc flattens the model. It is domain
+  consistent on the switching points and the objective, and it is the only
+  plain way to state the problem for the integer solvers.
+\item \model{bb}: the blackbox. With $L$ and $U$ the smallest and largest
+  policies in the box, it sets $w \in [W(L), W(U)]$ and
+  $b \in [B(L), B(U)]$ and, for each $k_i$, finds by binary search the
+  values that can still meet $\overline{w}$ and $\underline{b}$ when every
+  other switching point takes its most favourable value. Each new bound
+  reads a fixed half of the input bounds, so its reason blueprint is exact
+  and cites at most $N + 1$ bounds.
+\item \model{bb-dense}: the same blackbox with the default dense
+  blueprint, which cites every bound of every variable. This is the
+  blueprint ablation.
+\end{itemize}
+The table, the blackbox and a Python reference evaluate a policy using the
+same double-precision operations, in log space and as sums of non-negative
+terms, so all three produce the same integers. The paper's shaving
+procedures are not implemented, since the blackbox performs the same
+shaving as propagation.
+
+\paragraph*{Choosing the baselines.} \model{flow} proves every small
+instance of the cross-check (\cref{sec:correctness}) in at most 1{,}002
+nodes, while \model{psums} proves at most one of the three instances with
+$S = 12$ within 20\,s. \model{flow} is therefore the \Gecode baseline,
+and \model{psums} is a recorded variant that runs only up to $S = 30$.
+\MiniZinc builds the table at flattening time, which is not interrupted
+by its time limit, so \model{table} runs only on instances with at most
+$10^6$ policies.
+
+\paragraph*{Float printing.} \MiniZinc~2.11.0 writes FlatZinc floats with 16
+significant digits, while a double needs 17 to round-trip. A domain bound
+that \MiniZinc derives from an inexact constant can then be printed just
+above the value the printed coefficients produce, and \Gecode's interval
+propagation removes a valid solution. Both float models initially proved a
+worse policy optimal on one small instance (13992 against the true 8013).
+Both now look up table entries through the FlatZinc element predicate with
+a declared domain widened by a relative $10^{-12}$; once the index is
+fixed, the value is exact.
+
+\section{Instances}
+The paper's 300 instances were never published, so we redraw them with its
+generator (Section~6.1 of~\cite{terekhov2008queueing}): for each
+$S \in \{10, 20, \dots, 100\}$, draw $N \in \{2, \dots, 38\}$,
+$\lambda \in \{5, \dots, 99\}$, $\mu \in \{1, \dots, 49\}$ and
+$B_l \in \{1, \dots, 4\}$, and keep the draw if the largest policy is
+feasible, the smallest is infeasible and the largest is not optimal. We
+also require $N < S$, $B_l < N$ and a scaled waiting time below $2^{31}$.
+Each instance uses its own seeded random number generator. The full set
+has 30 instances per capacity, 300 in all, with $10$ to about
+$2 \cdot 10^{27}$ policies, 99 of which have at most $10^6$. The
+preliminary run uses the first two instances per capacity (the 20 from the
+prototype), with 10 to $6.8 \cdot 10^{19}$ policies; 7 of them have at
+most $10^6$. Small instances with $S = 6$ to 12 are used for the
+cross-check.
+
+\section{Setup}\label{sec:setup}
+We evaluate \Gecode~\cite{gecode2026,schulte2019mpg} 6.6.2,
+\Chuffed~\cite{chuffed2026} 0.14.0, \Huub~\cite{huub2026,dekker2025huub}
+and \CPSAT~\cite{ortools2026,perron2023cpsat}, comparing each solver only
+with itself. \Huub and \CPSAT are the proof-of-concept builds with
+blackbox support described in the repository's README. Every solver runs
+single-threaded on every formulation it supports; \Gecode runs all five,
+while the others run \model{table}, \model{bb} and \model{bb-dense}. \Chuffed, \Huub
+and \CPSAT run both the model's search and free search; \Gecode runs only
+the model's search, since \Gecode~6.6.2 accepts the free-search flag but
+ignores it. Runs are scheduled with
+mzn-bench~\cite{mznbench}.
+
+The preliminary run was conducted on an Apple M1 Max (8 performance and 2
+efficiency cores, 64\,GB, macOS 27.0.1), executing one single-threaded run
+at a time under \texttt{nice -n 10}. Each run had a 60\,s wall-time limit
+including compilation (since \MiniZinc's time limit does not stop
+flattening) and an 8\,GB cap on solver memory. The machine was shared
+with other work. The one-minute load average, sampled every minute, had a
+median of 12.5 (4 to 252, highest at the start). Spot checks showed the
+solver process at about a full core, and an orphaned solver from another
+experiment held one core throughout. The preliminary run also repeated
+every \Gecode run once with the ignored free-search flag. At the limit,
+the identical runs reached node counts up to a factor of 2 apart, but
+every pair proved optimality in both runs or in neither, and no
+float-model proof took more than 21\,s. The 355 runs reported here took 59 minutes. The full
+grid runs the same configurations on all 300 instances at 180\,s on the
+cluster.
+
+\Huub reports failures but no nodes. \CPSAT's failures are its
+conflicts and its nodes are its branches; the runs reported here
+predate the patch that adds node reporting, so they record no nodes
+for \CPSAT.
+
+\section{Results}
+\Cref{tab:summary} compares the best plain configuration with the best
+blackbox configuration of each solver, chosen by instances proved and then
+by time. \Cref{tab:pairs} gives the like-for-like pairs (the same
+configuration with a plain model and with the blackbox), and
+\cref{tab:configs} lists every configuration. A run that is not scheduled
+(the table past $10^6$ policies, \model{psums} past $S = 30$) counts as
+unsolved at the limit. Ratios are geometric means over the instances both
+sides prove; node and failure ratios add 1 to both sides.
+
+\emph{\Gecode.} \model{bb} proves 16 instances, \model{flow} 7 and
+\model{psums} 2 of the 6 it runs. On the 7 that \model{flow} proves,
+\model{bb} needs 53 nodes in all against 509{,}928, and 3.8 times less
+time; its own times, about 0.4\,s, are almost all compilation. On
+q-s020-2, \model{flow} takes 251{,}980 nodes and 7.3\,s, whereas \model{bb}
+takes 13 nodes and 0.39\,s. On q-s070-1 and q-s100-1, the best
+\model{flow} solution after 60\,s is worse than the optimum \model{bb}
+proves (931923 against 931846 and 5680165 against 5649206). The float
+model cannot carry a bound on $W_q$ back to the switching points, and the
+blackbox performs at every node what the paper's shaving does at the root.
+Against \model{table}, which is domain consistent, \model{bb} explores
+about the same trees (node ratio 0.97) and avoids compiling the table,
+making it 9.1 times faster.
+
+\emph{The integer solvers.} Without the blackbox, \Chuffed, \Huub and
+\CPSAT can only use \model{table}, which runs on the 7 instances with at
+most $10^6$ policies. It compiles in 0.1 to 28\,s, and \CPSAT finds no
+solution from the table of q-s020-1 ($1.7 \cdot 10^5$ policies) within the limit. With free
+search, \model{bb} proves all 20 instances in every solver, in at most
+0.45\,s (\Chuffed), 0.74\,s (\Huub) and 0.66\,s (\CPSAT) per instance
+including compilation. On the instances both prove, \model{table} needs
+fewer nodes and failures than \model{bb} (ratios 0.78 and 0.77 in
+\Chuffed, failure ratio 0.59 in \Huub), as its propagation is stronger,
+but \model{bb} is 6 to 12 times faster since it needs no table.
+
+\emph{Search.} With the model's search, \model{bb} leaves the same four
+instances unproved in \Gecode, \Chuffed and \Huub (q-s040-1, q-s050-1,
+q-s060-1 and q-s080-2), and \CPSAT leaves two of them unproved. \Gecode
+finds their optima but explores 0.7 to 1.05 million nodes in 60\,s
+without a proof. With free search, every learning solver proves all four,
+\Chuffed in at most 425 nodes. There, the search order fails rather than
+the propagation.
+
+\emph{The reason blueprint} (\cref{tab:blueprint}). The exact and dense
+blueprints prove the same instances in every configuration. In \Gecode,
+which ignores reasons, the trees are identical, as they should be. With
+the model's search, \Chuffed's trees are identical as well, \Huub's are
+nearly so and \CPSAT's failure counts are identical, since the fixed
+order leaves conflict analysis little to change. With free search, the exact blueprint
+cuts failures over all 20 instances from 2{,}143 to 1{,}311 in \Chuffed
+and from 13{,}615 to 7{,}442 in \Huub, and reduces \Huub's total time
+from 11.4 to 9.0\,s. \CPSAT goes the other way, with 1{,}144 failures
+against 739, but its free search is not deterministic. With free search, the instances are easy enough that
+compilation dominates the times.
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/summary.tex}
+  \caption{Best plain against best blackbox configuration per solver, on 20
+    instances at 60\,s (preliminary). Total time counts the limit for an
+    unproved or unscheduled run. Time and Effort: plain over blackbox,
+    geometric means over the instances both prove. Effort is nodes for
+    \Gecode and \Chuffed and failures for \Huub and \CPSAT.}
+  \label{tab:summary}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/pairs.tex}
+  \caption{Like-for-like pairs: each plain formulation A against \model{bb} in
+    the same configuration. Ratios A/Bb are geometric means over the
+    instances both prove (Both), with 1 added to nodes and failures.}
+  \label{tab:pairs}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/blueprint.tex}
+  \caption{The exact against the dense reason blueprint, per configuration.
+    Failures are summed over the instances both prove.}
+  \label{tab:blueprint}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \generated{data/configs.tex}
+  \caption{Every configuration, on 20 instances at 60\,s (preliminary).
+    Run: instances scheduled. Best: runs ending with the best known
+    objective. Medians over the proved runs.}
+  \label{tab:configs}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \generated{data/runtime.pgf}
+  \caption{Time to prove optimality per instance, best plain against best
+    blackbox configuration of each solver, including compilation. Points
+    at the limit are unproved or not scheduled.}
+  \label{fig:runtime}
+\end{figure}
+
+\section{Correctness}\label{sec:correctness}
+The blackbox library, built from source, returns the reference's integers
+on every policy tested. On 3{,}000 random boxes, it is sound against brute
+force and matches a naive restatement of its rule; every new bound still
+follows when every bound outside its exact reason is relaxed. Iterated with
+the ordering constraints, it fails on every box without a solution.
+Monotonicity of $W_q$ and $B$, real and scaled, is checked exhaustively on
+a parameter grid up to $S = 16$ (9.7 million single steps) and on random
+policies up to $S = 200$. The table rows match the reference on every
+policy of the small instances.
+
+A cross-check runs every configuration with every formulation on small
+generated instances ($S = 6$ to 12, at most 924 policies) with a 20\,s
+limit through the campaign's own execution path. In the latest run, every
+proved optimum equals the optimum found by enumerating every policy, and
+every solution passes the validator. The runs without a proof are \model{psums}, one reaching the limit and one giving
+the wrong answer described below. On a busier machine, earlier runs left
+more \model{psums} runs at the limit. A validator recomputes $W_q$ and $B$
+for every solution in exact rational arithmetic from the chain and the
+instance file, without \MiniZinc or the reference evaluation, and checks
+the ordering, $B \ge B_l$ and the reported objective. In the preliminary
+run, all 761 solutions across the 355 runs are valid,
+every proved optimum agrees across configurations, no solution beats a
+proved optimum and no objective increases within a run.
+
+\paragraph*{A known problem.} With \MiniZinc 2.11.0, \Gecode reports
+\model{psums} unsatisfiable on one small instance after about 20\,s of CPU
+time, although the model accepts the optimal policy when it is fixed. The
+cause is the float-printing issue again, in a constraint the workaround
+does not reach. One linear equation has the constant $-517/48$, printed
+with 16 digits, and that rounding alone excludes the optimum. \Gecode is
+sound with respect to the FlatZinc it receives. The upstream fix
+(\MiniZinc commit 5bd157a) prints floats exactly but is not yet released;
+with it, \Gecode finds the optimum. A test pins the wrong answer through
+the compiler, and the cross-check and analysis treat it as known and fail
+on any other wrong answer. Rounding only removes solutions, so every
+\model{psums} solution is still valid, but its proofs of optimality can be
+wrong until the compiler is patched. \model{flow} avoids the closed forms
+and is correct on every cross-check and benchmark instance, which is
+evidence, not proof, that it is sound.
+
+\section{Differences from the prototype}
+The prototype in the blackbox showcases ran 20 instances at 15\,s with its own
+runner. This port runs through mzn-bench and the shared collector, validates
+solutions in exact arithmetic and caps the table at $10^6$ policies and
+\model{psums} at $S = 30$. Its preliminary run uses the prototype's 20
+instances at 60\,s; the full grid has 300 instances at 180\,s.
+
+\section{Limitations}
+The preliminary run covers 20 instances with a 60\,s limit, a fifteenth of
+the full grid, on a machine that was not idle; the cluster run will settle
+the times. Most instances are easy for the blackbox, so its runtimes are
+mostly compilation, and the gap to the float model is measured on the 7
+instances that \model{flow} proves. \model{psums} proofs can be wrong
+with \MiniZinc 2.11.0, as noted above. \CPSAT's free search
+is not deterministic, and \Huub's and \CPSAT's effort statistics are
+incomplete. The redrawn instances follow the paper's generator but are not
+its instances, so the counts are not comparable one-to-one with its 238 of
+300 proofs in 10 minutes.
+
+\bibliographystyle{plainurl}
+\bibliography{references,queueing}
+
+\end{document}
