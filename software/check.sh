@@ -121,6 +121,12 @@ rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-bb.mzn" "${probe}
 check "MiniZinc evaluator (test_mzn_eval)" test_mzn_eval
 # The LP solver behind the lp-relaxation blackbox (software/probe/highs_lp.py).
 check "HiGHS 1.16.1 loads and solves an LP" python3 "${SOFTWARE}/probe/highs_lp.py" "${PREFIX}"
+# HiGHS 1.16.0 declares both MIPs infeasible with presolve on: its
+# enumeration presolve drops a substitution whose column it has fixed. 1.16.1
+# fixes it (software/highs-presolve-enumeration).
+repro="${SOFTWARE}/highs-presolve-enumeration"
+check "HiGHS solves the MIPs that 1.16.0 presolved wrongly" python3 "${SOFTWARE}/probe/highs_mip_presolve.py" \
+  "${PREFIX}" "${repro}/repro.mps" 10 "${repro}/g12m24-d4-s1.mps" 293
 for lib in gini_bb spread_bb gini_val spread_val bbprobe; do
   check "blackbox library ${lib}" sh -c "ls ${PREFIX}/lib/lib${lib}.* >/dev/null"
 done

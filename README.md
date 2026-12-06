@@ -120,6 +120,22 @@ Limitations of the proof of concept:
 CP-SAT's single-thread portfolio. For `-p 2` to `-p 7`, CP-SAT raises the
 worker count to 8.
 
+### HiGHS
+
+`software/highs` is at 1.16.1 because 1.16.0 with presolve on can declare a
+feasible MIP infeasible. Its enumeration presolve records that two binaries
+are equal and deletes the row that links them, then drops the substitution
+when it fixes one of the two in the same pass. The other column is left
+free, and a solution of the presolved model can violate the deleted row
+once mapped back. The constrained spanning tree prototype ran into this on
+one of its reference MIPs. Upstream fixed it in PR #3819 (`525f9f4`, issue
+#3740), which 1.16.1 contains. Only MIP presolve was affected, so the LPs
+that the lp-relaxation blackbox solves were not.
+`software/highs-presolve-enumeration/README.md` describes the reproduction,
+the cause and where the bug could reach in this repository. `check.sh`
+solves two MIPs from that directory with presolve on. HiGHS 1.16.0 reports
+both as infeasible.
+
 The Python packages are pinned by `uv.lock`, and mzn-bench is pinned to a
 commit in `pyproject.toml`.
 
