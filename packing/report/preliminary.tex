@@ -37,23 +37,25 @@
   rectangles within 60\,s against 8 for the plain model and runs 3.2 times
   faster on the instances both prove. With fixed search, the learning
   solvers run about 2 times faster on the hard rectangles, but with free
-  search (their best plain search) the gain is at most 1.2 times. On the
-  square problem, the blackbox slows all three down. The order
+  search (their best plain search on the rectangles) the gain is at most
+  1.4 times. On the square problem, the blackbox slows all three down. The order
   blackbox makes the placement-order search 3.8 times faster without
   changing its tree, but that search is far weaker than the plain
   baseline. These preliminary numbers come from 252 runs of the showcase
-  study and 58 new runs that complete the grid.
+  study and 82 new runs that complete the grid.
 \end{abstract}
 
 \paragraph*{Status}
 This draft reports the 205 runs of the showcase study's campaign~1, the
 14 runs of its second pass and its 33 partridge runs at 300\,s (executed
 on the same machine with the same solver builds, models and data),
-together with 58 new runs that complete the grid. In \Gecode, the new
+together with 82 new runs that complete the grid. In \Gecode, the new
 runs add \model{lb-disj} on the large square instances and the x-first
 models on partridge. In \Chuffed, they add the missing fixed and free
 searches on partridge. For \Huub and \CPSAT, they add free search on the
-four instances the study left out. The final runs will be on a cluster.
+four instances the study left out, and both searches on sq-$n21$ and two
+rectangles that the study, to save time, did not give them. The final
+runs will be on a cluster.
 
 \section{Question}
 Korf's optimal rectangle packer tests candidate boxes in order of
@@ -183,8 +185,8 @@ second pass and the partridge runs, measured as wall time including
 compilation. The one-minute load average before a run had a median of 8.3
 in campaign~1 (range 4.0 to 31.9), 10.2 in the second pass (7.3 to 16.1)
 and 8.6 in the partridge runs (6.8 to 9.9), so the machine was not idle
-beyond the four runs. The new runs started at a load average of 5.5 and
-have a 4\,GB memory cap. Every run was timed once.
+beyond the four runs. The new runs started at a load average of 4.7 to 5.7
+and have a 4\,GB memory cap. Every run was timed once.
 
 \section{Results}
 \Cref{tab:summary} compares the best plain variant with the best blackbox
@@ -214,12 +216,12 @@ problem. With fixed search, the strip blackbox makes \Chuffed 2.4 times
 faster on the rectangles both decide, and \Huub and \CPSAT 2.1 times, with
 one more box decided in \Chuffed and in \Huub. Free search is the best
 plain search on the rectangles in all three, however, and with it
-\Chuffed's speed-up shrinks to 1.1 times and \CPSAT's to 1.2 times, while
-\Huub runs at 0.75 times the speed. On the square problem, fixed search is
+\Chuffed's speed-up shrinks to 1.1 times and \CPSAT's to 1.4 times, while
+\Huub runs at 0.83 times the speed. On the square problem, fixed search is
 the best plain search in \Chuffed and \CPSAT, and with it the blackbox
-runs 2.3 times slower in \Chuffed and at 0.85 times the speed in \CPSAT.
+runs 2.3 times slower in \Chuffed and at 0.90 times the speed in \CPSAT.
 \Huub's best plain search there is free search, with which the blackbox
-runs at 0.46 times the speed; with fixed search, \Huub runs 6 times
+runs at 0.51 times the speed; with fixed search, \Huub runs 4 times
 slower, with 36 times more failures on sq-$n22$. Every explanation of the side bound cites every coordinate
 bound, so the nogoods are long and generalise poorly; we take this to be
 the cause.
@@ -333,8 +335,8 @@ square on the board and inside the side, no overlap on a cell grid and
 the objective equal to the side. With the known answers, it also checks
 that no solution is reported for an infeasible box and that no side is
 below a known optimum. The study applied it to every solution during its
-campaigns, and the analysis applies it to every solution of the 58 new
-runs; all 310 runs are valid. No two runs prove different optima, every
+campaigns, and the analysis applies it to every solution of the 82 new
+runs; all 334 runs are valid. No two runs prove different optima, every
 proved optimum matches the known one and every decided box gets the known
 answer.
 

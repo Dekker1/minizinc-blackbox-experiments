@@ -9,9 +9,9 @@ experiment tests them against the strongest plain MiniZinc model we could
 write from the rectangle-packing literature, in Gecode, Chuffed, Huub and
 CP-SAT, comparing each solver only with itself.
 
-All 310 runs here are preliminary (252 imported from the showcase study
-and 58 new runs that complete the fair-search pairs); the final runs will
-be on the SLURM cluster. The short answer:
+All runs here are preliminary: most are imported from the showcase study,
+and new runs complete the fair-search pairs and the instance sets. The
+final runs will be on the SLURM cluster. The short answer:
 
 - The placement-order blackbox makes the post's search cheaper, not
   smarter. Against `lb-disj`, the post's model with the same search, it
@@ -36,14 +36,14 @@ be on the SLURM cluster. The short answer:
   rectangles: 2.4 times faster in Chuffed and 2.1 times faster in Huub and
   CP-SAT, with one more proof in Chuffed and in Huub. Free search is the
   best plain search on the rectangles in all three, however, and with it
-  the gain shrinks to 1.1 times in Chuffed and 1.2 times in CP-SAT, while
-  Huub runs at 0.75 times the speed. On the square problem, it does not
+  the gain shrinks to 1.1 times in Chuffed and 1.4 times in CP-SAT, while
+  Huub runs at 0.83 times the speed. On the square problem, it does not
   help. There, fixed search is the best plain search in Chuffed and
   CP-SAT, and with it the blackbox runs 2.3 times slower in Chuffed and at
-  0.85 times the speed in CP-SAT. Huub's best plain search is free search,
-  with which the blackbox runs at 0.46 times the speed; with fixed search,
-  Huub runs 6 times slower, with 36 times more failures on sq-n22. The blackbox's reasons cite every bound, which we
-  take to be the cause.
+  0.90 times the speed in CP-SAT. Huub's best plain search is free search,
+  with which the blackbox runs at 0.51 times the speed; with fixed search,
+  Huub runs 4 times slower, with 36 times more failures on sq-n22. The
+  blackbox's reasons cite every bound, which we take to be the cause.
 - On partridge, the order blackboxes give no quality advantage over their
   plain models. Chuffed's free search finds the best packings (sides 36, 46
   and 56) with every model. Gecode's x-first models find no packing for
@@ -241,7 +241,7 @@ The `main` cells:
 | `gecode` | partridge-n8..10 | lb-disj, bb-colmajor, cheb-shell, bb-chebyshev, bb-chebyshev-waste, so-split, so-split-strip |
 | `chuffed`, `chuffed-free` | partridge-n8..10 | cheb-shell, bb-chebyshev, so-split, so-split-strip |
 | `chuffed`, `chuffed-free` | sq-n20..24 and the 8 rectangles with N = 19..22 that Chuffed does not prove in a second | so-split, so-split-strip |
-| `huub`, `huub-free`, `cpsat`, `cpsat-free` | sq-n20, n22, n23, n24 and 6 of those rectangles | so-split, so-split-strip |
+| `huub`, `huub-free`, `cpsat`, `cpsat-free` | the same squares and rectangles as Chuffed | so-split, so-split-strip |
 
 At 300 s, the `long` run set reruns each side of the study's decisive
 pairs that did not finish within 60 s, in `gecode`, `chuffed`, `huub` and
@@ -271,8 +271,8 @@ Those sources must match the ones this experiment's blackbox started
 from, apart from comments and layout (`study.py` records their digests). Each
 record's search must be the one `bench.py` uses for its family.
 
-`bench.py gaps` runs the rest, timed on 4 December 2026
-at a load average of 5.5. These runs complete the fair-search pairs:
+`bench.py gaps` runs the rest. Those timed on 4 December 2026 at a load
+average of 5.5 complete the fair-search pairs:
 
 - Gecode's `lb-disj` on sq-n18..23, which completes the `bb-colmajor`
   pair there;
@@ -284,6 +284,12 @@ at a load average of 5.5. These runs complete the fair-search pairs:
   free search only with the x-first models at 300 s);
 - Huub and CP-SAT with free search on sq-n20, sq-n24, rect-n20-76x38 and
   rect-n22-98x39 (the study ran free search on the other instances only).
+
+The others, timed on 6 December 2026 at a load average of 4.7 to 5.7,
+give Huub and CP-SAT the instances Chuffed runs. To fit its time budget,
+the study ran them on four of Chuffed's five squares and six of its eight
+rectangles; these runs add sq-n21, rect-n21-88x38 and rect-n22-91x42 with
+both models and both searches.
 
 The analysis joins the two sets, and its `source` column records where
 each run came from. The study timed each packing run once and recorded

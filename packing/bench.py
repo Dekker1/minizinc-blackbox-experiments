@@ -123,18 +123,9 @@ RECT_HARD = [
     "rect-n22-78x49",
     "rect-n22-91x42",
 ]
-LCG_INSTANCES = [
-    SQ[20],
-    SQ[22],
-    SQ[23],
-    SQ[24],
-    "rect-n19-54x46",
-    "rect-n20-85x34",
-    "rect-n20-76x38",
-    "rect-n21-76x44",
-    "rect-n22-78x49",
-    "rect-n22-98x39",
-]
+# Huub and CP-SAT run Chuffed's instances: they decide the smaller ones in a
+# second too.
+LCG_INSTANCES = [SQ[n] for n in range(20, 25)] + RECT_HARD
 
 STRIP = ["so-split", "so-split-strip"]
 ORDER = ["lb-disj", "bb-colmajor"]
@@ -166,7 +157,7 @@ MAIN: Cells = {
     **{
         s: [
             *cross(PARTRIDGE, [*PARTRIDGE_ORDER, *STRIP]),
-            *cross([SQ[n] for n in range(20, 25)] + RECT_HARD, STRIP),
+            *cross(LCG_INSTANCES, STRIP),
         ]
         for s in ("chuffed", "chuffed-free")
     },
