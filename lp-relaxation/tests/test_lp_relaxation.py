@@ -356,10 +356,6 @@ def test_the_ablation_is_retired():
     assert "ablation" not in analysis.SUMMARY_HEADINGS
 
 
-def test_known_crash_is_listed():
-    assert ("pb5", "plain", "huub-free") in bench.KNOWN_CRASHES
-
-
 # --- The analysis ----------------------------------------------------------------------
 
 
@@ -418,7 +414,8 @@ def test_objectives_come_from_the_collector_trace():
     assert analysis.objectives([]) == []
 
 
-def test_checks_catch_a_wrong_optimum_and_list_the_known_crash():
+def test_checks_catch_a_wrong_optimum_and_list_a_known_crash(monkeypatch):
+    monkeypatch.setattr(bench, "KNOWN_CRASHES", {("pb5", "plain", "huub-free"): "a crash"})
     t = runs(
         [
             ("pb5", "plain", "huub-free", "error", None, None, "ERROR"),
@@ -436,6 +433,9 @@ def test_checks_catch_a_wrong_optimum_and_list_the_known_crash():
     assert any("published optimum 2139" in f for f in fails)
     assert any("known crash" in n for n in notes)
     assert not any("huub-free" in f for f in fails)
+    monkeypatch.setattr(bench, "KNOWN_CRASHES", {})
+    fails, _ = analysis.checks(t)
+    assert any("huub-free: error" in f for f in fails)
 
 
 def test_analysis_reads_a_final_grid_with_one_plain_and_one_blackbox_model():

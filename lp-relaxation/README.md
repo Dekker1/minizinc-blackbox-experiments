@@ -377,7 +377,7 @@ Per instance family it writes, as `.tex` and `.csv` in `report/data/`:
 `summary.tex` holds them all. The analysis fails if a solution does not
 validate, a run's objectives do not improve, a proved optimum differs from
 the published one, two runs prove different optima or a run fails other
-than by a known crash.
+than by a known crash (there are none now).
 
 ## Correctness
 
@@ -405,7 +405,7 @@ than by a known crash.
   exceeded capacity, an out-of-range value and an objective better than the
   proved optimum. Harness and analysis tests check the model keys, the
   counter parser and the comparisons on synthetic records. They also check
-  that the analysis catches a wrong optimum and lists the known crash.
+  that the analysis catches a wrong optimum and lists a known crash.
 - `crosscheck.py`: every model key in every configuration on the small
   instances, at 30 s each, through `bench.py` and the collector. Every solution validates, every run's objectives improve
   and every instance has one proved optimum, equal to the published one
@@ -416,17 +416,17 @@ that the decisions are in range and within every capacity, that the
 reported objective is their value and that no solution beats a proved
 optimum.
 
-### The known Huub crash
+### The Huub crash on pb5
 
-Huub (the blackbox-poc build) stops with SIGBUS on the plain pb5 knapsack
-model under free search. The FlatZinc has no blackbox, so this is a Huub
-bug, not a blackbox bug. `bench.KNOWN_CRASHES` lists it. The cross-check
-runs it and prints whether it crashed again; the analysis lists it as a
-known crash instead of a failure. It is never skipped.
-
-In the last cross-check, every run except the known crash proved an
-optimum equal to the published one and to HiGHS's, and none reached the
-30 s limit. The known crash happened again (return code −10, SIGBUS).
+Stock Huub 100.1.0 crashes with SIGBUS on the plain pb5 knapsack model
+under free search, after it prints the optimum. The FlatZinc has no
+blackbox: the bug is in CaDiCaL 2.1.3, which Huub links. `software/huub`
+now builds a patched CaDiCaL (the top-level README, "Huub with blackbox
+support"), and the run finishes. `bench.KNOWN_CRASHES` is for crashes like
+this one: a run listed there still runs, the cross-check prints whether it
+crashed again, and the analysis lists it instead of failing. It is empty
+now. The preliminary run used the unpatched build, so its pb5 run under
+Huub with free search is a crash.
 
 ## Differences from the prototype
 

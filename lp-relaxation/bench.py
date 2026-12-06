@@ -173,12 +173,7 @@ def final_grid(grid: list[dict]) -> dict[str, dict[str, list[tuple[dict, str]]]]
 # (instance, model key, configuration): what is known about the crash. A
 # known crash is never skipped: it runs, and the cross-check prints whether
 # it crashed again.
-KNOWN_CRASHES = {
-    ("pb5", "plain", "huub-free"): (
-        "Huub (blackbox-poc build) stops with SIGBUS on the plain pb5 model under free "
-        "search; the FlatZinc has no blackbox, so this is a Huub bug (README.md)"
-    ),
-}
+KNOWN_CRASHES: dict[tuple[str, str, str], str] = {}
 
 
 def columns(p: dict) -> int:
