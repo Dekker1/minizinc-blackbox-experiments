@@ -15,6 +15,7 @@ step that reads only the raw result files.
 | `dispersion/`  | p-dispersion with distance constraints on the published instances of Iosif et al. (CP 2026). A pairwise minimum-distance blackbox against the shared-table formulation, with peak memory as the headline, in Gecode, Chuffed, Huub and CP-SAT. |
 | `queueing/`    | Queueing control (Terekhov and Beck, JAIR 2008) on instances redrawn with the paper's generator. A blackbox that bounds the expected waiting time and back-room staffing of a policy, against Gecode's float models and a table of every policy, in Gecode, Chuffed, Huub and CP-SAT. |
 | `lp-relaxation/` | Multidimensional knapsack and generalised assignment on OR-Library instances. A HiGHS LP-relaxation blackbox (safe bound, Farkas infeasibility, reduced-cost fixing), compared with plain models that include a root-LP reduced-cost cut, in Gecode, Chuffed, Huub and CP-SAT. |
+| `planning-scheduling/` | Hooker's minimum-cost planning and scheduling instances, where the LP covers the assignment and CP handles the cumulative scheduling. `lp-relaxation/`'s LP blackbox at every node, compared with plain models that include its root cut, in Gecode, Chuffed, Huub and CP-SAT. |
 | `software/`    | The pinned solver stack, and the build script for it. |
 | `common/`      | The shared harness: pinned and measured solvers, scheduling on top of mzn-bench, and the collector that turns a run set into one table. See `common/README.md`. |
 | `report/`      | The LIPIcs class, preamble, stack bibliography and preliminary-report template shared by all reports. See `report/README.md`. |
@@ -32,7 +33,7 @@ commit of this repository fixes the exact source of every binary:
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
 | `software/huub`        | github.com/huub-solver/huub, plus two local patches | 100.1.0 (`3b8a437`)    |
 | `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
-| `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), the LP solver of `lp-relaxation/` | 1.16.1 (`ae2dc9e`) |
+| `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), the LP solver of `lp-relaxation/` and `planning-scheduling/` | 1.16.1 (`ae2dc9e`) |
 
 The remaining components are this repository's own code, not subtrees:
 
@@ -48,7 +49,7 @@ The remaining components are this repository's own code, not subtrees:
 - `dispersion/blackboxes`: the p-dispersion blackbox library.
 - `queueing/blackboxes`: the queueing-control blackbox library.
 - `lp-relaxation/blackboxes`: the LP-relaxation blackbox library, linked
-  against `software/highs`.
+  against `software/highs`. `planning-scheduling/` uses it too.
 
 ### Huub with blackbox support
 
@@ -161,7 +162,9 @@ make check                   # software, harness and experiment checks
 ```
 
 Generate the wind farm instances before `make check`. Without them, the wind
-farm configuration tests skip instead of fail.
+farm configuration tests skip instead of fail. The planning and scheduling
+checks download and convert Hooker's archive the first time they run, so
+they need network access once (`planning-scheduling/SOURCES.md`).
 
 The build needs CMake 3.20 or later and a C++17 compiler. MiniZinc's
 configure step downloads three dependencies (tree-sitter, tree-feller and
@@ -314,6 +317,20 @@ uv run python lp-relaxation/analysis.py --name final --report lp-relaxation/repo
 
 `lp-relaxation/README.md` describes the models, the blackbox, the instances,
 the preliminary local run and the checks.
+
+### Planning and scheduling
+
+```sh
+uv run python planning-scheduling/instances/hooker.py prepare    # download and convert; once per machine
+uv run python planning-scheduling/reference.py --sets main e35j7 e40j8 e45j9 crosscheck
+uv run python planning-scheduling/bench.py main --name final --slurm
+uv run python planning-scheduling/bench.py ablation --name final --slurm
+uv run python planning-scheduling/analysis.py --name final --report planning-scheduling/report/data
+```
+
+The models include `lp-relaxation/`'s blackbox, so `install.sh` must have
+built it. `planning-scheduling/README.md` describes the models, the
+instances, the prototype's preliminary results and the checks.
 
 ## Results
 

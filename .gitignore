@@ -38,6 +38,10 @@ dispersion/instances/published/
 # Downloaded and converted benchmark instances (lp-relaxation/instances/published.py)
 lp-relaxation/instances/published/
 
+# Downloaded and converted benchmark instances (planning-scheduling/instances/hooker.py).
+# The archive states no licence, so none of it is committed.
+planning-scheduling/instances/published/
+
 # MiniZinc build artefacts
 *.fzn
 *.ozn

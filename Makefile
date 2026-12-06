@@ -1,7 +1,7 @@
 # Top-level checks. Each experiment has its own run and analysis commands; see README.md.
-.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check queueing-check lp-relaxation-check
+.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check queueing-check lp-relaxation-check planning-scheduling-check
 
-check: software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check queueing-check lp-relaxation-check
+check: software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check queueing-check lp-relaxation-check planning-scheduling-check
 
 software-check:
 	./software/check.sh
@@ -38,3 +38,6 @@ queueing-check:
 
 lp-relaxation-check:
 	$(MAKE) -C lp-relaxation check
+
+planning-scheduling-check:
+	$(MAKE) -C planning-scheduling check

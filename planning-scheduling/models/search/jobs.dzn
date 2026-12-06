@@ -1,0 +1,2 @@
+% Search data for the gecode configuration of bench.py (see README.md, Choosing the baseline).
+search = "jobs";
