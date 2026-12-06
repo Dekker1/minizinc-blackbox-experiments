@@ -76,6 +76,13 @@ MZN
 check "solver solutions.huub.blackbox-poc has the diffn fix" \
   sh -c "minizinc --solver solutions.huub.blackbox-poc ${probe}-diffn.mzn | grep -q UNSATISFIABLE"
 
+# Stock MiniZinc 2.11.0 writes the bound 0.1 + 0.2 as 0.3, one ulp below the
+# double it computed. With the backported float printing fix
+# (software/minizinc-float-printing), it writes the double in full.
+printf 'var 0.0..1.0: x;\nconstraint x >= 0.1 + 0.2;\nsolve minimize x;\n' > "${probe}-float.mzn"
+check "minizinc prints floats exactly" \
+  sh -c "minizinc --solver org.gecode.gecode -c --fzn /dev/stdout ${probe}-float.mzn | grep -q '0\.30000000000000004'"
+
 # Stock fzn-cp-sat prints no node count; software/or-tools adds its branches
 # as the nodes statistic, which the harness records.
 check "solver com.google.ortools.sat.blackbox-poc reports nodes" \
@@ -123,7 +130,7 @@ for id in ${BLACKBOX_SOLVERS}; do
   check "solver ${id} optimises through a value blackbox" \
     sh -c "minizinc --solver ${id} ${probe}-bbopt.mzn | grep 'objective' | tail -n 1 | grep -q 'objective = 32'"
 done
-rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn" "${probe}-bbmissing.mzn"
+rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-float.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn" "${probe}-bbmissing.mzn"
 check "MiniZinc evaluator (test_mzn_eval)" test_mzn_eval
 # The LP solver behind the lp-relaxation blackbox (software/probe/highs_lp.py).
 check "HiGHS 1.16.1 loads and solves an LP" python3 "${SOFTWARE}/probe/highs_lp.py" "${PREFIX}"

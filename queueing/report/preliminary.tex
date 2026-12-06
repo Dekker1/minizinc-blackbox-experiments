@@ -323,11 +323,10 @@ does not reach. One linear equation has the constant $-517/48$, printed
 with 16 digits, and that rounding alone excludes the optimum. \Gecode is
 sound with respect to the FlatZinc it receives. The upstream fix
 (\MiniZinc commit 5bd157a) prints floats exactly but is not yet released;
-with it, \Gecode finds the optimum. A test pins the wrong answer through
-the compiler, and the cross-check and analysis treat it as known and fail
-on any other wrong answer. Rounding only removes solutions, so every
-\model{psums} solution is still valid, but its proofs of optimality can be
-wrong until the compiler is patched. \model{flow} avoids the closed forms
+with it, \Gecode finds the optimum. The pinned compiler now carries it as a
+backport, and a test checks that \Gecode finds the optimum. Rounding only
+removes solutions, so every \model{psums} solution of the preliminary run
+is still valid, but its proofs of optimality can be wrong. \model{flow} avoids the closed forms
 and is correct on every cross-check and benchmark instance, which is
 evidence, not proof, that it is sound.
 

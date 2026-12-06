@@ -477,22 +477,21 @@ def test_models_output_the_policy(key):
     assert set(json.loads(out)["output"]) == {"switching", "waiting"}
 
 
-def test_psums_known_problem():
-    """Gecode finds no solution on q-s012-3 with the optimum's prefix fixed (known problem).
+def test_psums_finds_the_optimum():
+    """Gecode finds the PSums optimum on q-s012-3 with the optimum's prefix fixed.
 
-    The cause is MiniZinc 2.11.0's 16-digit float printing (README,
-    "Correctness"). If this fails, the compiler prints floats exactly: drop
-    KNOWN in crosscheck.py and the exception in analysis.checks, and update
-    the README.
+    Stock MiniZinc 2.11.0 prints a constant of this model with 16 digits, and
+    Gecode then reports it unsatisfiable. This fails if software/minizinc
+    loses the float printing fix (README, "PSums and MiniZinc's float printing").
     """
     if shutil.which("minizinc") is None:
         pytest.fail("minizinc is not on PATH: source env.sh")
     out = subprocess.run(
-        ["minizinc", "--solver", "org.gecode.gecode", "-t", "60000", str(HERE / "psums-known.mzn"),
+        ["minizinc", "--solver", "org.gecode.gecode", "-t", "60000", str(HERE / "psums-q-s012-3.mzn"),
          str(generate.SMALL / "q-s012-3.dzn")],
         capture_output=True, text=True, check=True, cwd=HERE,
     ).stdout  # fmt: skip
-    assert "=====UNSATISFIABLE=====" in out
+    assert "waiting = 195441;" in out
 
 
 # ---------------------------------------------------------------------------
@@ -603,32 +602,27 @@ def synthetic() -> pd.DataFrame:
 
 
 def test_analysis_checks_pass_on_good_runs():
-    problems, known = analysis.checks(synthetic())
-    assert problems == [] and known == []
+    assert analysis.checks(synthetic()) == []
 
 
 def test_analysis_checks_catch_errors():
     t = synthetic()
     t.at[0, "objectives"] = [5, 9]
     t.at[1, "objective"] = 4
-    problems, _ = analysis.checks(t)
+    problems = analysis.checks(t)
     assert any("increases" in p for p in problems)
     assert any("different proved optima" in p for p in problems)
     t = synthetic()
     t.at[4, "objective"] = 6
-    problems, _ = analysis.checks(t)
+    problems = analysis.checks(t)
     assert any("beats the proved optimum" in p for p in problems)
 
 
-def test_analysis_unsat_is_wrong_except_known_psums():
+def test_analysis_unsat_is_wrong():
     t = synthetic()
     t.loc[len(t)] = t.iloc[4].to_dict() | {"model_key": "psums", "status": "UNSATISFIABLE",
                                           "objective": math.nan, "objectives": []}  # fmt: skip
-    problems, known = analysis.checks(t)
-    assert problems == [] and len(known) == 1
-    t.at[len(t) - 1, "model_key"] = "flow"
-    problems, _ = analysis.checks(t)
-    assert any("unsatisfiable" in p for p in problems)
+    assert any("unsatisfiable" in p for p in analysis.checks(t))
 
 
 def test_analysis_summary_and_pairs():

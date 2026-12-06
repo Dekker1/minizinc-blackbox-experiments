@@ -81,7 +81,7 @@ validate.py        the validator the collector runs on every solution, in exact 
 brute.py           enumerates every policy of a small instance
 analysis.py        builds the tables and the figure from the raw results only
 crosscheck.py      runs every configuration on the small instances through the campaign path
-tests/             unit tests, the library against brute force and the known PSums problem
+tests/             unit tests, the library against brute force and the PSums optimum on q-s012-3
 report/            the preliminary report (preliminary.tex) and its generated data
 ```
 
@@ -115,7 +115,7 @@ with `-ffp-contract=off`, so all three produce the same integers.
   the three with S = 12 (q-s012-1, in 18 to 19 s, close to the 20 s limit).
   Whether those runs finish depends on machine load. In the preliminary
   run, it proves 2 of the 6 instances with S ≤ 30 and finds a solution on 3
-  within 60 s. With MiniZinc 2.11.0, it also gives one wrong answer (see
+  within 60 s. With stock MiniZinc 2.11.0, it also gives one wrong answer (see
   [Correctness](#correctness)). It is kept as a recorded variant and runs
   only up to S = 30.
 - **Flow.** PSums closes a cycle through the normalisation Σ P = 1, around
@@ -163,6 +163,11 @@ it. Once the index is fixed, the value is the table entry exactly. Any
 MiniZinc float model whose bounds come from inexact constants is exposed to
 this, and the failure is silent. Here it showed up only because the
 cross-check compares every proof with brute force.
+
+`software/minizinc` now carries the upstream fix, which prints the shortest
+representation that reads back exactly (see "PSums and MiniZinc's float
+printing" below). The widened domains stay, so the float models also give
+the right answers with stock MiniZinc 2.11.0.
 
 ### The blackbox
 
@@ -404,10 +409,9 @@ needs a single conflict.
   `brute.py`'s, every instance must be proved somewhere, no solution may
   beat brute force and every solution must pass the validator. In the latest
   run on the pinned stack, every proved optimum equals brute force and
-  every solution validates. The runs without a proof are PSums, which reaches the limit on q-s012-2 and
-  reports the known wrong unsatisfiability on q-s012-3. On a busier
-  machine, earlier runs also left PSums at the limit on q-s010-2 and the
-  other two instances with S = 12.
+  every solution validates. The only runs without a proof are PSums, which
+  reaches the limit on q-s012-2 and q-s012-3. On a busier machine, earlier
+  runs also left PSums at the limit on q-s010-2 and q-s012-1.
 
 `validate.py` checks every solution in exact rational arithmetic, straight
 from the birth-death chain and the instance file, with no MiniZinc and none
@@ -418,7 +422,7 @@ and n + 1, as the models compute in double precision.
 
 ### PSums and MiniZinc's float printing
 
-With MiniZinc 2.11.0, Gecode reports the PSums model unsatisfiable on
+With stock MiniZinc 2.11.0, Gecode reports the PSums model unsatisfiable on
 q-s012-3, where the optimal policy (0, 6, 8, 11) has waiting time 195441.
 The cause is the same float-printing issue as above, in a constraint the
 workaround does not reach. One linear equation of the flattened model has
@@ -426,19 +430,16 @@ the coefficient −r = −47/48 and the constant −517/48, which MiniZinc print
 as −10.77083333333333. That rounded constant alone is enough to exclude the
 optimum. Gecode is sound with respect to the FlatZinc it receives. The
 upstream fix (MiniZinc commit 5bd157a, PR #1129) prints floats exactly but
-is not in a release yet. Branch `minizinc-float-printing` of this
-repository backports it, and with that compiler Gecode finds 195441.
+is not in a release yet. `software/minizinc` carries it as a backport
+(`software/minizinc-float-printing/`), and with it Gecode finds 195441.
 
-`tests/psums-known.mzn` fixes the first three switching points of the
-optimum and bounds the waiting time by 195441. With MiniZinc 2.11.0, Gecode
-reports it unsatisfiable in under a second, and with all four points fixed
-it finds the optimum. `test_psums_known_problem` fails once the compiler in
-`software/minizinc` prints floats exactly. `KNOWN` in `crosscheck.py` and
-the exception in `analysis.checks` should then go. Until then, the
-cross-check and the analysis report an unsatisfiable PSums run on q-s012-3
-as known and fail on any other wrong answer. The full run takes Gecode
-about 20 s of CPU time, so at the cross-check's 20 s limit it shows up only
-when the machine is quiet.
+`tests/psums-q-s012-3.mzn` fixes the first three switching points of the
+optimum and bounds the waiting time by 195441. With stock 2.11.0, Gecode
+reports it unsatisfiable in under a second. `test_psums_finds_the_optimum`
+checks that Gecode finds the optimum, so it fails if the backport is lost.
+The cross-check and the analysis treat any claim of unsatisfiability as
+wrong. The preliminary runs used stock 2.11.0, so their PSums proofs can
+be wrong.
 
 The rounding removes solutions; it never adds them. Every PSums solution
 still passes the exact validator, but with this compiler a PSums proof of
@@ -476,10 +477,10 @@ The prototype is `blackbox-showcases/09-queueing-control`.
   instance takes under a second, mostly compilation, so the time ratios
   against the table measure the table's compilation more than its search.
   The comparison with the float model rests on the 7 instances flow proves.
-- **PSums proofs can be wrong with MiniZinc 2.11.0** (see
-  [Correctness](#correctness)). Its solutions are validated exactly, but its
-  proofs of optimality rest on printed constants until the compiler is
-  patched.
+- **The preliminary PSums proofs can be wrong** (see
+  [Correctness](#correctness)). They ran on stock MiniZinc 2.11.0. Their
+  solutions are validated exactly, but their proofs of optimality rest on
+  printed constants. The pinned compiler now prints floats exactly.
 - **Gecode has no free search.** `-f` does nothing in Gecode 6.6.2, so the
   grid runs Gecode with the model's search only.
 - **Effort statistics are incomplete.** Huub reports no nodes, and neither

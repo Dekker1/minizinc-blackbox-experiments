@@ -16,16 +16,10 @@ The checks:
   exact arithmetic);
 - every proved optimum equals brute.py's, every instance has at least one
   proof, and no solution beats brute force;
-- no run claims unsatisfiability (every instance is feasible), except as
-  the known problem below.
+- no run claims unsatisfiability (every instance is feasible).
 
 Runs that reach the limit are listed, not failed: this checks answers, not
-speed. One known problem is reported and not failed: Gecode reports the
-PSums float model unsatisfiable on q-s012-3, because MiniZinc 2.11.0 prints
-one of its float constants with 16 digits (README, "Correctness"). It
-takes Gecode about 20 s of CPU time to get there, so at this limit the run
-ends at the limit instead when the machine is busy. The check fails if PSums is wrong
-anywhere else, and says when the known problem does not show.
+speed.
 
 Results go to queueing/results/crosscheck/, replaced on each run.
 """
@@ -44,23 +38,19 @@ from queueing.instances import generate
 
 OUT = bench.RESULTS / "crosscheck"
 TIMEOUT_S = 20
-KNOWN = {("q-s012-3", "psums")}
 
 
 def small_data(stem: str) -> str:
     return bench.data_file(stem, generate.SMALL)
 
 
-def check(table: pd.DataFrame, optima: dict[str, int]) -> tuple[list[str], list[str]]:
-    """(problems, known)."""
-    problems, known = [], []
+def check(table: pd.DataFrame, optima: dict[str, int]) -> list[str]:
+    """The problems that fail the cross-check."""
+    problems = []
     for r in table.itertuples():
         run = f"{r.problem}/{r.model_key}/{r.configuration}"
         if r.status == "UNSATISFIABLE":
-            if (r.problem, r.model_key) in KNOWN:
-                known.append(f"{run}: UNSATISFIABLE (known PSums problem)")
-            else:
-                problems.append(f"{run}: claims unsatisfiable; brute force {optima[r.problem]}")
+            problems.append(f"{run}: claims unsatisfiable; brute force {optima[r.problem]}")
             continue
         if r.outcome not in ("solved", "limit"):
             problems.append(f"{run}: {r.outcome} {r.invalid_reason or r.error or ''}".rstrip())
@@ -71,7 +61,7 @@ def check(table: pd.DataFrame, optima: dict[str, int]) -> tuple[list[str], list[
     for problem, group in table.groupby("problem"):
         if not (group["status"] == "OPTIMAL_SOLUTION").any():
             problems.append(f"{problem}: no run proves the optimum")
-    return problems, known
+    return problems
 
 
 def main() -> None:
@@ -108,14 +98,7 @@ def main() -> None:
     for r in table[table["outcome"] == "limit"].itertuples():
         print(f"note: {r.problem}/{r.model_key}/{r.configuration} reached the limit ({r.status})")
 
-    problems, known = check(table, optima)
-    for line in known:
-        print(f"KNOWN {line}")
-    if not known:
-        print(
-            "note: the known PSums problem on q-s012-3 did not show in this run (Gecode needs"
-            " about 20 s of CPU time to report it, as long as the limit here)"
-        )
+    problems = check(table, optima)
     for line in problems:
         print(f"FAIL {line}", file=sys.stderr)
     if problems:

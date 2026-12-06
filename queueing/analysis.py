@@ -16,8 +16,7 @@ Per run:
   (solved as common.metrics defines it, with status OPTIMAL_SOLUTION). Every
   instance is feasible by construction, so a claim of unsatisfiability is
   wrong: the collector counts it as solved, but here it counts as not proved
-  and is a failure of the analysis, except for the PSums float model, where
-  it is the documented known problem (README, "Correctness") and is listed;
+  and is a failure of the analysis;
 - time: mzn-bench's wall time, compilation included, for a proved run, and
   the limit otherwise (MiniZinc does not stop compiling at the limit, so a
   table that compiles past it still counts as the limit);
@@ -79,7 +78,6 @@ SOLVER_TEX = {
     "cpsat": r"\CPSAT",
 }
 MODEL_ORDER = list(bench.MODELS)
-KNOWN_WRONG = {"psums"}  # unsatisfiability claims that are a documented problem
 
 
 def solver_of(setting: str) -> str:
@@ -122,9 +120,9 @@ def load(name: str, run_set: str) -> pd.DataFrame:
     return t
 
 
-def checks(t: pd.DataFrame) -> tuple[list[str], list[str]]:
-    """(problems, known): problems fail the analysis, known ones are listed."""
-    problems, known = [], []
+def checks(t: pd.DataFrame) -> list[str]:
+    """The problems that fail the analysis."""
+    problems = []
     for r in t.itertuples():
         run = f"{r.problem}/{r.model_key}/{r.setting}"
         if r.outcome in ("invalid", "error", "missing"):
@@ -132,8 +130,7 @@ def checks(t: pd.DataFrame) -> tuple[list[str], list[str]]:
         if any(b > a for a, b in itertools.pairwise(r.objectives)):
             problems.append(f"{run}: the objective increases")
         if r.status == "UNSATISFIABLE":
-            line = f"{run}: claims unsatisfiable, but every instance is feasible"
-            (known if r.model_key in KNOWN_WRONG else problems).append(line)
+            problems.append(f"{run}: claims unsatisfiable, but every instance is feasible")
     proved = t[t["status"] == "OPTIMAL_SOLUTION"]
     for problem, group in proved.groupby("problem"):
         optima = sorted(group["objective"].unique())
@@ -143,7 +140,7 @@ def checks(t: pd.DataFrame) -> tuple[list[str], list[str]]:
         found = t[(t["problem"] == problem) & t["objective"].notna()]["objective"]
         if found.min() < optima[0]:
             problems.append(f"{problem}: a solution beats the proved optimum {optima[0]}")
-    return problems, known
+    return problems
 
 
 def measures(t: pd.DataFrame, limit_s: float) -> pd.DataFrame:
@@ -538,7 +535,7 @@ def main() -> None:
     raw = load(args.name, args.run_set)
     if raw.empty:
         raise SystemExit(f"no runs in {bench.RESULTS / args.name / args.run_set}")
-    problems, known = checks(raw)
+    problems = checks(raw)
     if raw["limit_s"].nunique() != 1:
         raise SystemExit(f"run sets with different limits: {sorted(raw['limit_s'].unique())}")
     limit_s = float(raw["limit_s"].iloc[0])
@@ -553,8 +550,6 @@ def main() -> None:
         f"{len(raw)} runs on {raw['problem'].nunique()} instances, "
         f"{int(raw['solutions'].sum())} solutions validated, limit {limit_s:.0f} s"
     )
-    for line in known:
-        print(f"KNOWN {line}")
     c, s, pr, b = configs(t), summary(t), pairs(t), blueprint(t)
     fmt = {"float_format": lambda x: f"{x:.2f}", "index": False}
     print("\n== configurations\n" + c.to_string(**fmt))
