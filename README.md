@@ -22,6 +22,7 @@ commit of this repository fixes the exact source of every binary:
 | `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
 | `software/huub`        | github.com/huub-solver/huub, plus two local patches | 100.1.0 (`3b8a437`)    |
+| `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
 
 Two more components are this repository's own code, not subtrees:
 
@@ -67,6 +68,40 @@ separate specialisation of the propagator, which behaves as before.
 `check.sh` verifies that the fix is installed by testing six rectangles that
 cannot fit in their strip, where unfixed Huub reports a placement.
 
+### CP-SAT with blackbox support
+
+Stock OR-Tools has no blackbox support either. `software/or-tools` is upstream
+OR-Tools 9.15 with four local commits on top. The first is a proof of concept
+that adds MiniZinc's `blackbox_dll` interface to CP-SAT: a
+`BlackboxConstraintProto` with bounds and value modes, whose propagator
+explains every tightened bound eagerly from the reason blueprint. Each CP-SAT
+worker, LNS fragment and probing model gets its own `fzn_clone` of the library
+instance. The second commit pins the bzip2 dependency, which upstream fetches
+from the tip of its master branch. The third makes `fzn-cp-sat` exit with an
+error on an invalid model, such as one naming a blackbox library that cannot be
+loaded; upstream reports an unknown result to MiniZinc. The fourth adds
+CP-SAT's branch count as a `nodes` statistic (stock `fzn-cp-sat` does not
+print one), so the harness records nodes for CP-SAT as it does for Gecode and
+Chuffed. The solver is installed as `com.google.ortools.sat.blackbox-poc` in
+its own prefix, `software/install/or-tools`. As with Huub,
+`./software/update.sh or-tools <ref>` moves the upstream part; the local
+commits then have to be carried over by hand.
+
+Limitations of the proof of concept:
+
+- It supports `blackbox_dll` with integer variables only. `blackbox_exec`,
+  float blackboxes and reified blackboxes are not handled.
+- Presolve, the LP relaxation and local search do not look inside the
+  constraint. Library calls do not count towards CP-SAT's deterministic time.
+- If a blueprint leaves out a bound that an output depends on, the
+  explanations are unsound, as in Chuffed. In a test through `fzn-cp-sat`, a
+  deliberately incomplete blueprint made CP-SAT report a feasible instance
+  unsatisfiable.
+
+`-p 1`, the default, runs one worker with the model's search, and `-f` runs
+CP-SAT's single-thread portfolio. For `-p 2` to `-p 7`, CP-SAT raises the
+worker count to 8.
+
 The Python packages are pinned by `uv.lock`, and mzn-bench is pinned to a
 commit in `pyproject.toml`.
 
@@ -99,6 +134,9 @@ mimalloc), each pinned by a SHA-256 hash, so the build needs network access.
 Huub needs Rust 1.85 or later (it uses edition 2024) and `cargo` on PATH. Its
 crate dependencies come from crates.io at the versions in
 `software/huub/Cargo.lock`.
+OR-Tools needs CMake 3.24 or later and a C++20 compiler (GCC 10 or later).
+Its build fetches dependencies from github.com and gitlab.com at pinned
+versions, and takes about 500 MB in `software/build`.
 
 `install.sh` also writes two machine-specific files that are not in git:
 `env.sh`, and `gini-spread/models/blackbox_libs.mzn` with the absolute paths of

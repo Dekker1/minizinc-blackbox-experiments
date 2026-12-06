@@ -164,6 +164,11 @@ void GetReferencesUsedByConstraint(const ConstraintProto& ct,
     case ConstraintProto::ConstraintCase::kDummyConstraint:
       AddIndices(ct.dummy_constraint().vars(), variables);
       break;
+    case ConstraintProto::ConstraintCase::kBlackbox:
+      for (const LinearExpressionProto& expr : ct.blackbox().exprs()) {
+        AddIndices(expr.vars(), variables);
+      }
+      break;
     case ConstraintProto::ConstraintCase::kElement:
       if (ct.element().index() != 0 || ct.element().target() != 0 ||
           !ct.element().vars().empty()) {
@@ -284,6 +289,8 @@ void ApplyToAllLiteralIndices(absl::FunctionRef<void(int*)> f,
       break;
     case ConstraintProto::ConstraintCase::kDummyConstraint:
       break;
+    case ConstraintProto::ConstraintCase::kBlackbox:
+      break;
     case ConstraintProto::ConstraintCase::kElement:
       break;
     case ConstraintProto::ConstraintCase::kCircuit:
@@ -361,6 +368,11 @@ void ApplyToAllVariableIndices(absl::FunctionRef<void(int*)> f,
       break;
     case ConstraintProto::ConstraintCase::kDummyConstraint:
       APPLY_TO_REPEATED_FIELD(dummy_constraint, vars);
+      break;
+    case ConstraintProto::ConstraintCase::kBlackbox:
+      for (int i = 0; i < ct->blackbox().exprs_size(); ++i) {
+        APPLY_TO_REPEATED_FIELD(blackbox, exprs(i)->mutable_vars);
+      }
       break;
     case ConstraintProto::ConstraintCase::kElement:
       if (ct->element().index() != 0 || ct->element().target() != 0 ||
@@ -462,6 +474,8 @@ void ApplyToAllIntervalIndices(absl::FunctionRef<void(int*)> f,
       break;
     case ConstraintProto::ConstraintCase::kDummyConstraint:
       break;
+    case ConstraintProto::ConstraintCase::kBlackbox:
+      break;
     case ConstraintProto::ConstraintCase::kElement:
       break;
     case ConstraintProto::ConstraintCase::kCircuit:
@@ -523,6 +537,8 @@ absl::string_view ConstraintCaseName(
       return "kAllDiff";
     case ConstraintProto::ConstraintCase::kDummyConstraint:
       return "kDummyConstraint";
+    case ConstraintProto::ConstraintCase::kBlackbox:
+      return "kBlackbox";
     case ConstraintProto::ConstraintCase::kElement:
       return "kElement";
     case ConstraintProto::ConstraintCase::kCircuit:
@@ -590,6 +606,8 @@ std::vector<int> UsedIntervals(const ConstraintProto& ct) {
     case ConstraintProto::ConstraintCase::kAllDiff:
       break;
     case ConstraintProto::ConstraintCase::kDummyConstraint:
+      break;
+    case ConstraintProto::ConstraintCase::kBlackbox:
       break;
     case ConstraintProto::ConstraintCase::kElement:
       break;
@@ -808,6 +826,13 @@ uint64_t FingerprintModel(const CpModelProto& model, uint64_t seed) {
         }
         break;
       case ConstraintProto::ConstraintCase::kDummyConstraint:
+        break;
+      case ConstraintProto::ConstraintCase::kBlackbox:
+        fp = FingerprintSingleField(ct.blackbox().mode(), fp);
+        fp = FingerprintSingleField(ct.blackbox().num_inputs(), fp);
+        for (const LinearExpressionProto& expr : ct.blackbox().exprs()) {
+          fp = FingerprintExpression(expr, fp);
+        }
         break;
       case ConstraintProto::ConstraintCase::kElement:
         fp = FingerprintSingleField(ct.element().index(), fp);

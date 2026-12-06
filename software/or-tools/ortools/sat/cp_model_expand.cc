@@ -2651,6 +2651,9 @@ void ScanModelAndDecideAllDiffExpansion(
             break;
           case ConstraintProto::ConstraintCase::kDummyConstraint:
             break;
+          case ConstraintProto::ConstraintCase::kBlackbox:
+            bounds_are_used = true;
+            break;
           case ConstraintProto::ConstraintCase::kElement:
             // Note: elements should have been expanded.
             if (other_ct.element().index() == var) {

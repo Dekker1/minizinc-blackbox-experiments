@@ -1055,6 +1055,46 @@ void Model::AddConstraint(absl::string_view id,
   AddConstraint(id, std::move(arguments), false, false, false);
 }
 
+namespace {
+std::string Unquote(absl::string_view s) {
+  if (s.size() >= 2 && s.front() == '"' && s.back() == '"') {
+    s.remove_prefix(1);
+    s.remove_suffix(1);
+  }
+  return std::string(s);
+}
+}  // namespace
+
+void Model::AddConstraint(absl::string_view id, std::vector<Argument> arguments,
+                          bool is_domain, bool symmetry, bool redundant,
+                          const std::vector<Annotation>* annotations) {
+  AddConstraint(id, std::move(arguments), is_domain, symmetry, redundant);
+  if (annotations == nullptr) return;
+  Constraint* const ct = constraints_.back();
+  for (const Annotation& ann : *annotations) {
+    std::string mode;
+    if (ann.IsFunctionCallWithIdentifier("blackbox_dll")) mode = "dll";
+    if (ann.IsFunctionCallWithIdentifier("blackbox_exec")) mode = "exec";
+    if (mode.empty() || ann.annotations.empty()) continue;
+    if (ann.annotations[0].type != Annotation::STRING_VALUE) continue;
+    ct->blackbox_mode = mode;
+    ct->blackbox_library = Unquote(ann.annotations[0].string_value);
+    ct->blackbox_args.clear();
+    if (ann.annotations.size() > 1) {
+      const Annotation& args = ann.annotations[1];
+      if (args.type == Annotation::STRING_VALUE) {
+        ct->blackbox_args.push_back(Unquote(args.string_value));
+      } else if (args.type == Annotation::ANNOTATION_LIST) {
+        for (const Annotation& a : args.annotations) {
+          if (a.type == Annotation::STRING_VALUE) {
+            ct->blackbox_args.push_back(Unquote(a.string_value));
+          }
+        }
+      }
+    }
+  }
+}
+
 void Model::AddOutput(SolutionOutputSpecs output) {
   output_.push_back(std::move(output));
 }

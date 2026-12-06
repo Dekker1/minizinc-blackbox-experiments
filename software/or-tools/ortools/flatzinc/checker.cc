@@ -28,6 +28,8 @@
 #include "absl/log/check.h"
 #include "absl/log/log.h"
 #include "ortools/flatzinc/model.h"
+#include "ortools/sat/blackbox.h"
+#include "ortools/sat/cp_model.pb.h"
 #include "ortools/util/logging.h"
 
 namespace operations_research {
@@ -153,6 +155,42 @@ int64_t SetSize(
 }
 
 // Checkers
+
+// Blackbox constraints: evaluated through the same library entry point as the
+// CP-SAT solution checker (point box for bounds mode, recomputation for value
+// mode).
+bool CheckBlackbox(const Constraint& ct,
+                   const std::function<int64_t(Variable*)>& evaluator,
+                   bool bounds) {
+  if (ct.blackbox_mode != "dll") return false;
+  sat::ConstraintProto proto;
+  sat::BlackboxConstraintProto* bb = proto.mutable_blackbox();
+  bb->set_mode(bounds ? sat::BlackboxConstraintProto::BOUNDS
+                      : sat::BlackboxConstraintProto::VALUE);
+  bb->set_library(ct.blackbox_library);
+  for (const std::string& arg : ct.blackbox_args) bb->add_args(arg);
+  std::vector<int64_t> values;
+  const int num_args = bounds ? 1 : 2;
+  for (int a = 0; a < num_args; ++a) {
+    for (int i = 0; i < Length(ct.arguments[a]); ++i) {
+      values.push_back(EvalAt(ct.arguments[a], i, evaluator));
+    }
+    if (a == 0) bb->set_num_inputs(static_cast<int>(values.size()));
+  }
+  return sat::BlackboxConstraintIsFeasible(proto, values);
+}
+
+bool CheckOrToolsBlackboxBounds(
+    const Constraint& ct, const std::function<int64_t(Variable*)>& evaluator,
+    const std::function<std::vector<int64_t>(Variable*)>&) {
+  return CheckBlackbox(ct, evaluator, /*bounds=*/true);
+}
+
+bool CheckOrToolsBlackbox(
+    const Constraint& ct, const std::function<int64_t(Variable*)>& evaluator,
+    const std::function<std::vector<int64_t>(Variable*)>&) {
+  return CheckBlackbox(ct, evaluator, /*bounds=*/false);
+}
 
 bool CheckAllDifferentInt(
     const Constraint& ct, const std::function<int64_t(Variable*)>& evaluator,
@@ -1865,6 +1903,8 @@ CallMap CreateCallMap() {
   m["ortools_global_cardinality_low_up"] = CheckOrToolsGlobalCardinalityLowUp;
   m["ortools_global_cardinality"] = CheckOrToolsGlobalCardinality;
   m["ortools_inverse"] = CheckOrToolsInverse;
+  m["ortools_blackbox_bounds"] = CheckOrToolsBlackboxBounds;
+  m["ortools_blackbox"] = CheckOrToolsBlackbox;
   m["ortools_lex_less_bool"] = CheckOrToolsLexLessInt;
   m["ortools_lex_less_int"] = CheckOrToolsLexLessInt;
   m["ortools_lex_lesseq_bool"] = CheckOrToolsLexLesseqInt;

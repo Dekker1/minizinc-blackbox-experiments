@@ -24,3 +24,7 @@ target_link_libraries(${NAME} PRIVATE
   absl::status
   $<$<BOOL:${USE_SCIP}>:SCIP::libscip>
   ${PROJECT_NAMESPACE}::ortools_proto)
+if(NOT USE_GUROBI)
+  # GurobiSolveProto lives in ortools_gurobi, which is not built then.
+  target_compile_definitions(${NAME} PRIVATE ORTOOLS_NO_GUROBI)
+endif()

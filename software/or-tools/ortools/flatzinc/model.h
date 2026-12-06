@@ -256,6 +256,12 @@ struct Constraint {
 
   // Indicates if the constraint is a redundant constraint.
   bool is_redundant : 1;
+
+  // MiniZinc blackbox source annotation (blackbox_dll / blackbox_exec), if
+  // any: mode is "dll" or "exec", empty when absent.
+  std::string blackbox_mode;
+  std::string blackbox_library;
+  std::vector<std::string> blackbox_args;
 };
 
 // An annotation is a set of information. It has two use cases. One during
@@ -360,6 +366,10 @@ class Model {
   void AddConstraint(absl::string_view id, std::vector<Argument> arguments,
                      bool is_domain, bool symmetry, bool redundant);
   void AddConstraint(absl::string_view id, std::vector<Argument> arguments);
+  // Same, keeping the blackbox source annotation found in `annotations`.
+  void AddConstraint(absl::string_view id, std::vector<Argument> arguments,
+                     bool is_domain, bool symmetry, bool redundant,
+                     const std::vector<Annotation>* annotations);
   void AddOutput(SolutionOutputSpecs output);
 
   // Set the search annotations and the objective: either simply satisfy the

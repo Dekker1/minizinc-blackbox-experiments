@@ -14,6 +14,9 @@
 #   huub        Huub 100.1.0 with the blackbox proof of concept and upstream's
 #               diffn fix 18dd4f4, installed as the solver
 #               solutions.huub.blackbox-poc (needs cargo)
+#   or-tools    OR-Tools 9.15 CP-SAT with the blackbox proof of concept, in its
+#               own prefix install/or-tools, as the solver
+#               com.google.ortools.sat.blackbox-poc (fzn-cp-sat)
 #   mzn-eval    our MiniZinc evaluator library (not a subtree, see its README)
 #   gini-spread/blackboxes  the Gini/Spread blackbox libraries
 #   probe       the value blackbox software/check.sh calls through each solver
@@ -138,6 +141,43 @@ sed -e 's/"id": "[^"]*"/"id": "solutions.huub.blackbox-poc"/' \
   "${msc}" > "${PREFIX}/share/minizinc/solvers/huub.msc"
 }
 
+# OR-Tools builds its dependencies itself (BUILD_DEPS), fetching them at pinned
+# versions, so this step needs network access. fzn-cp-sat links them as shared
+# libraries through an rpath to ../lib, so OR-Tools gets a prefix of its own
+# rather than mixing its abseil, protobuf and zlib into install/lib.
+step_or_tools() {
+local prefix="${PREFIX}/or-tools"
+echo "==> or-tools"
+cmake -S "${SOFTWARE}/or-tools" -B "${BUILD}/or-tools" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="${prefix}" \
+  -DCMAKE_INSTALL_LIBDIR=lib \
+  -DBUILD_DEPS=ON -DBUILD_FLATZINC=ON \
+  -DBUILD_SAMPLES=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+  -DBUILD_MATH_OPT=OFF -DBUILD_PYTHON=OFF -DBUILD_JAVA=OFF -DBUILD_DOTNET=OFF \
+  -DUSE_COINOR=OFF -DUSE_HIGHS=OFF -DUSE_SCIP=OFF -DUSE_PDLP=OFF -DUSE_GLPK=OFF \
+  -DUSE_GUROBI=OFF -DUSE_XPRESS=OFF -DUSE_CPLEX=OFF
+cmake --build "${BUILD}/or-tools" --config Release --parallel ${JOBS}
+rm -rf "${prefix}"
+cmake --install "${BUILD}/or-tools" --config Release
+# OR-Tools' own config has the id cp-sat and paths relative to its prefix.
+# Point it at install/or-tools, give it an id of its own so that it cannot be
+# mistaken for a stock CP-SAT, and pass the time limit on with -t (fzn-cp-sat
+# accepts it), so that a timed-out run still reports its best solution. The
+# version OR-Tools derives from git is meaningless in a subtree (9.15.9999).
+mkdir -p "${PREFIX}/share/minizinc/solvers"
+sed -e 's/"id": "[^"]*"/"id": "com.google.ortools.sat.blackbox-poc"/' \
+  -e 's/"name": "[^"]*"/"name": "OR-Tools CP-SAT (blackbox PoC)"/' \
+  -e 's/"version": "[^"]*"/"version": "9.15"/' \
+  -e 's#"mznlib": "[^"]*"#"mznlib": "../../../or-tools/share/minizinc/cp-sat"#' \
+  -e 's#"executable": "[^"]*"#"executable": "../../../or-tools/bin/fzn-cp-sat"#' \
+  -e 's/"stdFlags": \["-a", "-i", "-f", "-p", "-r", "-s", "-v"\]/"stdFlags": ["-a", "-i", "-f", "-p", "-r", "-s", "-t", "-v"]/' \
+  "${prefix}/share/minizinc/solvers/cp-sat.msc" \
+  > "${PREFIX}/share/minizinc/solvers/cp-sat.msc"
+grep -q '"-t"' "${PREFIX}/share/minizinc/solvers/cp-sat.msc" \
+  || { echo "error: cp-sat.msc: could not add -t to stdFlags" >&2; exit 1; }
+}
+
 step_mzn_eval() { build mzn-eval "${SOFTWARE}/mzn-eval"; }
 step_blackboxes() {
   build gini-spread-blackboxes "${ROOT}/gini-spread/blackboxes"
@@ -164,7 +204,7 @@ step_probe() {
   cc -O2 "${flags[@]}" -o "${PREFIX}/lib/libbbprobe.${ext}" "${SOFTWARE}/probe/bbprobe.c"
 }
 
-ALL=(minizinc gecode chuffed chuffed_ek huub mzn_eval blackboxes probe)
+ALL=(minizinc gecode chuffed chuffed_ek huub or_tools mzn_eval blackboxes probe)
 STEPS=("${@:-${ALL[@]}}")
 for step in "${STEPS[@]}"; do
   step=${step//-/_}

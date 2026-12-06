@@ -290,7 +290,17 @@ int main(int argc, char** argv) {
   CHECK(google::protobuf::TextFormat::ParseFromString(
       absl::GetFlag(FLAGS_params), &flag_parameters))
       << absl::GetFlag(FLAGS_params);
-  operations_research::sat::SolveFzWithCpModelProto(
-      model, parameters, flag_parameters, &sat_model, &solution_logger);
+  const operations_research::sat::CpSolverResponse response =
+      operations_research::sat::SolveFzWithCpModelProto(
+          model, parameters, flag_parameters, &sat_model, &solution_logger);
+  // An invalid model, such as one naming a blackbox library that cannot be
+  // loaded, is an error. Without this, fzn-cp-sat exits successfully and
+  // MiniZinc reports the run as UNKNOWN, which looks like a timeout.
+  if (response.status() ==
+      operations_research::sat::CpSolverStatus::MODEL_INVALID) {
+    std::cerr << "fzn-cp-sat: invalid model: " << response.solution_info()
+              << std::endl;
+    return EXIT_FAILURE;
+  }
   return EXIT_SUCCESS;
 }

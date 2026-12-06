@@ -550,11 +550,13 @@ bool ModelSolverHelper::SolverIsSupported() const {
     return true;
   }
 #endif  // USE_HIGHS
+#if !defined(ORTOOLS_NO_GUROBI)
   if (solver_type_.value() ==
           MPModelRequest::GUROBI_MIXED_INTEGER_PROGRAMMING ||
       solver_type_.value() == MPModelRequest::GUROBI_LINEAR_PROGRAMMING) {
     return GurobiIsCorrectlyInstalled();
   }
+#endif  // !defined(ORTOOLS_NO_GUROBI)
   return false;
 }
 
@@ -607,6 +609,7 @@ void ModelSolverHelper::Solve(const ModelBuilderHelper& model) {
       break;
     }
 #endif  // defined(USE_PDLP)
+#if !defined(ORTOOLS_NO_GUROBI)
     case MPModelRequest::
         GUROBI_LINEAR_PROGRAMMING:  // ABSL_FALLTHROUGH_INTENDED
     case MPModelRequest::GUROBI_MIXED_INTEGER_PROGRAMMING: {
@@ -616,6 +619,7 @@ void ModelSolverHelper::Solve(const ModelBuilderHelper& model) {
       }
       break;
     }
+#endif  // !defined(ORTOOLS_NO_GUROBI)
 #if defined(USE_HIGHS)
     case MPModelRequest::HIGHS_LINEAR_PROGRAMMING:  // ABSL_FALLTHROUGH_INTENDED
     case MPModelRequest::HIGHS_MIXED_INTEGER_PROGRAMMING: {

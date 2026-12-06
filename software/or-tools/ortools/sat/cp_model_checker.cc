@@ -33,6 +33,7 @@
 #include "absl/types/span.h"
 #include "ortools/base/logging.h"
 #include "ortools/port/proto_utils.h"
+#include "ortools/sat/blackbox.h"
 #include "ortools/sat/cp_model.pb.h"
 #include "ortools/sat/cp_model_utils.h"
 #include "ortools/sat/diffn_util.h"
@@ -1158,6 +1159,12 @@ std::string ValidateCpModel(const CpModelProto& model, bool after_presolve) {
       case ConstraintProto::ConstraintCase::kInverse:
         RETURN_IF_NOT_EMPTY(ValidateInverseConstraint(model, ct));
         break;
+      case ConstraintProto::ConstraintCase::kBlackbox:
+        for (const LinearExpressionProto& expr : ct.blackbox().exprs()) {
+          RETURN_IF_NOT_EMPTY(ValidateLinearExpression(model, expr));
+        }
+        RETURN_IF_NOT_EMPTY(ValidateBlackboxConstraint(model, ct));
+        break;
       case ConstraintProto::ConstraintCase::kAllDiff:
         for (const LinearExpressionProto& expr : ct.all_diff().exprs()) {
           RETURN_IF_NOT_EMPTY(ValidateLinearExpression(model, expr));
@@ -1872,6 +1879,13 @@ class ConstraintChecker {
         return InverseConstraintIsFeasible(ct);
       case ConstraintProto::ConstraintCase::kReservoir:
         return ReservoirConstraintIsFeasible(ct);
+      case ConstraintProto::ConstraintCase::kBlackbox: {
+        std::vector<int64_t> values;
+        for (const LinearExpressionProto& expr : ct.blackbox().exprs()) {
+          values.push_back(LinearExpressionValue(expr));
+        }
+        return BlackboxConstraintIsFeasible(ct, values);
+      }
       case ConstraintProto::ConstraintCase::CONSTRAINT_NOT_SET:
         // Empty constraint is always feasible.
         return true;

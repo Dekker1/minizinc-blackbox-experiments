@@ -285,6 +285,10 @@ struct CpModelProtoWithMapping {
   void OrToolsNvalue(const fz::Constraint& fz_ct, ConstraintProto* ct);
   void OrToolsGlobalCardinality(const fz::Constraint& fz_ct,
                                 ConstraintProto* ct);
+  void OrToolsBlackboxBounds(const fz::Constraint& fz_ct, ConstraintProto* ct);
+  void OrToolsBlackbox(const fz::Constraint& fz_ct, ConstraintProto* ct);
+  void FillBlackboxSource(const fz::Constraint& fz_ct,
+                          BlackboxConstraintProto* bb);
   void OrToolsGlobalCardinalityLowUp(const fz::Constraint& fz_ct,
                                      ConstraintProto* ct);
 
@@ -2397,6 +2401,83 @@ void CpModelProtoWithMapping::OrToolsGlobalCardinalityLowUp(
   }
 }
 
+void CpModelProtoWithMapping::FillBlackboxSource(const fz::Constraint& fz_ct,
+                                                 BlackboxConstraintProto* bb) {
+  if (fz_ct.blackbox_mode != "dll") {
+    LOG(FATAL) << fz_ct.type
+               << ": needs a blackbox_dll(\"library\", [args]) annotation"
+               << (fz_ct.blackbox_mode == "exec"
+                       ? " (blackbox_exec is not supported)"
+                       : "");
+  }
+  bb->set_library(fz_ct.blackbox_library);
+  for (const std::string& arg : fz_ct.blackbox_args) bb->add_args(arg);
+}
+
+// ortools_blackbox_bounds(array [int] of var int: x, array [int] of int:
+// flat_reason). flat_reason is MiniZinc's flattened blueprint: for each
+// variable, [idx, |R_lb|, (var, bnd)..., |R_ub|, (var, bnd)...] with 1-based
+// indices and bnd 1 = lower bound, 2 = upper bound.
+void CpModelProtoWithMapping::OrToolsBlackboxBounds(const fz::Constraint& fz_ct,
+                                                    ConstraintProto* ct) {
+  BlackboxConstraintProto* bb = ct->mutable_blackbox();
+  bb->set_mode(BlackboxConstraintProto::BOUNDS);
+  FillBlackboxSource(fz_ct, bb);
+  const fz::Argument& x = fz_ct.arguments[0];
+  const int n = x.Size();
+  for (int i = 0; i < n; ++i) *bb->add_exprs() = LookupExprAt(x, i);
+  const fz::Argument& flat_arg = fz_ct.arguments[1];
+  std::vector<int64_t> flat;
+  if (flat_arg.type == fz::Argument::INT_LIST) {
+    flat = flat_arg.values;
+  } else if (flat_arg.type == fz::Argument::INT_VALUE) {
+    flat.push_back(flat_arg.Value());
+  } else {
+    CHECK_EQ(flat_arg.type, fz::Argument::VOID_ARGUMENT);
+  }
+  if (flat.empty()) return;  // conservative reasons
+  for (int k = 0; k < n; ++k) bb->add_reasons();
+  size_t pos = 0;
+  auto next = [&]() {
+    CHECK_LT(pos, flat.size()) << fz_ct.type << ": truncated reason";
+    return flat[pos++];
+  };
+  for (int k = 0; k < n; ++k) {
+    const int64_t idx = next() - 1;
+    CHECK(idx >= 0 && idx < n) << fz_ct.type << ": bad reason index";
+    auto* reason = bb->mutable_reasons(idx);
+    for (int side = 0; side < 2; ++side) {
+      const int64_t count = next();
+      for (int64_t t = 0; t < count; ++t) {
+        const int64_t var = next() - 1;
+        const int64_t bnd = next() - 1;
+        CHECK(var >= 0 && var < n && (bnd == 0 || bnd == 1))
+            << fz_ct.type << ": bad reason literal";
+        const int ref = static_cast<int>(2 * var + bnd);
+        if (side == 0) {
+          reason->add_lower_bound_reason(ref);
+        } else {
+          reason->add_upper_bound_reason(ref);
+        }
+      }
+    }
+  }
+  CHECK_EQ(pos, flat.size()) << fz_ct.type << ": trailing reason data";
+}
+
+// ortools_blackbox(array [int] of var int: in, array [int] of var int: out).
+void CpModelProtoWithMapping::OrToolsBlackbox(const fz::Constraint& fz_ct,
+                                              ConstraintProto* ct) {
+  BlackboxConstraintProto* bb = ct->mutable_blackbox();
+  bb->set_mode(BlackboxConstraintProto::VALUE);
+  FillBlackboxSource(fz_ct, bb);
+  const fz::Argument& in = fz_ct.arguments[0];
+  const fz::Argument& out = fz_ct.arguments[1];
+  for (int i = 0; i < in.Size(); ++i) *bb->add_exprs() = LookupExprAt(in, i);
+  for (int i = 0; i < out.Size(); ++i) *bb->add_exprs() = LookupExprAt(out, i);
+  bb->set_num_inputs(in.Size());
+}
+
 using ConstraintToMethodMapType =
     absl::flat_hash_map<std::string_view,
                         void (CpModelProtoWithMapping::*)(const fz::Constraint&,
@@ -2487,6 +2568,8 @@ const ConstraintToMethodMapType& GetConstraintMap() {
       {"ortools_bin_packing_load", &MPMap::OrToolsBinPackingLoad},
       {"ortools_nvalue", &MPMap::OrToolsNvalue},
       {"ortools_global_cardinality", &MPMap::OrToolsGlobalCardinality},
+      {"ortools_blackbox_bounds", &MPMap::OrToolsBlackboxBounds},
+      {"ortools_blackbox", &MPMap::OrToolsBlackbox},
       {"ortools_global_cardinality_low_up",
        &MPMap::OrToolsGlobalCardinalityLowUp},
   });
@@ -3646,6 +3729,9 @@ void OutputFlatzincStats(const CpSolverResponse& response,
              "%%%mzn-stat: boolVariables=", response.num_booleans());
   SOLVER_LOG(solution_logger,
              "%%%mzn-stat: failures=", response.num_conflicts());
+  // CP-SAT's branches, its decisions, are the closest it has to MiniZinc's
+  // nodes statistic. Without this line a node count needs the search log.
+  SOLVER_LOG(solution_logger, "%%%mzn-stat: nodes=", response.num_branches());
   SOLVER_LOG(
       solution_logger, "%%%mzn-stat: propagations=",
       response.num_binary_propagations() + response.num_integer_propagations());

@@ -306,7 +306,40 @@ message ListOfVariablesProto {
   repeated int32 vars = 1;
 }
 
-// Next id: 31
+// A constraint propagated by an external shared library implementing the
+// MiniZinc blackbox interface (fzn_init / fzn_clone / fzn_free /
+// fzn_blackbox). Integer only. Research prototype.
+// Next id: 7
+message BlackboxConstraintProto {
+  enum Mode {
+    // fzn_blackbox_bounds: the library maps the bounds of all exprs,
+    // [lb0, ub0, lb1, ub1, ...], to tightened bounds in the same layout.
+    BOUNDS = 0;
+    // fzn_blackbox: when exprs[0..num_inputs) are fixed, the library
+    // computes the values of exprs[num_inputs..).
+    VALUE = 1;
+  }
+  // Input bounds explaining one output bound. A bound reference is 2*k for
+  // lb(exprs[k]) and 2*k+1 for ub(exprs[k]).
+  message BoundReason {
+    repeated int32 lower_bound_reason = 1;
+    repeated int32 upper_bound_reason = 2;
+  }
+  Mode mode = 1;
+  // Library path as written by MiniZinc; the extension may be missing.
+  string library = 2;
+  // Arguments passed to fzn_init.
+  repeated string args = 3;
+  // Affine expressions (at most one variable each).
+  repeated LinearExpressionProto exprs = 4;
+  // VALUE only: number of inputs; the remaining exprs are outputs.
+  int32 num_inputs = 5;
+  // BOUNDS only: one entry per expr, in expr order. Empty means every input
+  // bound explains every output bound.
+  repeated BoundReason reasons = 6;
+}
+
+// Next id: 32
 message ConstraintProto {
   // For debug/logging only. Can be empty.
   string name = 1;
@@ -454,6 +487,9 @@ message ConstraintProto {
     // This constraint is not meant to be used and will be rejected by the
     // solver. It is meant to mark variable when testing the presolve code.
     ListOfVariablesProto dummy_constraint = 30;
+
+    // External blackbox propagator (MiniZinc blackbox interface).
+    BlackboxConstraintProto blackbox = 31;
   }
 }
 

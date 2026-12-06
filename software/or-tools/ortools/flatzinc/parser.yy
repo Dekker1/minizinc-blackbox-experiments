@@ -540,7 +540,7 @@ constraint :
 
   model->AddConstraint(identifier, arguments, ContainsId(annotations, "domain"),
                        ContainsId(annotations, "symmetry_breaking"),
-                       ContainsId(annotations, "redundant"));
+                       ContainsId(annotations, "redundant"), annotations);
   delete annotations;
   delete $4;
 }

@@ -8,9 +8,11 @@ export PATH="${PREFIX}/bin:${PATH}"
 # As env.sh does: the pinned solver configs come before any others.
 export MZN_SOLVER_PATH="${PREFIX}/share/minizinc/solvers${MZN_SOLVER_PATH:+:${MZN_SOLVER_PATH}}"
 fail=0
-SOLVERS="org.gecode.gecode org.chuffed.chuffed org.chuffed.chuffed_ek solutions.huub.blackbox-poc"
+SOLVERS="org.gecode.gecode org.chuffed.chuffed org.chuffed.chuffed_ek solutions.huub.blackbox-poc
+  com.google.ortools.sat.blackbox-poc"
 # The solvers that implement MiniZinc's blackbox interface.
-BLACKBOX_SOLVERS="org.gecode.gecode org.chuffed.chuffed solutions.huub.blackbox-poc"
+BLACKBOX_SOLVERS="org.gecode.gecode org.chuffed.chuffed solutions.huub.blackbox-poc
+  com.google.ortools.sat.blackbox-poc"
 check() { # check <description> <command...>
   local what=$1; shift
   if out=$("$@" 2>&1); then
@@ -74,6 +76,11 @@ MZN
 check "solver solutions.huub.blackbox-poc has the diffn fix" \
   sh -c "minizinc --solver solutions.huub.blackbox-poc ${probe}-diffn.mzn | grep -q UNSATISFIABLE"
 
+# Stock fzn-cp-sat prints no node count; software/or-tools adds its branches
+# as the nodes statistic, which the harness records.
+check "solver com.google.ortools.sat.blackbox-poc reports nodes" \
+  sh -c "minizinc --solver com.google.ortools.sat.blackbox-poc -s ${probe}.mzn | grep -q '^%%%mzn-stat: nodes='"
+
 # A value blackbox (software/probe/bbprobe.c, y = (3*x1*x1 + x2) mod 13) must
 # be called and its output used: once with fixed inputs, where y = 1, and
 # inside an optimisation search, whose optimum is 32.
@@ -98,13 +105,19 @@ constraint alldifferent(y) /\\ sum(x) >= 17;
 solve maximize sum(y) - x[1];
 output ["objective = \\(sum(y) - x[1])\\n"];
 MZN
+# A library that cannot be loaded must be reported as an error. A solver that
+# reported the model unsatisfiable instead would turn a broken path into a
+# wrong result.
+sed "s#libbbprobe.${ext}#libbbprobe-missing.${ext}#" "${probe}-bb.mzn" > "${probe}-bbmissing.mzn"
 for id in ${BLACKBOX_SOLVERS}; do
+  check "solver ${id} rejects a missing blackbox library" \
+    sh -c "minizinc --solver ${id} ${probe}-bbmissing.mzn 2>&1 | grep -q '^=====ERROR=====$'"
   check "solver ${id} calls a value blackbox" \
     sh -c "minizinc --solver ${id} ${probe}-bb.mzn | grep -q 'y = 1'"
   check "solver ${id} optimises through a value blackbox" \
     sh -c "minizinc --solver ${id} ${probe}-bbopt.mzn | grep 'objective' | tail -n 1 | grep -q 'objective = 32'"
 done
-rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn"
+rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn" "${probe}-bbmissing.mzn"
 check "MiniZinc evaluator (test_mzn_eval)" test_mzn_eval
 for lib in gini_bb spread_bb gini_val spread_val bbprobe; do
   check "blackbox library ${lib}" sh -c "ls ${PREFIX}/lib/lib${lib}.* >/dev/null"

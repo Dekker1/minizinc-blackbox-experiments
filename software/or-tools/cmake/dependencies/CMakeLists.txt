@@ -89,9 +89,11 @@ if(BUILD_BZip2)
   FetchContent_Declare(
     BZip2
     GIT_REPOSITORY "https://gitlab.com/bzip2/bzip2.git"
-    GIT_TAG "master"
+    # Pinned for minizinc-blackbox-experiments: upstream follows master. A
+    # commit cannot be fetched shallow.
+    GIT_TAG "66c46b8c9436613fd81bc5d03f63a61933a4dcc3" # master, 2026-12-04
     # GIT_TAG "bzip2-1.0.8" # CMake support not available
-    GIT_SHALLOW TRUE
+    GIT_SHALLOW FALSE
     UPDATE_COMMAND git reset --hard
     PATCH_COMMAND git apply --ignore-whitespace
     "${CMAKE_CURRENT_LIST_DIR}/../../patches/bzip2.patch"

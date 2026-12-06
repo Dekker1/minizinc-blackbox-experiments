@@ -11,6 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "ortools/sat/blackbox.h"
 #include "ortools/sat/cp_model_loader.h"
 
 #include <algorithm>
@@ -1749,6 +1750,9 @@ bool LoadConstraint(const ConstraintProto& ct, Model* m) {
       return true;
     case ConstraintProto::ConstraintProto::kRoutes:
       LoadRoutesConstraint(ct, m);
+      return true;
+    case ConstraintProto::ConstraintProto::kBlackbox:
+      LoadBlackboxConstraint(ct, m);
       return true;
     default:
       return false;
