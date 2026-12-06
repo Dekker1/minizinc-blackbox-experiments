@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from mzn_bench import Configuration
 
 from common import bench, solvers
 
@@ -92,3 +94,76 @@ def test_slurm_needs_a_target(monkeypatch):
         bench.slurm_target(True)
     monkeypatch.setattr(bench, "SLURM_PARTITION", "p1,p2")
     assert bench.slurm_target(True) == (None, ["p1", "p2"])
+
+
+def _one_instance(tmp_path: Path) -> Path:
+    (tmp_path / "m.mzn").write_text("var 1..3: x; solve satisfy;\n")
+    listing = tmp_path / "list.csv"
+    listing.write_text("problem,model,data_file\np,m.mzn,\n")
+    return listing
+
+
+def test_slurm_submits_every_run_set_from_one_process(tmp_path, monkeypatch):
+    # mzn-bench's schedule() replaces the process with sbatch, so a bench.py
+    # that loops over run sets submitted only the first. run() must return.
+    monkeypatch.setattr(bench, "SLURM_PARTITION", "p")
+    monkeypatch.setattr(bench, "SLURM_NODELIST", None)
+    calls = []
+    monkeypatch.setattr(bench.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)))
+    listing = _one_instance(tmp_path)
+    for name in ("a", "b"):
+        config = Configuration(name=name, solver=solvers.solver(solvers.GECODE))
+        bench.run(
+            instances=listing,
+            base=tmp_path,
+            configurations=[config],
+            out_dir=tmp_path / name,
+            timeout=timedelta(seconds=10),
+            job_name=f"job-{name}",
+            slurm=True,
+        )
+    assert [c[0][0] for c in calls] == ["sbatch", "sbatch"]
+    cmd, kw = calls[1]
+    assert "--job-name=job-b" in cmd and "--array=1-1" in cmd and "--partition=p" in cmd
+    assert "--time=4" in cmd  # the 10 s limit plus three minutes, rounded up
+    assert cmd[-1] == str((tmp_path / "b").resolve())
+    assert json.loads(kw["env"]["MZN_SLURM_CONFIGS"])[0]["name"] == "b"
+    assert kw["env"]["MZN_SLURM_TIMEOUT"] == "10000"
+
+
+def test_local_run_leaves_the_environment_alone(tmp_path):
+    # One job at a time used to go through schedule(), which writes its task
+    # settings into os.environ and leaves them there.
+    before = dict(os.environ)
+    config = Configuration(name="g", solver=solvers.solver(solvers.GECODE))
+    bench.run(
+        instances=_one_instance(tmp_path),
+        base=tmp_path,
+        configurations=[config],
+        out_dir=tmp_path / "out",
+        timeout=timedelta(seconds=10),
+        job_name="local",
+    )
+    assert dict(os.environ) == before
+    assert (tmp_path / "out" / "1_g_stats.yml").exists()
+
+
+def test_gaps_keeps_only_the_cells_not_done():
+    sets = {
+        "main": bench.RunSet({"a": [("i1", "m"), ("i2", "m")], "b": [("i1", "m")]}, 60),
+        "long": bench.RunSet({"a": [("i1", "m")]}, 300),
+    }
+    done = {("i1", "m", "a", 60), ("i1", "m", "b", 60), ("i1", "m", "a", 50)}
+    assert bench.gaps(sets, done) == {
+        "main": bench.RunSet({"a": [("i2", "m")]}, 60),
+        "long": bench.RunSet({"a": [("i1", "m")]}, 300),
+    }
+    assert bench.gaps(sets, done | {("i2", "m", "a", 60), ("i1", "m", "a", 300)}) == {}
+
+
+def test_wrapped_solver_sets_extra_environment(tmp_path):
+    solvers.wrapped_solver(solvers.GECODE, "g", tmp_path, env={"LP_BB_STATS": "1", "X": "a b"})
+    text = (tmp_path / "solvers" / "g.sh").read_text()
+    assert "LP_BB_STATS=1 " in text and "X='a b' " in text
+    with pytest.raises(ValueError, match="not an environment variable"):
+        solvers.wrapped_solver(solvers.GECODE, "g", tmp_path, env={"A=B": "1"})

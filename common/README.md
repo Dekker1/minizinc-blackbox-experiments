@@ -22,10 +22,11 @@ per run, and nothing else. The experiments need four more things from a run:
 too and take the first config with a matching id (`windfarm/FINDINGS.md` #25).
 `wrapped_solver` writes a copy of a pinned config into the run set's directory.
 The copy's executable is a shell script that runs `wrapper.py` with the real
-binary. The script also fixes the side-file directory and the memory cap, so a
-SLURM task depends on nothing in its environment. `EFFORT_STATISTIC` names
-each solver's effort measure: nodes for Gecode and Chuffed, failures for Huub
-and CP-SAT.
+binary. The script also fixes the side-file directory, the memory cap and any
+variables passed as `env` (such as a blackbox library's switch for its call
+counters), so a SLURM task depends on nothing in its environment.
+`EFFORT_STATISTIC` names each solver's effort measure: nodes for Gecode and
+Chuffed, failures for Huub and CP-SAT.
 
 `wrapper.py` runs the solver as its child process and writes one side file per
 run, `<run set>/side/<task>_<pid>.json`. The file holds:
@@ -49,12 +50,22 @@ the solver. If it forwarded them, the solver would get each signal twice.
 
 `bench.py` provides `stage_instances` (absolute paths, checked to exist), the
 `--slurm` guard, and `run`. `run` writes `run.json` (the record the collector
-needs) and refuses to mix two run sets in one directory. It then executes the
-set on SLURM, or locally with `jobs` runs at a time. A local run starts
-mzn-bench's own task script once per task, with the `SLURM_ARRAY_TASK_ID` that
-SLURM would give it, so local and SLURM run sets have the same layout. A dry
-run stages and records everything, checks that each configuration survives the
-JSON round trip that a SLURM task makes, and prints the `sbatch` command.
+needs) and refuses to mix two run sets in one directory. It then submits the
+set to SLURM as one array job, or runs it locally with `jobs` runs at a time.
+Either way it starts mzn-bench's own task script once per task, with the
+`SLURM_ARRAY_TASK_ID` that SLURM gives it, so local and SLURM run sets have the
+same layout. On SLURM, `run` returns once sbatch has accepted the job, so an
+experiment's `bench.py` can submit its run sets one after another. It does not
+go through mzn-bench's `schedule`, which ends by replacing the Python process
+with sbatch. A dry run stages and records everything, checks that each
+configuration survives the JSON round trip that a SLURM task makes, and prints
+the `sbatch` command.
+
+Most experiments describe a run set as cells: for each configuration, the
+(instance, model) pairs it runs, all at one time limit. `RunSet` holds that,
+and `gaps` removes the cells already covered by imported runs, such as those
+from the showcase study. `add_run_arguments` adds the options every `bench.py`
+takes: `--name`, `--slurm`, `--jobs` and `--dry-run`.
 
 `collect.py` joins `run.json`, the staged instance list, mzn-bench's files
 and the side files into one row per run. mzn-bench numbers tasks so that
@@ -72,16 +83,40 @@ the analyses use most:
 - `optimum_conflict`: two configurations claim different optima for the same
   instance, so at least one of them is wrong.
 
-`rerun_instances` selects the instances for a second pass at a longer limit:
-those where one side of a (plain, blackbox) pair reached the limit and
-neither side failed.
+Every row also carries the run set's `limit_s` and `run_set` from `run.json`,
+so an analysis takes the limit from the data rather than from code. With
+`keep_solutions`, a `trace` column holds each run's solutions in order, as
+(time, output variables) pairs, so an analysis that needs them does not parse
+mzn-bench's files a second time. `collect_tree` collects every run set under a
+directory into one table, and `merge_imported` adds imported runs for the
+cells that the new runs do not cover.
+
+`metrics.py` defines the measures the analyses use to compare variants, the
+same in every experiment. A run is solved when its outcome is `solved`. PAR2
+is a solved run's time, and twice the limit for any other run. The best
+variant in a set solves the most runs, with ties broken by lower mean PAR2. A
+ratio between two runs floors both sides first, at 0.01 s for times and at 1
+for nodes or failures, so a run that ends at the root still counts. `geomean`
+rejects a value that is not positive instead of dropping it, since a zero
+there means a floor is missing.
+
+`study.py` holds what the experiments' study importers share. An importer
+reads the showcase study's records for one problem, then checks that each file
+a record names still has its recorded digest and equals this experiment's copy
+apart from comments and layout. It also checks the blackbox library the study
+ran. That library must be newer than its sources, and those sources must match
+a recorded digest of the source the experiment started from. The digest is
+recorded rather than computed from `blackboxes/`, so rewriting a blackbox
+without changing what it computes does not break the import. Mapping a record
+to a configuration, a model and an instance stays in each experiment's
+importer.
 
 ## Checks
 
 ```sh
 make common-check                                       # the next two commands
 uv run pytest -q common/tests
-uv run python common/selftest/selftest.py               # about 15 s
+uv run python common/selftest/selftest.py
 uv run python common/selftest/selftest.py --slurm --dry-run
 ```
 

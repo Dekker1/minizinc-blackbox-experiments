@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import os
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -47,6 +46,7 @@ from pathlib import Path
 from mzn_bench import Configuration
 
 from common import bench, solvers
+from common.bench import RunSet
 
 HERE = Path(__file__).resolve().parent
 MODELS_DIR = HERE / "models"
@@ -176,15 +176,6 @@ LONG = {
     "cpsat-free": [("free-16", "table"), ("free-16", "table-bb")],
 }
 
-# (instance, model) cells per configuration.
-Cells = dict[str, list[tuple[str, str]]]
-
-
-@dataclass(frozen=True)
-class RunSet:
-    cells: Cells
-    timeout_s: int
-
 
 def family(instance: str) -> str:
     """The family of an instance name: PSPLIB-derived names start with j30."""
@@ -227,24 +218,6 @@ def model_key(model_field: str) -> str:
     raise KeyError(f"no model {name}")
 
 
-def gaps(sets: dict[str, RunSet], done: set[tuple[str, str, str, int]]) -> dict[str, RunSet]:
-    """The cells of `sets` not in `done`, as run sets of the same names.
-
-    `done` holds (instance, model key, configuration, time limit) of the
-    imported runs.
-    """
-    out = {}
-    for name, spec in sets.items():
-        cells = {
-            s: [(i, m) for i, m in rows if (i, m, s, spec.timeout_s) not in done]
-            for s, rows in spec.cells.items()
-        }
-        cells = {s: rows for s, rows in cells.items() if rows}
-        if cells:
-            out[name] = RunSet(cells, spec.timeout_s)
-    return out
-
-
 def restrict(sets: dict[str, RunSet], only: list[str] | None, fam: str | None) -> dict[str, RunSet]:
     """The cells of `sets` of the configurations in `only` and the family `fam`.
 
@@ -263,11 +236,16 @@ def restrict(sets: dict[str, RunSet], only: list[str] | None, fam: str | None) -
     return out
 
 
+# With this set, the library prints its call counts on stderr when it unloads.
+# The solver's shim sets it, so a SLURM task does not depend on its environment.
+STATS_ENV = {"ENERGY_BB_STATS": "1"}
+
+
 def configuration(name: str, fam: str, run_dir: Path) -> Configuration:
     s = SETTINGS[name]
     return Configuration(
         name=name,
-        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB),
+        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=STATS_ENV),
         free_search=s.free,
         other_flags=dict(s.flags),
         extra_model_files=[MODELS_DIR / SEARCHES[s.search][fam]],
@@ -285,8 +263,6 @@ def run(
     data=data_file,
 ) -> None:
     """One mzn-bench run per family and configuration, in out_dir/<family>/<configuration>/."""
-    # The library reports its call counts on stderr when it unloads.
-    os.environ["ENERGY_BB_STATS"] = "1"
     for setting, cells in spec.cells.items():
         for fam in FAMILIES:
             rows = [(i, m) for i, m in cells if family(i) == fam]
@@ -317,10 +293,7 @@ def main() -> None:
     )
     sets = run_sets()
     p.add_argument("run_set", choices=[*sets, "all", "gaps"])
-    p.add_argument("--name", required=True, help="results go to results/<name>/<run set>/")
-    p.add_argument("--slurm", action="store_true")
-    p.add_argument("--jobs", type=int, default=1, help="local runs at a time")
-    p.add_argument("--dry-run", action="store_true")
+    bench.add_run_arguments(p)
     p.add_argument(
         "--only",
         nargs="+",
@@ -337,7 +310,7 @@ def main() -> None:
         done = study.done()
         if not done:
             raise SystemExit(f"no imported runs in {study.RECORDS}: run study.py first")
-        todo = gaps(sets, done)
+        todo = bench.gaps(sets, done)
     else:
         todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
     todo = restrict(todo, args.only, args.family)

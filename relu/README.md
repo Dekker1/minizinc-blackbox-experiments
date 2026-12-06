@@ -215,7 +215,7 @@ The instances are committed, and the check regenerates them and compares
 them with the committed files:
 
 ```sh
-uv run python relu/instances/generate.py --check   # about 30 s
+uv run python relu/instances/generate.py --check
 ```
 
 ## Configurations
@@ -225,7 +225,7 @@ uv run python relu/instances/generate.py --check   # about 30 s
 | run set | instances | cells | limit |
 |---------|-----------|-------|-------|
 | `main` | the 15 | every cell of `CELLS` | 50 s |
-| `long` | the study's decisive pairs | 31 | 300 s |
+| `long` | the study's decisive pairs | every cell of `LONG` | 300 s |
 
 A configuration is a solver with the step search (`-step`) or with free
 search (`-free`). Each configuration runs the following models:
@@ -253,23 +253,24 @@ decomposition of h32x3 over seven steps, stays far below that cap.
 
 ### Runs reused from the study
 
-The study already ran 280 of this grid's runs in campaign 1 (at 50 s) and
-the 31 `long` runs in its second pass (at 300 s). They ran on the same
+The study already ran much of the `main` run set in campaign 1 (at 50 s)
+and all of the `long` run set in its second pass (at 300 s). They ran on the same
 machine with the stack pinned in `software/`: MiniZinc 2.11.0, Chuffed
 0.14.0 and the Huub and CP-SAT proofs of concept. For Gecode, the study used
 6.6.1, whereas `software/` pins 6.6.2 (none of the remaining runs use
 Gecode). The two versions explore the same search trees here. In the
-cross-check, the 49 Gecode runs that finish under both have the same nodes,
-failures and solutions, and the 50th times out under both. The study's runs
+cross-check, every Gecode run that finishes under one finishes under the
+other, with the same nodes, failures and solutions. The study's runs
 are imported rather than repeated. For every file a record names, `study.py`
 checks that the study's copy still has the digest recorded at run time. It
 also checks that each model matches this experiment's copy (apart from
 comments, layout and the line naming the blackbox library) and that each
 network and instance file is identical. For the blackbox library, it checks
-that the binary was built after its sources last changed and that the
-sources match ours apart from comments and layout.
+that the binary was built after its sources last changed, and that the
+sources are, apart from comments and layout, the ones this experiment's
+blackbox started from (`study.py` records their digests).
 
-`bench.py gaps` runs the remaining 305 runs, all in `main`:
+`bench.py gaps` runs the rest, all in `main`:
 
 - Chuffed's step search with bb-linear, and its free search with bb-interval
   and bb-linear (the study ran only the extremes there);
@@ -277,7 +278,7 @@ sources match ours apart from comments and layout.
   value on 10 of the 15 instances);
 - CP-SAT likewise (it ran dec-qmax, dec-bigm and value on the same 10).
 
-These 305 runs used the same machine on 4 December 2026, four at a time, and
+These runs used the same machine on 4 December 2026, four at a time, and
 started once the load average had dropped below 6 (5.8 at the start).
 
 The analysis joins the two sets, and its `source` column records where each

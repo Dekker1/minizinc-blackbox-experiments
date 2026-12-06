@@ -45,7 +45,9 @@ separates variants on the partridge family, where little is proved; PAR2
 (time if solved, twice the limit otherwise); search effort per second
 (nodes for Gecode and Chuffed, failures for Huub and CP-SAT); and the
 geometric-mean speed-up and effort ratio on the instances both solved. Times
-are mzn-bench's wall time, compilation included.
+are mzn-bench's wall time, compilation included. PAR2, the best-variant
+pick and the ratios come from common.metrics; times are floored at 0.01 s
+and effort at 1 before a ratio or a rate is taken.
 
 The long run set has the study's decisive pairs, rerun at 300 s where one
 side did not finish within 60 s (a side that finished was not rerun, since
@@ -53,7 +55,7 @@ its result cannot change), and the partridge family at 300 s.
 
 Output, in packing/results/<name>/:
 
-    collected.csv    one row per run, the collector's columns plus run_set and model_key
+    collected.csv    one row per run, the collector's columns plus model_key and source
     summary.csv      best against best
     pairs.csv        every blackbox variant against the variant it extends
     long.csv         the 300 s decisive pairs
@@ -74,7 +76,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from common import collect
+from common import collect, metrics
 from packing import bench, study, validate
 
 SOLVERS = {"gecode": "Gecode", "chuffed": "Chuffed", "huub": "Huub", "cpsat": "CP-SAT"}
@@ -82,6 +84,9 @@ FAMILY_NAMES = {"sq": "squares", "rect": "rectangles", "partridge": "partridge"}
 
 # Invalid solutions from a known solver bug, by (instance, model, configuration).
 KNOWN_INVALID: dict[tuple[str, str, str], str] = {}
+
+# The limit of the long run set; a run at another limit is marked in long.tex.
+LONG_LIMIT_S = bench.run_sets()["long"].timeout_s
 
 # The models of the partridge table, in column order.
 PARTRIDGE_MODELS = [
@@ -106,34 +111,19 @@ def load(results: Path, imported: Path | None = study.RECORDS) -> pd.DataFrame:
     A run this campaign made replaces the imported run of the same instance,
     model, configuration and limit.
     """
-    sets = bench.run_sets()
-    tables = []
-    for record in sorted(results.glob("**/run.json")):
-        run_dir = record.parent
-        run_set = run_dir.relative_to(results).parts[0]
-        t = collect.collect(run_dir, validator=validate.validate)
-        t["run_set"] = run_set
-        t["model_key"] = t["model"].map(bench.model_key)
-        t["limit_s"] = sets[run_set].timeout_s
-        t["source"] = results.name
-        tables.append(t)
-    if imported is not None:
-        old = study.load(imported)
-        if not old.empty:
-            if tables:
-                new = pd.concat(tables, ignore_index=True)
-                key = ["problem", "model_key", "configuration", "limit_s"]
-                cells = set(new[key].itertuples(index=False, name=None))
-                old = old[[k not in cells for k in old[key].itertuples(index=False, name=None)]]
-            tables.append(old)
-    if not tables:
+    new = collect.collect_tree(results, validator=validate.validate)
+    if not new.empty:
+        new["model_key"] = new["model"].map(bench.model_key)
+        new["source"] = results.name
+    old = study.load(imported) if imported is not None else pd.DataFrame()
+    table = collect.merge_imported(new, old, ["problem", "model_key", "configuration", "limit_s"])
+    if table.empty:
         raise SystemExit(f"no run sets under {results} and no imported runs")
-    table = pd.concat(tables, ignore_index=True)
     table["solver_name"] = table["configuration"].str.split("-").str[0]
     table["free"] = table["configuration"].str.endswith("-free")
     table["family"] = table["problem"].map(bench.family)
-    table["solved"] = table["outcome"] == "solved"
-    table["par2"] = np.where(table["solved"], table["time_s"], 2 * table["limit_s"])
+    table["solved"] = metrics.solved(table["outcome"])
+    table["par2"] = metrics.par2(table["time_s"], table["solved"], table["limit_s"])
     best = best_known(table)
     optimisation = table["family"] != "rect"
     table["best_found"] = np.where(
@@ -201,19 +191,18 @@ def problems(table: pd.DataFrame) -> tuple[list[str], list[str]]:
 # ---------------------------------------------------------------------------
 
 
-def geomean(x: pd.Series) -> float:
-    x = x[(x > 0) & np.isfinite(x)]
-    return float(np.exp(np.log(x).mean())) if len(x) else float("nan")
-
-
 def variant_stats(runs: pd.DataFrame) -> dict:
-    rate = runs["effort"].astype(float) / runs["time_s"].astype(float)
+    """The rate is effort per second, with both floored as in a ratio (common.metrics)."""
+    rate = [
+        max(float(e), metrics.EFFORT_FLOOR) / max(float(t), metrics.TIME_FLOOR_S)
+        for e, t in zip(runs["effort"], runs["time_s"], strict=True)
+    ]
     return {
         "instances": runs["problem"].nunique(),
         "solved": int(runs["solved"].sum()),
         "best_found": int(runs["best_found"].sum()),
         "par2": float(runs["par2"].mean()),
-        "rate": geomean(rate),
+        "rate": metrics.geomean(rate),
     }
 
 
@@ -223,8 +212,8 @@ def compare(a: pd.DataFrame, b: pd.DataFrame) -> dict:
     both = both[both["solved_a"] & both["solved_b"]]
     return {
         "both_solved": len(both),
-        "speedup": geomean(both["time_s_a"] / both["time_s_b"]),
-        "effort_ratio": geomean(both["effort_a"].astype(float) / both["effort_b"].astype(float)),
+        "speedup": metrics.time_ratio(both["time_s_a"], both["time_s_b"]),
+        "effort_ratio": metrics.effort_ratio(both["effort_a"], both["effort_b"]),
     }
 
 
@@ -234,16 +223,10 @@ def runs_of(runs: pd.DataFrame, variant: tuple[str, str]) -> pd.DataFrame:
 
 
 def best_variant(runs: pd.DataFrame, models: list[str]) -> tuple[str, str] | None:
-    """The (model, configuration) that solves the most, then finds the best side
-    most often, then has the lower PAR2."""
-    pool = runs[runs["model_key"].isin(models)]
-    if pool.empty:
-        return None
-    score = pool.groupby(["model_key", "configuration"]).agg(
-        solved=("solved", "sum"), best=("best_found", "sum"), par2=("par2", "mean")
+    """The (model, configuration) among `models` that common.metrics.best_variant picks."""
+    return metrics.best_variant(
+        runs[runs["model_key"].isin(models)], ["model_key", "configuration"]
     )
-    score = score.sort_values(["solved", "best", "par2"], ascending=[False, False, True])
-    return score.index[0]
 
 
 def common_runs(runs: pd.DataFrame) -> pd.DataFrame:
@@ -326,13 +309,11 @@ def long(table: pd.DataFrame) -> pd.DataFrame:
             row = {"configuration": config, "problem": problem}
             for model in bench.STRIP:
                 run = runs_of(rerun[rerun["problem"] == problem], (model, config))
-                at = 300
-                if run.empty:  # finished within 60 s, so not rerun
+                if run.empty:  # finished within the main limit, so not rerun
                     run = runs_of(main[main["problem"] == problem], (model, config))
-                    at = 60
                 r = run.iloc[0] if len(run) else None
                 row |= {
-                    f"{model}_limit_s": at,
+                    f"{model}_limit_s": r["limit_s"] if r is not None else None,
                     f"{model}_solved": bool(r["solved"]) if r is not None else None,
                     f"{model}_time_s": r["time_s"] if r is not None else None,
                     f"{model}_status": r["status"] if r is not None else None,
@@ -458,7 +439,7 @@ def long_tex(t: pd.DataFrame) -> str:
         solved = r.get(f"{model}_solved")
         if solved is None or pd.isna(solved):
             return "--"
-        mark = "" if r[f"{model}_limit_s"] == 300 else "$^*$"
+        mark = "" if r[f"{model}_limit_s"] == LONG_LIMIT_S else "$^*$"
         if solved:
             return f"{r[f'{model}_time_s']:.1f}\\,s{mark}"
         return "t/o" + mark

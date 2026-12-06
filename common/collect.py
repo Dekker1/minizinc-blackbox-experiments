@@ -17,6 +17,7 @@ name, which is checked against the mapping.
 The table's columns:
 
 - problem, model, data_file, row, configuration, solver, task
+- run_set, limit_s: from run.json (run_set only when bench.py recorded one)
 - status (MiniZinc's), objective, method, time_s (mzn-bench's wall time for
   the whole run, compilation included), flat_time_s, solve_time_s
 - solved_within_limit: the run proved its answer (optimum, unsatisfiable, or
@@ -32,6 +33,8 @@ The table's columns:
 - optimum_conflict: True when two configurations claim different optima for
   the same instance, which means one of them is wrong
 - any extra columns the experiment's stderr parser returns
+- trace, with keep_solutions: (time, solution) for every solution, in order,
+  where solution holds the output variables as mzn-bench recorded them
 """
 
 from __future__ import annotations
@@ -111,7 +114,9 @@ def collect(
     run_dir: Path,
     validator: Validator | None = None,
     stderr_parser: StderrParser | None = None,
+    keep_solutions: bool = False,
 ) -> pd.DataFrame:
+    """One run set's table, one row per (instance, configuration)."""
     run_dir = run_dir.resolve()
     record = json.loads((run_dir / RUN_RECORD).read_text())
     names: list[str] = record["configurations"]
@@ -135,6 +140,8 @@ def collect(
                 "configuration": name,
                 "solver": solver_id,
                 "task": task,
+                "run_set": record.get("run_set"),
+                "limit_s": limit_s,
             }
             stats_path = Path(f"{stem}_stats.yml")
             err_path = Path(f"{stem}_err.txt")
@@ -162,6 +169,8 @@ def collect(
                 "failures": (stats or {}).get("failures"),
                 "error": (stats or {}).get("error") or (stats or {}).get("_unreadable"),
             }
+            if keep_solutions:
+                out["trace"] = [(sol.get("time"), sol["solution"]) for sol in with_solution]
             effort_key = EFFORT_STATISTIC.get(solver_id or "")
             out["effort"] = out.get(effort_key) if effort_key else None
             if err_path.exists():
@@ -219,30 +228,21 @@ def collect(
     return table
 
 
-def rerun_instances(table: pd.DataFrame, pairs: list[tuple[str, str]]) -> pd.DataFrame:
-    """The instances to run again at a longer limit.
+def collect_tree(root: Path, pattern: str = "**/run.json", **kwargs) -> pd.DataFrame:
+    """Every run set under `root` whose run.json matches `pattern`, as one table.
 
-    For each (plain, blackbox) pair of configurations, an instance is selected
-    when one side reached the limit (outcome "limit") and the other did not
-    fail outright, so the pair is compared at the longer limit as well. Both
-    sides are rerun. Returns problem, model and data_file, ready to write as an
-    instance list.
+    The keyword arguments go to `collect`. An empty table when nothing matches.
     """
-    keep = set()
-    by_key = table.set_index(["row", "configuration"])
-    for row in table["row"].unique():
-        for plain, blackbox in pairs:
-            try:
-                a = by_key.loc[(row, plain), "outcome"]
-                b = by_key.loc[(row, blackbox), "outcome"]
-            except KeyError:
-                continue
-            if "limit" in (a, b) and not {a, b} & {"error", "invalid", "missing"}:
-                keep.add(row)
-    selected = table[table["row"].isin(keep)].drop_duplicates("row").sort_values("row")
-    return selected[["problem", "model", "data_file"]].reset_index(drop=True)
+    tables = [collect(record.parent, **kwargs) for record in sorted(root.glob(pattern))]
+    return pd.concat(tables, ignore_index=True) if tables else pd.DataFrame()
 
 
-def write_instance_list(rows: pd.DataFrame, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    rows.to_csv(path, index=False, quoting=csv.QUOTE_ALL, lineterminator="\n")
+def merge_imported(new: pd.DataFrame, old: pd.DataFrame, key: list[str]) -> pd.DataFrame:
+    """New runs, and the imported runs of every cell (`key`) the new runs lack."""
+    if old.empty:
+        return new
+    if new.empty:
+        return old
+    cells = set(new[key].itertuples(index=False, name=None))
+    old = old[[k not in cells for k in old[key].itertuples(index=False, name=None)]]
+    return pd.concat([new, old], ignore_index=True)

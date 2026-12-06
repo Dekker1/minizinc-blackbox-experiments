@@ -32,10 +32,10 @@ pair, and for every solver and run set:
 
 For each comparison: instances solved within the limit, PAR2 (time if solved,
 twice the limit otherwise), the geometric-mean speed-up and effort ratio on
-the instances both solved, and the median and largest peak memory. A run
-that exceeds the memory cap counts as unsolved. Times are
-mzn-bench's wall time, compilation included: a table model pays for its table
-while it compiles.
+the instances both solved (as common.metrics defines them), and the median
+and largest peak memory. A run that exceeds the memory cap counts as
+unsolved, and the script lists it. Times are mzn-bench's wall time,
+compilation included: a table model pays for its table while it compiles.
 
 The ablation compares the coarse blueprint (run set coarse) with the exact one
 (the same instances and limit in run set ari18r). The LNS run set reports the
@@ -71,7 +71,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from common import collect
+from common import collect, metrics
 from transitions import bench, study, validate
 
 FAMILIES = ["ari18r", "ari15", "sine"]
@@ -87,39 +87,38 @@ FAMILY_LABELS = {"ari18r": "IGP-18", "ari15": "IGP-15", "sine": "Sine"}
 
 
 def load(results: Path, imported: Path | None = study.RECORDS) -> pd.DataFrame:
-    """Every run under results/ (any depth), with the study's imported runs.
+    """Every run under results/<run set>/ (any depth), with the study's imported runs.
 
     A run this campaign made replaces the imported run of the same instance,
     model, configuration and limit.
     """
-    sets = bench.run_sets()
     tables = []
-    for record in sorted(results.glob("**/run.json")):
-        run_dir = record.parent
-        run_set = run_dir.relative_to(results).parts[0]
-        t = collect.collect(run_dir, validator=validate.validate)
-        t["run_set"] = run_set
-        t["model_key"] = t["model"].map(bench.model_key)
-        t["limit_s"] = sets[run_set].timeout_s
-        t["source"] = results.name
-        tables.append(t)
-    if imported is not None:
-        old = study.load(imported)
-        if not old.empty:
-            if tables:
-                new = pd.concat(tables, ignore_index=True)
-                key = ["problem", "model_key", "configuration", "limit_s"]
-                cells = set(new[key].itertuples(index=False, name=None))
-                old = old[[k not in cells for k in old[key].itertuples(index=False, name=None)]]
-            tables.append(old)
-    if not tables:
+    for run_set in sorted(bench.run_sets()):
+        t = collect.collect_tree(results / run_set, validator=validate.validate)
+        if not t.empty:
+            # run.json names the mzn-bench run: the run set, or <run set>-<setting>.
+            t["run_set"] = run_set
+            t["model_key"] = t["model"].map(bench.model_key)
+            t["source"] = results.name
+            tables.append(t)
+    new = pd.concat(tables, ignore_index=True) if tables else pd.DataFrame()
+    old = study.load(imported) if imported is not None else pd.DataFrame()
+    table = collect.merge_imported(new, old, ["problem", "model_key", "configuration", "limit_s"])
+    if table.empty:
         raise SystemExit(f"no run sets under {results} and no imported runs")
-    table = pd.concat(tables, ignore_index=True)
     table["solver_name"] = table["configuration"].str.split("-").str[0]
     table["family"] = table["problem"].str.split("-").str[0]
-    table["solved"] = table["outcome"] == "solved"
-    table["par2"] = np.where(table["solved"], table["time_s"], 2 * table["limit_s"])
+    table["solved"] = metrics.solved(table["outcome"])
+    table["par2"] = metrics.par2(table["time_s"], table["solved"], table["limit_s"])
     return table
+
+
+def memouts(table: pd.DataFrame) -> list[str]:
+    """The runs stopped at the memory cap. They count as unsolved, and are listed."""
+    return [
+        f"{r.run_set}/{r.problem}/{r.model_key}/{r.configuration}: memout"
+        for r in table[table["outcome"] == "memout"].itertuples()
+    ]
 
 
 def problems(table: pd.DataFrame) -> list[str]:
@@ -153,11 +152,6 @@ def problems(table: pd.DataFrame) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def geomean(x: pd.Series) -> float:
-    x = x[(x > 0) & np.isfinite(x)]
-    return float(np.exp(np.log(x).mean())) if len(x) else float("nan")
-
-
 def variant_stats(runs: pd.DataFrame) -> dict:
     return {
         "solved": int(runs["solved"].sum()),
@@ -173,21 +167,16 @@ def compare(a: pd.DataFrame, b: pd.DataFrame) -> dict:
     both = both[both["solved_a"] & both["solved_b"]]
     return {
         "both_solved": len(both),
-        "speedup": geomean(both["time_s_a"] / both["time_s_b"]),
-        "effort_ratio": geomean(both["effort_a"].astype(float) / both["effort_b"].astype(float)),
+        "speedup": metrics.time_ratio(both["time_s_a"], both["time_s_b"]),
+        "effort_ratio": metrics.effort_ratio(both["effort_a"], both["effort_b"]),
     }
 
 
 def best_variant(runs: pd.DataFrame, models: list[str]) -> tuple[str, str] | None:
-    """The (model, configuration) that solves the most, ties broken by lower PAR2."""
-    pool = runs[runs["model_key"].isin(models)]
-    if pool.empty:
-        return None
-    score = pool.groupby(["model_key", "configuration"]).agg(
-        solved=("solved", "sum"), par2=("par2", "mean")
+    """The (model, configuration) among `models` that solves the most, ties broken by lower PAR2."""
+    return metrics.best_variant(
+        runs[runs["model_key"].isin(models)], ["model_key", "configuration"]
     )
-    score = score.sort_values(["solved", "par2"], ascending=[False, True])
-    return score.index[0]
 
 
 def runs_of(runs: pd.DataFrame, variant: tuple[str, str]) -> pd.DataFrame:
@@ -292,18 +281,18 @@ def long(table: pd.DataFrame) -> pd.DataFrame:
         for problem in sorted(mine["problem"].unique()):
             row = {"configuration": config, "problem": problem}
             for side, model in (("plain", plain), ("bb", bb)):
-                run, at = mine[(mine["problem"] == problem) & (mine["model_key"] == model)], 300
+                run = mine[(mine["problem"] == problem) & (mine["model_key"] == model)]
                 if run.empty:
                     family = problem.split("-")[0]
                     main = table[(table["run_set"] == family) & (table["problem"] == problem)]
-                    run, at = runs_of(main, (model, config)), 60
+                    run = runs_of(main, (model, config))
                     if run.empty or not run["solved"].iloc[0]:
                         row = None
                         break
                 r = run.iloc[0]
                 row |= {
                     f"{side}_model": model,
-                    f"{side}_limit_s": at,
+                    f"{side}_limit_s": int(r["limit_s"]),
                     f"{side}_solved": bool(r["solved"]),
                     f"{side}_time_s": r["time_s"],
                     f"{side}_objective": r["objective"],
@@ -590,6 +579,8 @@ def main() -> None:
             (args.report / "long.tex").write_text(long_tex(lg))
         print(f"wrote the tables and figure to {args.report}")
 
+    for line in memouts(table):
+        print(f"note: {line}")
     for line in found:
         print(f"FAIL {line}", file=sys.stderr)
     if found:

@@ -46,6 +46,7 @@ from pathlib import Path
 from mzn_bench import Configuration
 
 from common import bench, solvers
+from common.bench import Cells, RunSet
 
 HERE = Path(__file__).resolve().parent
 MODELS_DIR = HERE / "models"
@@ -90,9 +91,6 @@ SETTINGS = {
     "cpsat": Setting(solvers.CPSAT),
     "cpsat-free": Setting(solvers.CPSAT, free=True),
 }
-
-# (instance, model) cells per configuration.
-Cells = dict[str, list[tuple[str, str]]]
 
 SQ = {n: f"sq-n{n}" for n in range(2, 36)}
 PARTRIDGE = [f"partridge-n{n}" for n in (8, 9, 10)]
@@ -205,12 +203,6 @@ LONG: Cells = {
 }
 
 
-@dataclass(frozen=True)
-class RunSet:
-    cells: Cells
-    timeout_s: int
-
-
 def family(instance: str) -> str:
     return instance.split("-n")[0]
 
@@ -244,24 +236,6 @@ def model_key(model_field: str) -> str:
     if key not in MODELS:
         raise KeyError(f"no model {key}")
     return key
-
-
-def gaps(sets: dict[str, RunSet], done: set[tuple[str, str, str, int]]) -> dict[str, RunSet]:
-    """The cells of `sets` not in `done`, as run sets of the same names.
-
-    `done` holds (instance, model key, configuration, time limit) of the
-    imported runs.
-    """
-    out = {}
-    for name, spec in sets.items():
-        cells = {
-            s: [(i, m) for i, m in rows if (i, m, s, spec.timeout_s) not in done]
-            for s, rows in spec.cells.items()
-        }
-        cells = {s: rows for s, rows in cells.items() if rows}
-        if cells:
-            out[name] = RunSet(cells, spec.timeout_s)
-    return out
 
 
 def configuration(name: str, search: str, run_dir: Path) -> Configuration:
@@ -322,10 +296,7 @@ def main() -> None:
     )
     sets = run_sets()
     p.add_argument("run_set", choices=[*sets, "all", "gaps"])
-    p.add_argument("--name", required=True, help="results go to results/<name>/<run set>/")
-    p.add_argument("--slurm", action="store_true")
-    p.add_argument("--jobs", type=int, default=1, help="local runs at a time")
-    p.add_argument("--dry-run", action="store_true")
+    bench.add_run_arguments(p)
     args = p.parse_args()
 
     if args.run_set == "gaps":
@@ -334,7 +305,7 @@ def main() -> None:
         done = study.done()
         if not done:
             raise SystemExit(f"no imported runs in {study.RECORDS}: run study.py first")
-        todo = gaps(sets, done)
+        todo = bench.gaps(sets, done)
     else:
         todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a small run set through the whole harness and check what comes out.
 
-    uv run python common/selftest/selftest.py             # locally, 2 runs at a time
+    uv run python common/selftest/selftest.py
     uv run python common/selftest/selftest.py --slurm --dry-run
 
 Golomb rulers with 5, 8 and 11 marks, on the four pinned solvers through the

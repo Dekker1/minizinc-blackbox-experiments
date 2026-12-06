@@ -9,7 +9,9 @@
 - the validator accepts optimal solutions and rejects broken ones;
 - the run sets name existing instances, models and searches;
 - the analysis flags conflicting optima, lists a known solver bug instead
-  of failing on it, and picks the best variant as documented;
+  of failing on it, picks the best variant as documented, floors a run with
+  no effort, and takes each long run's limit from the run;
+- bench.py passes the library's call counter switch through the solver shim;
 - the installed Huub has the fix for the diffn bug of Huub 100.1.0;
 - the study import ignores only what cannot move a result, maps the study's
   names to this experiment's, and the gaps are the rest.
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -29,7 +32,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from common import bench as common_bench
 from common import solvers
+from common import study as common_study
 from energy import analysis, bench, study, validate
 from energy.instances import generate
 
@@ -310,6 +315,48 @@ def test_best_known_prefers_a_proved_optimum_and_ignores_invalid_runs():
     assert analysis.best_known(t) == {"a": 23, "b": 68}
 
 
+def test_ratios_and_rates_floor_a_run_with_no_effort():
+    """CP-SAT proves some instances at the root with 0 failures (common.metrics floors)."""
+    t = _runs(
+        [
+            ("a", "table", "cpsat-free", "OPTIMAL_SOLUTION", 9, True, 4.0),
+            ("a", "table-bb", "cpsat-free", "OPTIMAL_SOLUTION", 9, True, 2.0),
+        ]
+    )
+    t["effort"] = [500, 0]
+    t["best_found"] = True
+    a, b = t.iloc[[0]], t.iloc[[1]]
+    assert analysis.compare(a, b) == {
+        "both_solved": 1,
+        "speedup": pytest.approx(2.0),
+        "effort_ratio": pytest.approx(500.0),
+    }
+    assert analysis.variant_stats(b)["rate"] == pytest.approx(0.5)
+
+
+def test_long_takes_each_limit_from_its_run():
+    t = _runs(
+        [
+            ("free-12", "table", "gecode-pos", "SATISFIED", 70, False, 400.0),
+            ("free-12", "table-bb", "gecode-pos", "OPTIMAL_SOLUTION", 60, True, 30.0),
+        ]
+    )
+    t["run_set"] = ["long", "main"]
+    t["limit_s"] = [400, 45]
+    row = analysis.long(t).set_index(["configuration", "problem"]).loc[("gecode-pos", "free-12")]
+    assert (row["table_limit_s"], row["table-bb_limit_s"]) == (400, 45)
+
+
+def test_bench_sets_the_call_counter_in_the_solver_shim(tmp_path, monkeypatch):
+    monkeypatch.delenv("ENERGY_BB_STATS", raising=False)
+    try:
+        bench.configuration("chuffed-free", "pack", tmp_path)
+    except (LookupError, FileNotFoundError) as e:
+        pytest.skip(f"pinned solvers missing: {e}")
+    assert "ENERGY_BB_STATS=1 " in (tmp_path / "solvers" / "chuffed-free.sh").read_text()
+    assert "ENERGY_BB_STATS" not in os.environ
+
+
 def test_bb_calls_reads_the_library_counter():
     tail = "x\nenergy_bb calls=101 rounds=101 windows=1752 tight=970\n"
     assert analysis.bb_calls(tail) == {"bb_calls": 101}
@@ -328,20 +375,19 @@ def test_study_import_ignores_only_comments_layout_and_the_library_path(tmp_path
         "predicate energy_resource(list of var int: vs) :: blackbox_dll(\n"
         "    energy_bb_lib,\n    energy_blackbox_args(),\n);\n"
     )
-    assert study._model_text(theirs) == study._model_text(mine)
+    assert common_study.model_text(theirs) == common_study.model_text(mine)
     mine.write_text(
         mine.read_text().replace("energy_blackbox_args()", 'energy_blackbox_args() ++ ["weak"]')
     )
-    assert study._model_text(theirs) != study._model_text(mine)
+    assert common_study.model_text(theirs) != common_study.model_text(mine)
 
 
-def test_study_import_compares_library_sources_without_comments(tmp_path):
-    a, b = tmp_path / "a.cpp", tmp_path / "b.cpp"
-    a.write_text("int f(int /*unused*/) {  // one\n  return 1;\n}\n")
-    b.write_text("// header\nint f(int) {\n  return 1;  // two\n}\n")
-    assert study._code_text(a) == study._code_text(b)
-    b.write_text(b.read_text().replace("return 1", "return 2"))
-    assert study._code_text(a) != study._code_text(b)
+def test_study_library_has_the_recorded_source_digest():
+    lib = common_study.DEFAULT_SOURCE / study.STUDY_DIR / "blackbox" / "lib"
+    libs = sorted(lib.glob("*energy_bb*")) if lib.exists() else []
+    if not libs:
+        pytest.skip(f"no study library under {lib}")
+    assert study.check_library(libs[0]) == []
 
 
 def _record(solver: str, config: str, search: str, model: str, flags: list[str]) -> dict:
@@ -399,7 +445,7 @@ def test_study_names_map_to_this_experiment(solver, config, search, model, flags
 def test_gaps_are_the_grid_without_the_imported_runs():
     sets = bench.run_sets()
     done = {("free-9", "table", "huub-pos", 60), ("free-9", "table", "huub-pos", 300)}
-    gaps = bench.gaps(sets, done)
+    gaps = common_bench.gaps(sets, done)
     main = gaps["main"].cells
     assert ("free-9", "table") not in main["huub-pos"]
     assert ("free-10", "table") in main["huub-pos"]

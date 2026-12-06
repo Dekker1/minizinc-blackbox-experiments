@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-check every model and solver on small instances, through the campaign's own path.
 
-    uv run python packing/crosscheck.py            # 6 runs at a time
+    uv run python packing/crosscheck.py
 
 Two run sets go through bench.py's configurations, common/bench.py and the
 collector, exactly as a campaign run set does:

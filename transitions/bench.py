@@ -15,7 +15,7 @@ The first five are each one mzn-bench run (instances x configurations).
     lns       the 2 ari18r instances with wide windows
                           x {table, pwl, bb-pwl}            x gecode-lns  60 s
     coarse    4 ari18r instances x {bb-pwl-coarse}          x LCG     60 s
-    long      42 (instance, model) cells over four settings          300 s
+        long      (instance, model) cells over four settings             300 s
 
 The long run set is the showcase study's second pass (LONG below): the
 like-for-like pairs gecode-fixed table and pwl against bb-pwl, chuffed-fixed
@@ -55,10 +55,12 @@ import json
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
+from typing import NamedTuple
 
 from mzn_bench import Configuration
 
 from common import bench, solvers
+from common.bench import RunSet
 
 HERE = Path(__file__).resolve().parent
 MODELS_DIR = HERE / "models"
@@ -171,30 +173,33 @@ LONG_PAIRS = [
 ]
 
 
-@dataclass(frozen=True)
-class RunSet:
-    instances: list[str]
-    models: list[str]
+def grid(instances: list[str], models: list[str], settings: list[str]) -> bench.Cells:
+    """Every instance with every model, for each setting."""
+    rows = [(i, m) for i in instances for m in models]
+    return {s: list(rows) for s in settings}
+
+
+class MznRun(NamedTuple):
+    """One mzn-bench run: every row with every setting."""
+
+    rows: list[tuple[str, str]]
     settings: list[str]
-    timeout_s: int
-    # Explicit (instance, model) rows instead of instances x models.
-    rows: list[tuple[str, str]] | None = None
-    # Explicit rows per setting, instead of the same rows for every setting.
-    cells: dict[str, list[tuple[str, str]]] | None = None
+    models: list[str]  # recorded in run.json: the run set's models, or none when split
 
-    def rows_of(self, setting: str) -> list[tuple[str, str]]:
-        if self.cells is not None:
-            return self.cells.get(setting, [])
-        return self.rows or [(i, m) for i in self.instances for m in self.models]
 
-    def split(self, name: str) -> dict[str, RunSet]:
-        """The mzn-bench runs of this run set: itself, or one per setting if its cells differ."""
-        if self.cells is None:
-            return {name: self}
-        return {
-            f"{name}/{s}": RunSet(sorted({i for i, _ in rows}), [], [s], self.timeout_s, list(rows))
-            for s, rows in self.cells.items()
-        }
+def mzn_runs(name: str, spec: RunSet, split: bool = False) -> dict[str, MznRun]:
+    """The mzn-bench runs of a run set, by name.
+
+    mzn-bench crosses every instance row with every configuration, so a run
+    set whose settings all have the same rows is one mzn-bench run, named
+    after the run set. Otherwise, or with `split`, each setting is a run of
+    its own, named <run set>/<setting>.
+    """
+    rows = list(spec.cells.values())
+    if not split and all(r == rows[0] for r in rows):
+        models = list(dict.fromkeys(m for _, m in rows[0]))
+        return {name: MznRun(rows[0], list(spec.cells), models)}
+    return {f"{name}/{s}": MznRun(r, [s], []) for s, r in spec.cells.items()}
 
 
 def suite_instances(family: str) -> list[str]:
@@ -210,18 +215,12 @@ def run_sets() -> dict[str, RunSet]:
     # beta = 0: the widest windows (the fourth field of the raw name).
     wide = [name for name in ari18r if name.split("-")[1].split("_")[3] == "0"]
     return {
-        "ari18r": RunSet(ari18r, IGP_MODELS, MAIN, 60),
-        "ari15": RunSet(suite_instances("ari15"), IGP_MODELS, MAIN, 20),
-        "sine": RunSet(suite_instances("sine"), SINE_MODELS, MAIN, 60),
-        "lns": RunSet(wide, IGP_MODELS, ["gecode-lns"], 60),
-        "coarse": RunSet(sel["coarse"], ["bb-pwl-coarse"], LCG, 60),
-        "long": RunSet(
-            sorted({i for rows in LONG.values() for i, _ in rows}),
-            sorted({m for rows in LONG.values() for _, m in rows}),
-            list(LONG),
-            300,
-            cells=LONG,
-        ),
+        "ari18r": RunSet(grid(ari18r, IGP_MODELS, MAIN), 60),
+        "ari15": RunSet(grid(suite_instances("ari15"), IGP_MODELS, MAIN), 20),
+        "sine": RunSet(grid(suite_instances("sine"), SINE_MODELS, MAIN), 60),
+        "lns": RunSet(grid(wide, IGP_MODELS, ["gecode-lns"]), 60),
+        "coarse": RunSet(grid(sel["coarse"], ["bb-pwl-coarse"], LCG), 60),
+        "long": RunSet(LONG, 300),
     }
 
 
@@ -241,29 +240,6 @@ def write_instance_list(rows: list[tuple[str, str]], path: Path, directory=insta
             model = ":".join(str(HERE / f) for f in m.files)
             data = f"{stem}.dzn:{stem}{m.data}"
             w.writerow([name, model, data])
-
-
-def gaps(
-    sets: dict[str, RunSet], done: set[tuple[str, str, str, int]]
-) -> dict[tuple[str, str], list]:
-    """The runs of `sets` not in `done`, as (instance, model) rows per (run set, setting).
-
-    `done` holds (instance, model, setting, limit in seconds): a run at one
-    limit does not stand in for a run at another. mzn-bench crosses every
-    instance row with every configuration, so the runs missing for one
-    setting form one mzn-bench run of their own.
-    """
-    out: dict[tuple[str, str], list] = {}
-    for name, spec in sets.items():
-        for setting in spec.settings:
-            rows = [
-                (i, m)
-                for i, m in spec.rows_of(setting)
-                if (i, m, setting, spec.timeout_s) not in done
-            ]
-            if rows:
-                out[(name, setting)] = rows
-    return out
 
 
 def model_key(model_field: str) -> str:
@@ -293,24 +269,23 @@ def configurations(names: list[str], run_dir: Path) -> list[Configuration]:
 
 def run(
     run_set: str,
-    spec: RunSet,
+    spec: MznRun,
+    timeout_s: int,
     out_dir: Path,
     *,
     slurm: bool,
     jobs: int,
     dry_run: bool,
-    timeout_s: float | None = None,
     directory=instance_dir,
 ) -> None:
-    assert spec.cells is None, "split the run set first"
-    rows = out_dir / "instances.csv"
-    write_instance_list(spec.rows_of(spec.settings[0]), rows, directory)
+    instances = out_dir / "instances.csv"
+    write_instance_list(spec.rows, instances, directory)
     bench.run(
-        instances=rows,
+        instances=instances,
         base=HERE,
         configurations=configurations(spec.settings, out_dir),
         out_dir=out_dir,
-        timeout=timedelta(seconds=timeout_s or spec.timeout_s),
+        timeout=timedelta(seconds=timeout_s),
         job_name=f"transitions-{run_set}",
         mem_cap_mb=MEM_CAP_MB,
         slurm=slurm,
@@ -326,10 +301,7 @@ def main() -> None:
     )
     sets = run_sets()
     p.add_argument("run_set", choices=[*sets, "all", "gaps"])
-    p.add_argument("--name", required=True, help="results go to results/<name>/<run set>/")
-    p.add_argument("--slurm", action="store_true")
-    p.add_argument("--jobs", type=int, default=1, help="local runs at a time")
-    p.add_argument("--dry-run", action="store_true")
+    bench.add_run_arguments(p)
     args = p.parse_args()
 
     if args.run_set == "gaps":
@@ -338,33 +310,29 @@ def main() -> None:
         done = study.done()
         if not done:
             raise SystemExit(f"no imported runs in {study.RECORDS}: run study.py first")
-        todo = {
-            f"{name}/{setting}": RunSet(
-                sets[name].instances, [], [setting], sets[name].timeout_s, rows
-            )
-            for (name, setting), rows in gaps(sets, done).items()
-        }
+        todo, split = bench.gaps(sets, done), True
     else:
-        todo = {}
-        for name in sets if args.run_set == "all" else [args.run_set]:
-            todo |= sets[name].split(name)
+        todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
+        split = False
 
-    for name, spec in todo.items():
-        missing = [i for i in spec.instances if not (instance_dir(i) / f"{i}.json").exists()]
-        if missing:
-            raise SystemExit(f"{missing[0]} is not built: run make_instances.py first")
-        n_rows = len(spec.rows_of(spec.settings[0]))
-        print(
-            f"==> {name}: {n_rows} rows x {len(spec.settings)} configurations, {spec.timeout_s} s"
-        )
-        run(
-            name.replace("/", "-"),
-            spec,
-            RESULTS / args.name / name,
-            slurm=args.slurm,
-            jobs=args.jobs,
-            dry_run=args.dry_run,
-        )
+    for set_name, spec in todo.items():
+        for name, mzn in mzn_runs(set_name, spec, split).items():
+            missing = sorted(
+                {i for i, _ in mzn.rows if not (instance_dir(i) / f"{i}.json").exists()}
+            )
+            if missing:
+                raise SystemExit(f"{missing[0]} is not built: run make_instances.py first")
+            n, k = len(mzn.rows), len(mzn.settings)
+            print(f"==> {name}: {n} rows x {k} configurations, {spec.timeout_s} s")
+            run(
+                name.replace("/", "-"),
+                mzn,
+                spec.timeout_s,
+                RESULTS / args.name / name,
+                slurm=args.slurm,
+                jobs=args.jobs,
+                dry_run=args.dry_run,
+            )
 
 
 if __name__ == "__main__":

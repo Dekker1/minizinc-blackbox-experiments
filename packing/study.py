@@ -4,9 +4,9 @@
     uv run python packing/study.py                    # from the default study checkout
     uv run python packing/study.py --from <results directory>
 
-The study (blackbox-showcases/study) ran 205 of this experiment's runs in
-campaign 1, at 60 s, 14 more in its second pass and 33 partridge runs, both
-at 300 s, on the same models and data and the solver builds that software/
+The study (blackbox-showcases/study) ran many of this experiment's runs in
+campaign 1, at 60 s, and more in its second pass and its partridge runs,
+both at 300 s, on the same models and data and the solver builds that software/
 pins: MiniZinc 2.11.0, Chuffed 0.14.0 and the Huub and CP-SAT proofs of
 concept. It ran Gecode 6.6.1 instead of the pinned 6.6.2, which explores the
 same search trees on this experiment's cross-check. bench.py's `gaps` runs
@@ -23,7 +23,8 @@ the runs are this experiment's runs:
   an absolute one);
 - each instance file equals this experiment's byte for byte;
 - the blackbox library was built after its sources last changed, and those
-  sources equal blackboxes/ apart from comments and layout;
+  sources are the ones this experiment's blackbox started from, apart from
+  comments and layout (LIBRARY_SOURCES);
 - the record's solver and free-search flag are those of one of bench.py's
   configurations, its model is one of bench.py's models, and its search is
   the one bench.py uses for the instance's family.
@@ -36,57 +37,28 @@ which ran with every run, is the only check of those solutions.
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
-import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from common import study
 from packing import bench
 
-DEFAULT_SOURCE = Path("/Users/zayenz/minizinc/projects/blackbox-showcases/study/results")
 CAMPAIGNS = ["campaign-1", "pass2", "partridge-300"]
 RECORDS = bench.RESULTS / "study" / "records.jsonl"
 # The study's packing directory, relative to its results directory.
 STUDY_DIR = Path("../packing")
-LIBRARY_SOURCES = ["packing_bb.cpp", "packing_core.hpp"]
+# The code_digest of each library source this experiment started from
+# (blackboxes/ at e45cf1ca5e), by name. Recorded rather than computed from
+# blackboxes/, so that rewriting the blackbox without changing what it
+# computes does not break the import.
+LIBRARY_SOURCES = {
+    "packing_bb.cpp": "91377fc54be26f0f1ea47526e5f38d74a820e67635a86d2c6c70fc3c41d792df",
+    "packing_core.hpp": "ba84760c3466cb8eb79974db41aec496cc8e50336a967798af4ace25afdff7b3",
+}
 
-EFFORT = {"gecode": "nodes", "chuffed": "nodes", "huub": "failures", "cpsat": "failures"}
 SOLVER_IDS = {"gecode": "GECODE", "chuffed": "CHUFFED", "huub": "HUUB", "cpsat": "CPSAT"}
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _model_text(path: Path) -> str:
-    """A model without comments, layout or the blackbox library line.
-
-    Include items are sorted (zincite sorts them; their order has no meaning).
-    """
-    includes, lines = [], []
-    for line in path.read_text().splitlines():
-        line = line.split("%", 1)[0].strip()
-        if not line or line.startswith('include "blackbox_libs.mzn"'):
-            continue
-        (includes if line.startswith("include ") else lines).append(line)
-    text = re.sub(r"\s+", " ", " ".join(sorted(includes) + lines))
-    # The library argument: a relative path in the study, a name here.
-    text = re.sub(r"blackbox_dll\(\s*[^,]*,", "blackbox_dll(LIB,", text)
-    # Whitespace matters only between two word characters, and a trailing
-    # comma before a closing bracket is layout.
-    text = re.sub(r"\s*([^\w\s])\s*", r"\1", text)
-    return re.sub(r",([\])])", r"\1", text)
-
-
-def _code_text(path: Path) -> str:
-    """C++ source without comments or layout (the source has no '//' in strings)."""
-    text = re.sub(r"/\*.*?\*/", " ", path.read_text(), flags=re.DOTALL)
-    text = re.sub(r"//[^\n]*", " ", text)
-    text = re.sub(r"\s*([^\w\s])\s*", r"\1", text)
-    return re.sub(r"\s+", " ", text).strip()
 
 
 def ours(study_file: str) -> Path:
@@ -97,17 +69,8 @@ def ours(study_file: str) -> Path:
     raise ValueError(f"no counterpart for {study_file}")
 
 
-def _check_library(lib: Path) -> list[str]:
-    """The study's library: built after its sources, which equal ours."""
-    problems = []
-    for name in LIBRARY_SOURCES:
-        src = lib.parent.parent / name
-        mine = bench.HERE / "blackboxes" / name
-        if src.stat().st_mtime > lib.stat().st_mtime:
-            problems.append(f"{lib}: older than {src}")
-        elif _code_text(src) != _code_text(mine):
-            problems.append(f"{src}: differs from {mine}")
-    return problems
+def check_library(lib: Path) -> list[str]:
+    return study.check_library(lib, LIBRARY_SOURCES)
 
 
 def configuration(r: dict) -> str:
@@ -135,7 +98,6 @@ def limit(r: dict) -> int:
 
 def check(records: list[dict], study_dir: Path) -> list[str]:
     problems = []
-    checked: set[str] = set()
     for r in records:
         try:
             configuration(r)
@@ -147,36 +109,14 @@ def check(records: list[dict], study_dir: Path) -> list[str]:
                 problems.append(f"{r['id']}: does not use search-{search}.mzn")
         except (KeyError, ValueError) as e:
             problems.append(f"{r['id']}: {e}")
-        for name, digest in r["identity"]["digests"].items():
-            if name in checked or name.endswith(".py"):
-                continue
-            checked.add(name)
-            theirs = study_dir / name
-            if _sha256(theirs) != digest:
-                problems.append(f"{name}: changed in the study since it ran")
-                continue
-            if name.startswith("blackbox/lib/"):
-                problems += _check_library(theirs)
-                continue
-            mine = ours(name)
-            if not mine.exists():
-                problems.append(f"{name}: no counterpart {mine}")
-            elif name.endswith(".mzn"):
-                if _model_text(theirs) != _model_text(mine):
-                    problems.append(f"{name}: differs from {mine}")
-            elif theirs.read_bytes() != mine.read_bytes():
-                problems.append(f"{name}: differs from {mine}")
-    return problems
+    return problems + study.check_files(records, study_dir, ours, check_library)
 
 
 def load(path: Path = RECORDS) -> pd.DataFrame:
     """The imported runs, in the collector's columns (common/collect.py)."""
-    if not path.exists():
-        return pd.DataFrame()
     run_set = {spec.timeout_s: name for name, spec in bench.run_sets().items()}
     rows = []
-    for line in path.read_text().splitlines():
-        r = json.loads(line)
+    for r in study.load_records(path):
         outcome = {"solved": "solved", "timeout": "limit"}.get(r["outcome"], r["outcome"])
         if r["valid"] is False:
             outcome = "invalid"
@@ -196,7 +136,7 @@ def load(path: Path = RECORDS) -> pd.DataFrame:
                 "solve_time_s": r["solve_time_s_median"],
                 "nodes": r["nodes"],
                 "failures": r["failures"],
-                "effort": r[EFFORT[r["solver"]]],
+                "effort": r[study.EFFORT[r["solver"]]],
                 "outcome": outcome,
                 "solved_within_limit": r["solved_within_limit"],
                 "valid": r["valid"],
@@ -220,22 +160,12 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("--from", dest="source", type=Path, default=DEFAULT_SOURCE)
+    p.add_argument("--from", dest="source", type=Path, default=study.DEFAULT_SOURCE)
     args = p.parse_args()
 
-    records = []
-    for campaign in CAMPAIGNS:
-        lines = (args.source / campaign / "records.jsonl").read_text().splitlines()
-        for r in map(json.loads, filter(str.strip, lines)):
-            if r.get("problem") == "packing":
-                records.append(r | {"campaign": campaign})
-    problems = check(records, (args.source / STUDY_DIR).resolve())
-    for line in problems:
-        print(f"FAIL {line}")
-    if problems:
-        raise SystemExit(1)
-    RECORDS.parent.mkdir(parents=True, exist_ok=True)
-    RECORDS.write_text("".join(json.dumps(r) + "\n" for r in records))
+    records = study.read_records(args.source, CAMPAIGNS, "packing")
+    study.report(check(records, (args.source / STUDY_DIR).resolve()))
+    study.write_records(records, RECORDS)
     files = {n for r in records for n in r["identity"]["digests"] if not n.endswith(".py")}
     counts = {c: sum(r["campaign"] == c for r in records) for c in CAMPAIGNS}
     print(f"imported {counts} runs to {RECORDS}; {len(files)} files match this experiment's")

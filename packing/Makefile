@@ -6,8 +6,8 @@
 instances:
 	uv run python instances/generate.py --check
 
-# Unit tests, the C++ brute-force test and data checks (seconds), then the
-# solver cross-check (1,883 short runs).
+# Unit tests, the C++ brute-force test and data checks, then the solver
+# cross-check.
 check:
 	uv run pytest -q tests
 	uv run python crosscheck.py

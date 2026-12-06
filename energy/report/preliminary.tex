@@ -288,10 +288,10 @@ At the fixpoint, the exact mode detects 32,191 of 32,267 infeasible
 resources and brings 98.4\,\% of the bounds to the hull; the weak mode
 detects 17,450 and brings 60.3\,\% of the bounds to the hull.
 
-A cross-check runs thirteen small instances (seven packing, including two
-whose optimum is above the area bound, and six PSPLIB sub-projects of 8 or
-10 jobs) through the campaign's own execution path with every configuration and
-every model it can run, at 20\,s. All 585 runs prove optimality and every
+A cross-check runs small instances (packing instances, including two
+whose optimum is above the area bound, and PSPLIB sub-projects of 8 or 10
+jobs) through the campaign's own execution path with every configuration and
+every model it can run, at 20\,s. Every run proves optimality and every
 solution passes the validator; each instance has a single proved optimum,
 matching the study's own cross-check. A blueprint that omits input bounds
 misleads only \Huub on these instances, so, unlike the ReLU experiment,

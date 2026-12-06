@@ -11,7 +11,8 @@
 - the run sets name existing instances and models, and each blackbox model
   is the model it extends plus the blackbox;
 - the analysis checks answers against known.json, compares variants only on
-  shared instances, and picks the best variant as documented;
+  shared instances, picks the best variant as documented, and takes each
+  long run's limit from the run;
 - the study import ignores only what cannot move a result, maps the study's
   names to this experiment's, and the gaps are the rest.
 
@@ -28,6 +29,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from common import bench as common_bench
+from common import study as common_study
 from packing import analysis, bench, brute, study, validate
 from packing.instances import generate
 
@@ -313,7 +316,7 @@ def test_analysis_fails_on_invalid_runs_without_a_known_bug():
     assert len(found) == 1 and notes == []
 
 
-def test_analysis_picks_most_solved_then_most_best_then_lowest_par2():
+def test_analysis_picks_most_solved_then_lowest_par2():
     t = _runs(
         [
             ("sq-n20", "so-split", "chuffed", "OPTIMAL_SOLUTION", 54, True, 9.0),
@@ -324,10 +327,12 @@ def test_analysis_picks_most_solved_then_most_best_then_lowest_par2():
             ("sq-n22", "so-split-strip", "chuffed", "OPTIMAL_SOLUTION", 62, True, 0.1),
         ]
     )
+    # Ending on the best side more often does not break a tie in solved runs
+    # (common.metrics.best_variant): the lower PAR2 does.
     t.loc[3, "best_found"] = True
-    assert analysis.best_variant(t, bench.PLAIN) == ("so-split", "chuffed-free")
-    t.loc[3, "best_found"] = False
     assert analysis.best_variant(t, bench.PLAIN) == ("so-split", "chuffed")
+    t.loc[0, "time_s"] = t.loc[0, "par2"] = 31.0
+    assert analysis.best_variant(t, bench.PLAIN) == ("so-split", "chuffed-free")
     assert analysis.best_variant(t, list(bench.BLACKBOX)) == ("so-split-strip", "chuffed")
 
 
@@ -353,6 +358,20 @@ def test_analysis_compares_variants_only_on_the_instances_so_split_ran():
     order = p[p["model"] == "bb-colmajor"].iloc[0]
     assert (order["base"], order["bb_instances"]) == ("lb-disj", 2)
     assert p[p["model"] == "so-split-strip"].iloc[0]["speedup"] == pytest.approx(2.0)
+
+
+def test_long_takes_each_limit_from_its_run():
+    t = _runs(
+        [
+            ("rect-n20-78x37", "so-split", "gecode", "SATISFIED", None, False, 400.0),
+            ("rect-n20-78x37", "so-split-strip", "gecode", "OPTIMAL_SOLUTION", 78, True, 30.0),
+        ]
+    )
+    t["run_set"] = ["long", "main"]
+    t["limit_s"] = [400, 45]
+    rows = analysis.long(t).set_index(["configuration", "problem"])
+    row = rows.loc[("gecode", "rect-n20-78x37")]
+    assert (row["so-split_limit_s"], row["so-split-strip_limit_s"]) == (400, 45)
 
 
 def test_best_known_prefers_a_proved_optimum_and_ignores_invalid_runs():
@@ -381,18 +400,17 @@ def test_study_import_ignores_only_comments_layout_and_the_library_path(tmp_path
         "predicate strip_bounds(list of var int: vs) :: blackbox_dll(\n"
         '    packing_bb_lib,\n    waste_args("strip"),\n);\n'
     )
-    assert study._model_text(theirs) == study._model_text(mine)
+    assert common_study.model_text(theirs) == common_study.model_text(mine)
     mine.write_text(mine.read_text().replace('waste_args("strip")', 'waste_args("waste")'))
-    assert study._model_text(theirs) != study._model_text(mine)
+    assert common_study.model_text(theirs) != common_study.model_text(mine)
 
 
-def test_study_import_compares_library_sources_without_comments(tmp_path):
-    a, b = tmp_path / "a.cpp", tmp_path / "b.cpp"
-    a.write_text("int f(int /*unused*/) {  // one\n  return 1;\n}\n")
-    b.write_text("// header\nint f(int) {\n  return 1;  // two\n}\n")
-    assert study._code_text(a) == study._code_text(b)
-    b.write_text(b.read_text().replace("return 1", "return 2"))
-    assert study._code_text(a) != study._code_text(b)
+def test_study_library_has_the_recorded_source_digests():
+    lib = common_study.DEFAULT_SOURCE / study.STUDY_DIR / "blackbox" / "lib"
+    libs = sorted(lib.glob("*packing_bb*")) if lib.exists() else []
+    if not libs:
+        pytest.skip(f"no study library under {lib}")
+    assert study.check_library(libs[0]) == []
 
 
 def _record(solver: str, model: str, flags: list[str]) -> dict:
@@ -433,7 +451,7 @@ def test_study_import_rejects_a_search_bench_py_does_not_use(tmp_path):
 def test_gaps_are_the_grid_without_the_imported_runs():
     sets = bench.run_sets()
     done = {("sq-n20", "so-split", "huub", 60), ("sq-n20", "so-split", "huub", 300)}
-    gaps = bench.gaps(sets, done)
+    gaps = common_bench.gaps(sets, done)
     main = gaps["main"].cells
     assert ("sq-n20", "so-split") not in main["huub"]
     assert ("sq-n22", "so-split") in main["huub"]

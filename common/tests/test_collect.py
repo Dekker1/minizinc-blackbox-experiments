@@ -187,21 +187,34 @@ def test_side_file_for_wrong_configuration_is_an_error(tmp_path):
         collect.collect(run_dir)
 
 
-def test_rerun_selects_pairs_with_a_side_at_the_limit(tmp_path):
+def test_trace_and_run_record_columns(tmp_path):
     run_dir = make_run_set(
         tmp_path,
         {
-            (1, "plain"): {"stats": optimal(5), "side": {}},
-            (1, "bb"): {"stats": optimal(5), "side": {}},
-            (2, "plain"): {"stats": optimal(9, time=LIMIT + 1), "side": {}},
-            (2, "bb"): {"stats": optimal(9), "side": {}},
-            (3, "plain"): {"stats": {"status": "UNKNOWN", "time": LIMIT}, "side": {}},
-            (3, "bb"): {"stats": {"status": "ERROR", "time": 1.0}, "side": {}},
+            (1, "plain"): {"stats": optimal(5), "solutions": [{"x": 7}, {"x": 5}], "side": {}},
+            (1, "bb"): {"stats": optimal(5), "solutions": [{"x": 5}], "side": {}},
         },
     )
-    table = collect.collect(run_dir)
-    rows = collect.rerun_instances(table, [("plain", "bb")])
-    assert list(rows["problem"]) == ["p2"]
-    out = tmp_path / "pass2.csv"
-    collect.write_instance_list(rows, out)
-    assert out.read_text().splitlines()[0] == '"problem","model","data_file"'
+    record = json.loads((run_dir / "run.json").read_text())
+    (run_dir / "run.json").write_text(json.dumps(record | {"run_set": "main"}))
+    table = collect.collect(run_dir, keep_solutions=True)
+    runs = by_run(table)
+    assert [s for _, s in runs[(1, "plain")].trace] == [{"x": 7}, {"x": 5}]
+    assert runs[(2, "bb")].trace == []
+    assert set(table["limit_s"]) == {LIMIT} and set(table["run_set"]) == {"main"}
+    assert "trace" not in collect.collect(run_dir)
+
+
+def test_collect_tree_and_merge_imported(tmp_path):
+    for name in ("a", "b"):
+        make_run_set(tmp_path / name, {(1, "plain"): {"stats": optimal(5), "side": {}}})
+    table = collect.collect_tree(tmp_path)
+    assert len(table) == 2 * 3 * len(CONFIGS)
+    assert collect.collect_tree(tmp_path / "none").empty
+
+    new = table[table["configuration"] == "plain"].drop_duplicates("problem")
+    old = table.drop_duplicates(["problem", "configuration"]).assign(source="study")
+    merged = collect.merge_imported(new, old, ["problem", "configuration"])
+    assert len(merged) == 3 * len(CONFIGS)
+    assert set(merged[merged["configuration"] == "plain"]["source"].fillna("new")) == {"new"}
+    assert set(merged[merged["configuration"] == "bb"]["source"]) == {"study"}

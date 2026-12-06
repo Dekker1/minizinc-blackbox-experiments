@@ -12,8 +12,11 @@
   with instances/optima.csv;
 - the validator accepts an optimal solution and rejects broken ones;
 - the run sets name existing instances and models;
-- the analysis flags conflicting optima and picks the best variant as documented;
-- the study import ignores only what cannot move a result, and the gaps are the rest.
+- the analysis flags conflicting optima, picks the best variant as documented,
+  leaves invalid runs out of the best known objective, and takes each side's
+  limit in the long pairs from its run;
+- the study import ignores only what cannot move a result, its library has the
+  recorded source digests, and the gaps are the rest.
 
 The solver cross-check is crosscheck.py; `make check` runs both.
 """
@@ -31,6 +34,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from common import bench as common_bench
+from common import study as common_study
 from relu import analysis, bench, optimum, study, validate
 from relu.instances import generate
 
@@ -316,6 +321,36 @@ def test_best_known_prefers_a_proved_optimum():
     assert analysis.best_known(t, {"b": 75}) == {"a": 48, "b": 75}
 
 
+def test_best_known_ignores_invalid_runs():
+    t = _runs(
+        [
+            ("b", "dec-max", "gecode-step", "SATISFIED", 70, False, 50.0),
+            ("b", "value", "huub-step", "SATISFIED", 72, False, 50.0),
+        ]
+    )
+    t.loc[1, "valid"] = False
+    assert analysis.best_known(t) == {"b": 70}
+
+
+def test_long_takes_each_sides_limit_from_its_run():
+    def runs(rows, run_set, limit_s):
+        t = _runs(rows)
+        t["run_set"], t["limit_s"] = run_set, limit_s
+        t["solver_name"] = t["configuration"].str.split("-").str[0]
+        return t
+
+    main = runs([("p", "value", "huub-step", "OPTIMAL_SOLUTION", 5, True, 3.0)], "main", 45)
+    long = runs([("p", "dec-qmax", "huub-step", "SATISFIED", 4, False, 300.0)], "long", 280)
+    t = analysis.long(pd.concat([main, long], ignore_index=True))
+    r = t.set_index("solver").loc["huub"]
+    assert (r["plain_limit_s"], r["plain_solved"], r["bb_limit_s"], r["bb_solved"]) == (
+        280,
+        False,
+        45,
+        True,
+    )
+
+
 def test_bb_calls_reads_the_library_counters():
     tail = "x\nnn_bb calls: interval=0 linear=0 linear-back=7 value=5 networks=3 live_neurons=9\n"
     assert analysis.bb_calls(tail) == {"bb_calls": 12}
@@ -335,18 +370,17 @@ def test_study_import_ignores_only_comments_layout_and_the_library_path(tmp_path
         "% new comment\nfunction ann: lib(list of string: args) = blackbox_dll(nn_bb_lib, args);\n"
         "constraint   x <= 3;  % same\n"
     )
-    assert study._model_text(theirs) == study._model_text(mine)
+    assert common_study.model_text(theirs) == common_study.model_text(mine)
     mine.write_text(mine.read_text().replace("x <= 3", "x <= 4"))
-    assert study._model_text(theirs) != study._model_text(mine)
+    assert common_study.model_text(theirs) != common_study.model_text(mine)
 
 
-def test_study_import_compares_library_sources_without_comments(tmp_path):
-    a, b = tmp_path / "a.cpp", tmp_path / "b.cpp"
-    a.write_text("int f(int /*unused*/) {  // one\n  return 1;\n}\n")
-    b.write_text("// header\nint f(int) {\n  return 1;  // two\n}\n")
-    assert study._code_text(a) == study._code_text(b)
-    b.write_text(b.read_text().replace("return 1", "return 2"))
-    assert study._code_text(a) != study._code_text(b)
+def test_study_library_has_the_recorded_source_digests():
+    lib = common_study.DEFAULT_SOURCE / study.STUDY_DIR / "blackbox" / "lib"
+    libs = sorted(lib.glob("*nn_bb*")) if lib.exists() else []
+    if not libs:
+        pytest.skip(f"no study library under {lib}")
+    assert study._check_library(libs[0]) == []
 
 
 def test_study_names_map_to_this_experiment():
@@ -366,7 +400,7 @@ def test_study_names_map_to_this_experiment():
 def test_gaps_are_the_grid_without_the_imported_runs():
     sets = bench.run_sets()
     done = {("h8x2-p3a", "value", "huub-step", 50), ("h8x2-p3a", "value", "huub-step", 300)}
-    gaps = bench.gaps(sets, done)
+    gaps = common_bench.gaps(sets, done)
     main = gaps["main"].cells
     assert ("h8x2-p3a", "value") not in main["huub-step"]
     assert ("h8x2-p4a", "value") in main["huub-step"]

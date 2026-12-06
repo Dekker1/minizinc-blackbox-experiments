@@ -133,7 +133,7 @@ search, to cover the range from easy to out of reach:
 The instances are built on each machine, not stored in git:
 
 ```sh
-uv run python transitions/make_instances.py --check   # about 30 s; compares with MANIFEST.sha256
+uv run python transitions/make_instances.py --check   # compares with MANIFEST.sha256
 ```
 
 ## Configurations
@@ -172,17 +172,17 @@ mzn-bench run per configuration.
 
 Every run gets one thread and an 8 GB memory cap. The wrapper records each
 run's peak memory, and the analysis counts any run that exceeds the cap as
-unsolved. CP-SAT's table model on five ari18r instances and Chuffed's pwl
-model on the largest sine instance exceed the cap (11 runs in all).
+unsolved and lists it. CP-SAT's table model on five ari18r instances and
+Chuffed's pwl model on the largest sine instance exceed the cap.
 
 ### Runs reused from the study
 
-The study already ran 292 of this grid's 555 runs: 250 in campaign 1 and
-the 42 from the `long` run set in the second pass. They ran on the same machine with the stack pinned in `software/`: MiniZinc 2.11.0,
+The study already ran much of this grid: part of the 20 s and 60 s run sets
+in campaign 1, and the whole `long` run set in its second pass. They ran on the same machine with the stack pinned in `software/`: MiniZinc 2.11.0,
 Chuffed 0.14.0 and the Huub and CP-SAT proofs of concept. For Gecode, the
 study and the gap runs used 6.6.1, whereas `software/` pins 6.6.2. The two
-versions explore the same search trees here. In the cross-check, all 34
-Gecode runs have the same nodes, failures and solutions under both. The Huub
+versions explore the same search trees here. In the cross-check, every
+Gecode run has the same nodes, failures and solutions under both. The Huub
 sources differ only in the versions of some parsing crates in `Cargo.lock`,
 and the CP-SAT sources only in the error path for an invalid model. The
 study's runs are imported rather than repeated. For every file a record
@@ -191,10 +191,12 @@ at run time. It also checks that the copy matches this experiment's file
 apart from comments, layout and the line naming the blackbox library (for
 models) or the generator's comment line (for data). For the blackbox
 libraries, it checks that each binary was built after its source last
-changed and that the source matches ours byte for byte. Finally, it checks
-that the study's 300 s runs are exactly the cells of the `long` run set.
+changed, and that the source is, apart from comments and layout, the one
+this experiment's blackbox started from (`study.py` records its digest).
+Finally, it checks that the study's 300 s runs are exactly the cells of the
+`long` run set.
 
-`bench.py gaps` runs the other 263:
+`bench.py gaps` runs the rest:
 
 - Huub and CP-SAT on the instances and models the study left out;
 - Chuffed's free search with `pwl`, and every Chuffed variant the study did
@@ -246,14 +248,16 @@ next to them.
   evaluation (exact rationals for IGP, the formula for sine).
 - The library check: the installed libraries, the ones the models load,
   against the relation on random boxes.
-- `crosscheck.py`: seven small instances through `bench.py` and the
+- `crosscheck.py`: small instances through `bench.py` and the
   collector, with every model and every MAIN configuration. All proved
   optima must equal the brute-force optimum (sine) or the known one (IGP), and
-  every solution must pass the validator. Gecode with the fixed search must
-  explore the same number of nodes with every model.
+  every solution must pass the validator. On each instance, Gecode with the
+  fixed search must explore the same number of nodes with every model that
+  solves it; a run stopped at the limit has explored only part of its tree.
 - The control: with a blueprint that leaves out one input bound
-  (`tests/reason-incomplete.mzn`), Chuffed, Huub and CP-SAT must each prove
-  at least one wrong optimum. They do, which shows all three build their
+  (`tests/reason-incomplete.mzn`), Chuffed, Huub and CP-SAT must each give
+  at least one wrong answer (an invalid solution, a wrong optimum, a claim of
+  unsatisfiability, or an error). They do, which shows all three build their
   explanations from the blueprint, so the coarse ablation measures
   something.
 

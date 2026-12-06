@@ -38,7 +38,7 @@
   faster on the instances both prove. With fixed search, the learning
   solvers run about 2 times faster on the hard rectangles, but with free
   search (their best plain search) the gain is at most 1.2 times. On the
-  square problem, the blackbox slows \Huub and \CPSAT down. The order
+  square problem, the blackbox slows all three down. The order
   blackbox makes the placement-order search 3.8 times faster without
   changing its tree, but that search is far weaker than the plain
   baseline. These preliminary numbers come from 252 runs of the showcase
@@ -213,13 +213,14 @@ The learning solvers gain on the hard rectangles and lose on the square
 problem. With fixed search, the strip blackbox makes \Chuffed 2.4 times
 faster on the rectangles both decide, and \Huub and \CPSAT 2.1 times, with
 one more box decided in \Chuffed and in \Huub. Free search is the best
-plain search in all three, however, and with it \Chuffed's speed-up
-shrinks to 1.1 times and \CPSAT's to 1.2 times, while \Huub runs at 0.75
-times the speed. On the square problem, \Chuffed's best pair is 1.1 times
-faster, but its fixed search runs 2.3 times slower. With free search,
-\CPSAT runs at 0.70 times the speed and \Huub at 0.46 times; with fixed
-search, \Huub runs 6 times slower, with 36 times more failures on
-sq-$n22$. Every explanation of the side bound cites every coordinate
+plain search on the rectangles in all three, however, and with it
+\Chuffed's speed-up shrinks to 1.1 times and \CPSAT's to 1.2 times, while
+\Huub runs at 0.75 times the speed. On the square problem, fixed search is
+the best plain search in \Chuffed and \CPSAT, and with it the blackbox
+runs 2.3 times slower in \Chuffed and at 0.85 times the speed in \CPSAT.
+\Huub's best plain search there is free search, with which the blackbox
+runs at 0.46 times the speed; with fixed search, \Huub runs 6 times
+slower, with 36 times more failures on sq-$n22$. Every explanation of the side bound cites every coordinate
 bound, so the nogoods are long and generalise poorly; we take this to be
 the cause.
 
@@ -318,10 +319,9 @@ $N = 3$ and $4$ and six small boxes, testing each square instance with
 both searches. \Gecode also runs \model{so-split},
 \model{so-split-strip} and \model{bb-colmajor-waste} on every box with
 $N = 4$ to $7$, $W \geq H \geq N$ and an area up to 1.3 times the squares'
-total (63 boxes in all). An exact packer without a CP solver supplies every
+total. An exact packer without a CP solver supplies every
 answer, and every proved optimum and every decided box must agree with
-it. All 1,883 runs finish, the longest in about a second, every solution
-passes the validator and every answer agrees. The study's first cross-check caught an unsound form of the
+it. Every run finishes, every solution passes the validator and every answer agrees. The study's first cross-check caught an unsound form of the
 empty-strip rule, which forbade a gap at both borders when the slack of
 the box was itself a forbidden gap (for example, the $4 \times 4$ square in a box
 5~high). The rule now applies per axis only when it is sound; the

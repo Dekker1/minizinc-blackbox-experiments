@@ -35,13 +35,14 @@ be on the SLURM cluster. The short answer:
   the family and the search. With fixed search, it helps on the hard
   rectangles: 2.4 times faster in Chuffed and 2.1 times faster in Huub and
   CP-SAT, with one more proof in Chuffed and in Huub. Free search is the
-  best plain search in all three, however, and with it the gain shrinks to
-  1.1 times in Chuffed and 1.2 times in CP-SAT, while Huub runs at 0.75
-  times the speed. On the square problem, it does not help: Chuffed's best
-  pair is 1.1 times faster, but its fixed search runs 2.3 times slower.
-  With free search, CP-SAT runs at 0.70 times the speed and Huub at 0.46
-  times; with fixed search, Huub runs 6 times slower, with 36 times more
-  failures on sq-n22. The blackbox's reasons cite every bound, which we
+  best plain search on the rectangles in all three, however, and with it
+  the gain shrinks to 1.1 times in Chuffed and 1.2 times in CP-SAT, while
+  Huub runs at 0.75 times the speed. On the square problem, it does not
+  help. There, fixed search is the best plain search in Chuffed and
+  CP-SAT, and with it the blackbox runs 2.3 times slower in Chuffed and at
+  0.85 times the speed in CP-SAT. Huub's best plain search is free search,
+  with which the blackbox runs at 0.46 times the speed; with fixed search,
+  Huub runs 6 times slower, with 36 times more failures on sq-n22. The blackbox's reasons cite every bound, which we
   take to be the cause.
 - On partridge, the order blackboxes give no quality advantage over their
   plain models. Chuffed's free search finds the best packings (sides 36, 46
@@ -219,8 +220,8 @@ terms and two misprints in the literature.
 
 | run set | cells | limit |
 |---------|-------|-------|
-| `main` | 251 | 60 s |
-| `long` | 59 | 300 s |
+| `main` | every cell of `MAIN` | 60 s |
+| `long` | every cell of `LONG` | 300 s |
 
 A configuration is a solver with its fixed search (the model's
 annotations) or with free search: `gecode`, `chuffed`, `chuffed-free`,
@@ -243,8 +244,8 @@ The `main` cells:
 | `huub`, `huub-free`, `cpsat`, `cpsat-free` | sq-n20, n22, n23, n24 and 6 of those rectangles | so-split, so-split-strip |
 
 At 300 s, the `long` run set reruns each side of the study's decisive
-pairs that did not finish within 60 s: 6 cells of `gecode`, 3 of `chuffed`, 3 of
-`huub` and 2 of `cpsat`. It also runs the partridge cells of `gecode`,
+pairs that did not finish within 60 s, in `gecode`, `chuffed`, `huub` and
+`cpsat`. It also runs the partridge cells of `gecode`,
 `chuffed` and `chuffed-free` at 300 s, where the anytime quality of the
 order searches shows.
 
@@ -252,24 +253,26 @@ Every run gets one thread and a 4 GB memory cap.
 
 ### Runs reused from the study
 
-The study already ran 205 of this grid's runs in campaign 1 (at 60 s), 14 in
-its second pass and 33 partridge runs (both at 300 s). They ran on the same
+The study already ran much of this grid: `main` runs in campaign 1 (at
+60 s), and `long` runs in its second pass and its partridge runs (both at
+300 s). They ran on the same
 machine with the stack pinned in `software/`: MiniZinc 2.11.0, Chuffed
 0.14.0 and the Huub and CP-SAT proofs of concept. For Gecode, the study and
 the gap runs used 6.6.1, whereas `software/` pins 6.6.2. The two versions
-explore the same search trees here. In the cross-check, all 431 Gecode runs
-have the same nodes, failures and solutions under both. The study's runs are
+explore the same search trees here. In the cross-check, every Gecode run
+has the same nodes, failures and solutions under both. The study's runs are
 imported rather than repeated. For every file a record names, `study.py`
 checks that the study's copy still has the digest recorded at run time. It
 also checks that each model and search file matches this experiment's copy
 (apart from comments, layout, the order of includes and the line naming the
 blackbox library) and that each instance file is identical. For the blackbox
-library, it checks that the binary was built after its sources last changed
-and that the sources match ours apart from comments and layout. Each
+library, it checks that the binary was built after its sources last changed.
+Those sources must match the ones this experiment's blackbox started
+from, apart from comments and layout (`study.py` records their digests). Each
 record's search must be the one `bench.py` uses for its family.
 
-`bench.py gaps` executes the remaining 58 runs, timed on 4 December 2026
-at a load average of 5.5. They complete the fair-search pairs:
+`bench.py gaps` runs the rest, timed on 4 December 2026
+at a load average of 5.5. These runs complete the fair-search pairs:
 
 - Gecode's `lb-disj` on sq-n18..23, which completes the `bb-colmajor`
   pair there;
@@ -312,8 +315,8 @@ writes its CSVs next to them.
 
 `make -C packing check` runs all of the following:
 
-- `tests/test_core.cpp`, built from source: 1,452,489 checks of the
-  library against brute force on small boards. The order propagator's
+- `tests/test_core.cpp`, built from source, checks the library against
+  brute force on small boards. The order propagator's
   bounds are exactly the first and last free positions of each square in
   the order, on every partial placement of small square sets. The waste
   and strip tests never reject a partial packing that brute force can
@@ -321,7 +324,7 @@ writes its CSVs next to them.
   of their rule and never raise the side above the smallest completable
   side. The study's mutation checks show that the tests have teeth:
   weakening the strip's run length, the strip's room or the order's board
-  cap makes 1,190, 479 and 3,851 checks fail.
+  cap makes checks fail.
 - The library check: the installed library (the one the models load) fails
   on columns that overlap in x under `strip` and leaves them alone under
   `waste`, raises the side and the order bounds as expected and rejects
@@ -335,18 +338,17 @@ writes its CSVs next to them.
 - The import and analysis checks: the study's names map to this
   experiment's, the import ignores only what it should while rejecting
   a record with the wrong search and the analysis flags disagreeing optima.
-- `crosscheck.py`, through `bench.py` and the collector, at 20 s
-  (1,883 runs). Every model runs with every configuration on sq-n4..9,
+- `crosscheck.py`, through `bench.py` and the collector, at 20 s.
+  Every model runs with every configuration on sq-n4..9,
   partridge-n3 and n4 and the six small rectangles. The square and
   partridge instances also run with the other search. Gecode then runs
-  `so-split`, `so-split-strip` and `bb-colmajor-waste` on 63 boxes: for
+  `so-split`, `so-split-strip` and `bb-colmajor-waste` on boxes: for
   N = 4..7, every W × H box with W ≥ H ≥ N and an area from the squares'
   total to 1.3 times it. Every solution must pass the validator. Every square
   and partridge instance must have exactly one proved optimum (equal to
   brute force's), and every run that decides a rectangle or box must agree
   with brute force. Runs that reach the limit are listed, not failed.
-  All 1,883 runs finish, the longest in about a second, and every
-  solution passes the validator.
+  Every run finishes, and every solution passes the validator.
 
 `validate.py` checks every solution from the instance file alone: that
 every square lies on the board and inside the reported side, that no two

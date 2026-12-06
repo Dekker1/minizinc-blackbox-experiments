@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-check every model and solver on small instances, through the campaign's own path.
 
-    uv run python relu/crosscheck.py            # about 3 minutes, 6 runs at a time
+    uv run python relu/crosscheck.py
 
 The cross-check instances (t2a, t3a, t4c in instances/<net>/) run through
 bench.py's configurations, common/bench.py and the collector, exactly as a

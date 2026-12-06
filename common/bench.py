@@ -3,26 +3,36 @@
 An experiment's bench.py builds its mzn-bench Configurations (with solvers from
 `common.solvers`) and calls `run`. That stages the instance list, writes
 `run.json` (the record the collector needs to map SLURM task indices back to
-runs), and hands over to mzn-bench, either on SLURM or locally.
+runs), and starts mzn-bench's task script, either as a SLURM array job or
+locally.
 
-mzn-bench runs locally one task after another. `run` with `jobs > 1` instead
-starts mzn-bench's own task script in that many processes at a time, each with
+Locally, `run` starts the task script in `jobs` processes at a time, each with
 the SLURM_ARRAY_TASK_ID that SLURM would give it, so a local run set and a
-SLURM run set are laid out the same way.
+SLURM run set are laid out the same way. On SLURM, it submits the array job
+with sbatch and returns, so a caller can submit one run set after another.
+mzn-bench's own `schedule` cannot do that: it ends by replacing the Python
+process with sbatch.
+
+Most experiments describe a run set as cells: for each configuration, the
+(instance, model) pairs it runs. `RunSet`, `gaps` and `add_run_arguments`
+are the parts of that every bench.py shares.
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
+import math
 import os
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from mzn_bench import Configuration, mzn_slurm, schedule
+from mzn_bench import Configuration, mzn_slurm
 
 RUN_RECORD = "run.json"
 STAGED_INSTANCES = "instances-submitted.csv"
@@ -34,6 +44,45 @@ SLURM_NODELIST = os.environ.get("BB_SLURM_NODELIST")
 # that the cgroup limit SLURM enforces is never what stops a solver: a solver
 # over the cap is stopped by the wrapper and recorded as a memout.
 SLURM_MEMORY_HEADROOM_MB = 2048
+
+
+# (instance, model key) cells per configuration.
+Cells = dict[str, list[tuple[str, str]]]
+
+
+@dataclass(frozen=True)
+class RunSet:
+    """The cells of one run set, all at one time limit."""
+
+    cells: Cells
+    timeout_s: int
+
+
+def gaps(sets: dict[str, RunSet], done: set[tuple[str, str, str, int]]) -> dict[str, RunSet]:
+    """The cells of `sets` not in `done`, as run sets of the same names.
+
+    `done` holds (instance, model key, configuration, time limit) of the runs
+    that need no repeat, such as those imported from the showcase study. A run
+    set or configuration with nothing left is dropped.
+    """
+    out = {}
+    for name, spec in sets.items():
+        cells = {
+            s: [(i, m) for i, m in rows if (i, m, s, spec.timeout_s) not in done]
+            for s, rows in spec.cells.items()
+        }
+        cells = {s: rows for s, rows in cells.items() if rows}
+        if cells:
+            out[name] = RunSet(cells, spec.timeout_s)
+    return out
+
+
+def add_run_arguments(parser: argparse.ArgumentParser) -> None:
+    """The options every bench.py takes: --name, --slurm, --jobs and --dry-run."""
+    parser.add_argument("--name", required=True, help="results go to results/<name>/<run set>/")
+    parser.add_argument("--slurm", action="store_true")
+    parser.add_argument("--jobs", type=int, default=1, help="local runs at a time")
+    parser.add_argument("--dry-run", action="store_true")
 
 
 def stage_instances(csv_path: Path, out_dir: Path, base: Path) -> Path:
@@ -162,25 +211,74 @@ def run(
             f"{n_tasks} tasks, results in {out_dir}"
         )
         if slurm:
-            print(
-                f"would run: sbatch --job-name={job_name} --mem={memory} "
-                f"--array=1-{n_tasks} {Path(mzn_slurm.__file__).resolve()} {staged} {out_dir}"
-            )
+            cmd = sbatch_command(staged, out_dir, job_name, n_tasks, memory, timeout, None, None)
+            print(f"would run: {' '.join(cmd)}")
         return
 
-    if slurm or jobs <= 1:
-        schedule(
-            instances=staged,
-            timeout=timeout,
-            configurations=configurations,
-            output_dir=out_dir,
-            job_name=job_name,
-            memory=memory,
-            nodelist=nodelist,
-            partition=partition,
-        )
-        return
-    run_local_parallel(staged, configurations, out_dir, timeout, jobs)
+    if slurm:
+        submit(staged, configurations, out_dir, timeout, job_name, memory, nodelist, partition)
+    else:
+        run_local_parallel(staged, configurations, out_dir, timeout, max(jobs, 1))
+
+
+def task_environment(configurations: list[Configuration], timeout: timedelta) -> dict[str, str]:
+    """What mzn-bench's task script reads from its environment, besides the task index."""
+    return {
+        "MZN_SLURM_CONFIGS": json.dumps(
+            [c.to_dict() for c in configurations], cls=mzn_slurm._JSONEnc
+        ),
+        "MZN_SLURM_TIMEOUT": str(int(timeout / timedelta(milliseconds=1))),
+    }
+
+
+def sbatch_command(
+    staged: Path,
+    out_dir: Path,
+    job_name: str,
+    n_tasks: int,
+    memory: int,
+    timeout: timedelta,
+    nodelist: list[str] | None,
+    partition: list[str] | None,
+) -> list[str]:
+    """The array job that mzn-bench's `schedule` would submit, one task per run.
+
+    The same options as mzn-bench 7b34485: one CPU per task, the memory
+    request, and a hard limit of the time limit plus three minutes.
+    """
+    hard_limit = math.ceil((timeout + timedelta(minutes=3)) / timedelta(minutes=1))
+    cmd = [
+        "sbatch",
+        "--output=/dev/null",
+        f"--job-name={job_name}",
+        "--cpus-per-task=1",
+        f"--mem={memory}",
+        f"--array=1-{n_tasks}",
+        f"--time={hard_limit}",
+    ]
+    if nodelist:
+        cmd.append(f"--nodelist={','.join(nodelist)}")
+    if partition:
+        cmd.append(f"--partition={','.join(partition)}")
+    return [*cmd, str(Path(mzn_slurm.__file__).resolve()), str(staged), str(out_dir)]
+
+
+def submit(
+    staged: Path,
+    configurations: list[Configuration],
+    out_dir: Path,
+    timeout: timedelta,
+    job_name: str,
+    memory: int,
+    nodelist: list[str] | None,
+    partition: list[str] | None,
+) -> None:
+    """Submit one run set as a SLURM array job, and return once sbatch has accepted it."""
+    with staged.open(newline="") as fh:
+        n_tasks = sum(1 for _ in csv.DictReader(fh)) * len(configurations)
+    cmd = sbatch_command(staged, out_dir, job_name, n_tasks, memory, timeout, nodelist, partition)
+    env = {**os.environ, **task_environment(configurations, timeout)}
+    subprocess.run(cmd, env=env, check=True)
 
 
 def run_local_parallel(
@@ -193,15 +291,11 @@ def run_local_parallel(
     """Run every task of a run set locally, `jobs` at a time.
 
     Each task is mzn-bench's own task script in a process of its own, with
-    the environment mzn-bench's schedule() would give it.
+    the environment a SLURM task gets. One job at a time is the same loop.
     """
     with staged.open(newline="") as fh:
         n_tasks = sum(1 for _ in csv.DictReader(fh)) * len(configurations)
-    env = os.environ.copy()
-    env["MZN_SLURM_CONFIGS"] = json.dumps(
-        [c.to_dict() for c in configurations], cls=mzn_slurm._JSONEnc
-    )
-    env["MZN_SLURM_TIMEOUT"] = str(int(timeout / timedelta(milliseconds=1)))
+    env = {**os.environ, **task_environment(configurations, timeout)}
     script = Path(mzn_slurm.__file__).resolve()
     logs = out_dir / "task-logs"
     logs.mkdir(exist_ok=True)

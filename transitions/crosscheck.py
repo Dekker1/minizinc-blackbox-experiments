@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-check every model and solver on small instances, through the campaign's own path.
 
-    uv run python transitions/crosscheck.py            # about 2 minutes, 6 runs at a time
+    uv run python transitions/crosscheck.py
 
 The test instances (instances/selection.json, "test") are rebuilt into
 transitions/results/crosscheck/instances/ and run through bench.py's
@@ -23,11 +23,12 @@ The checks:
   answers, not of speed (CP-SAT with the plain models needs more than a
   minute on sine-n8-T1000-s1);
 - Gecode with the fixed search explores the same number of nodes with every
-  model of an instance: the models propagate to the same fixpoint;
+  model that solves an instance: the models propagate to the same fixpoint;
 - the control: with the incomplete blueprint (tests/reason-incomplete.mzn),
-  Chuffed, Huub and CP-SAT each prove at least one wrong optimum, so they do
-  build their explanations from the blueprint, and the coarse ablation
-  measures something.
+  Chuffed, Huub and CP-SAT each give at least one wrong answer (an invalid
+  solution, a wrong optimum, unsatisfiable, or an error), so they do build
+  their explanations from the blueprint, and the coarse ablation measures
+  something.
 
 The results go to transitions/results/crosscheck/, replaced on each run.
 """
@@ -77,10 +78,11 @@ def run_sets(names: list[str]) -> dict[str, bench.RunSet]:
     igp = [n for n in names if not n.startswith("sine")]
     sine = [n for n in names if n.startswith("sine")]
     exact = ["table", "pwl", "bb-pwl", "bb-pwl-coarse"]
+    sine_models = [*exact, "bb-sine", "bb-sine-coarse"]
     return {
-        "igp": bench.RunSet(igp, exact, bench.MAIN, TIMEOUT_S),
-        "sine": bench.RunSet(sine, [*exact, "bb-sine", "bb-sine-coarse"], bench.MAIN, TIMEOUT_S),
-        "control": bench.RunSet(names, ["bb-pwl-incomplete"], bench.LCG, TIMEOUT_S),
+        "igp": bench.RunSet(bench.grid(igp, exact, bench.MAIN), TIMEOUT_S),
+        "sine": bench.RunSet(bench.grid(sine, sine_models, bench.MAIN), TIMEOUT_S),
+        "control": bench.RunSet(bench.grid(names, ["bb-pwl-incomplete"], bench.LCG), TIMEOUT_S),
     }
 
 
@@ -100,11 +102,12 @@ def check(table: pd.DataFrame, control: pd.DataFrame, optima: dict[str, int]) ->
             problems.append(f"{run}: {r.outcome} ({r.status})")
         if r.valid is False:
             problems.append(f"{run}: invalid: {r.invalid_reason}")
-    problems += [f"{w}, expected {optima[w.split('/')[0]]}" for w in wrong_answers(table, optima)]
+    problems += wrong_answers(table, optima)
     for (problem, model), group in table.groupby(["problem", "model_key"]):
         if not (group["outcome"] == "solved").any():
             problems.append(f"{problem}/{model}: no configuration proves the optimum")
-    gecode = table[table["configuration"] == "gecode-fixed"]
+    # Only solved runs: a run stopped at the limit has explored part of the tree.
+    gecode = table[(table["configuration"] == "gecode-fixed") & (table["outcome"] == "solved")]
     for problem, group in gecode.groupby("problem"):
         if group["nodes"].nunique() != 1:
             trees = dict(zip(group["model_key"], group["nodes"], strict=True))
@@ -117,13 +120,18 @@ def check(table: pd.DataFrame, control: pd.DataFrame, optima: dict[str, int]) ->
 
 
 def wrong_answers(runs: pd.DataFrame, optima: dict[str, int]) -> list[str]:
-    """Runs that proved something false: a wrong optimum, or unsatisfiable."""
+    """Runs that answered something false, or whose solver caught itself doing so."""
     wrong = []
     for r in runs.itertuples():
-        if r.status == "UNSATISFIABLE" or (
-            r.status == "OPTIMAL_SOLUTION" and r.objective != optima[r.problem]
-        ):
-            wrong.append(f"{r.problem}/{r.model_key}/{r.configuration}: {r.status} {r.objective}")
+        run = f"{r.problem}/{r.model_key}/{r.configuration}"
+        if r.valid is False:
+            wrong.append(f"{run}: invalid solution")
+        elif r.status == "UNSATISFIABLE":
+            wrong.append(f"{run}: unsatisfiable")
+        elif r.status == "OPTIMAL_SOLUTION" and r.objective != optima[r.problem]:
+            wrong.append(f"{run}: optimum {r.objective}, expected {optima[r.problem]}")
+        elif r.outcome == "error":
+            wrong.append(f"{run}: error")
     return wrong
 
 
@@ -146,7 +154,8 @@ def main() -> None:
         run_dir = OUT / name
         bench.run(
             name,
-            spec,
+            bench.mzn_runs(name, spec)[name],
+            spec.timeout_s,
             run_dir,
             slurm=False,
             jobs=args.jobs,

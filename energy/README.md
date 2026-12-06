@@ -193,7 +193,7 @@ objective found on it shows how close each configuration gets.
 | run set | instances | cells | limit |
 |---------|-----------|-------|-------|
 | `main` | the 17 | every cell of `CELLS` | 60 s |
-| `long` | the study's decisive pairs | 24 | 300 s |
+| `long` | the study's decisive pairs | every cell of `LONG` | 300 s |
 
 A configuration is a solver with one search. Each configuration runs these
 models on both families:
@@ -215,29 +215,30 @@ different instances) and table elsewhere. Every blackbox model is a plain
 model plus the propagator, with the same search.
 
 At 300 s, the `long` run set reruns whichever side of the study's decisive
-pairs did not finish within 60 s: 13 cells of `gecode-pos`, 6 of
-`chuffed-free`, 3 of `huub-free` and 2 of `cpsat-free`.
+pairs did not finish within 60 s, in `gecode-pos`, `chuffed-free`,
+`huub-free` and `cpsat-free`.
 
 Every run gets one thread and a 4 GB memory cap.
 
 ### Runs reused from the study
 
-The study already ran 212 of this grid's runs in campaign 1 (at 60 s) and
-all 24 `long` runs in its second pass (at 300 s). They ran on the same
+The study already ran most of this grid's `main` runs in campaign 1 (at
+60 s) and all of the `long` runs in its second pass (at 300 s). They ran on the same
 machine with the stack pinned in `software/`: MiniZinc 2.11.0, Chuffed
 0.14.0 and the Huub and CP-SAT proofs of concept. For Gecode, the study and
 the gap runs used 6.6.1, whereas `software/` pins 6.6.2. The two versions
-explore the same search trees here. In the cross-check, all 195 Gecode runs
-have the same nodes, failures and solutions under both. The study's runs are
+explore the same search trees here. In the cross-check, every Gecode run
+has the same nodes, failures and solutions under both. The study's runs are
 imported rather than repeated. For every file a record names, `study.py`
 checks that the study's copy still has the digest recorded at run time. It
 also checks that each model and search file matches this experiment's copy
 (apart from comments, layout and the line naming the blackbox library) and
 that each instance file is identical. For the blackbox library, it checks
-that the binary was built after its source last changed and that the source
-matches ours apart from comments and layout.
+that the binary was built after its source last changed. That source must
+match the one this experiment's blackbox started from, apart from comments
+and layout (`study.py` records its digest).
 
-`bench.py gaps` runs the remaining 162 runs, all in `main`:
+`bench.py gaps` runs the rest, all in `main`:
 
 - Gecode's wdeg and shapes searches on scheduling, and the weak ablation on
   every instance (on scheduling the study ran only pos, and it ran the
@@ -248,21 +249,21 @@ matches ours apart from comments and layout.
   it on free-12 and free-13), and with free search on the three scheduling
   instances the study left out.
 
-The 162 gap runs used the same machine on 4 December 2026, four at a time,
+The gap runs used the same machine on 4 December 2026, four at a time,
 starting at a load average of 4.2. Every solution from them passes the
 validator.
 
-Huub's 47 packing runs were then repeated. `software/huub` carries
+Huub's packing runs were then repeated. `software/huub` carries
 upstream's fix for a `diffn` bug (see [A Huub bug](#a-huub-bug)), and
 every packing model has variable sizes, so the fix can change any of them.
-These are the 44 `main` cells of `huub-pos` and `huub-free` and the 3
-`long` cells of `huub-free`, rerun with
+These are the `main` cells of `huub-pos` and `huub-free` and the `long`
+cells of `huub-free`, rerun with
 
 ```sh
 uv run python energy/bench.py all --name prelim --only huub-pos huub-free --family pack --jobs 4
 ```
 
-They replace 29 imported runs and 18 gap runs. The reruns used the same
+They replace both imported and gap runs. The reruns used the same
 machine on 5 December 2026, four at a time. Scheduling has no `diffn`, so
 Huub's scheduling runs stand.
 
@@ -317,13 +318,13 @@ prints its call count when it unloads, and the analysis reports that count.
   experiment's, and the import ignores only comments, layout and the
   library path. The analysis check confirms that disagreeing optima are
   flagged.
-- `crosscheck.py`: runs thirteen small instances through `bench.py` and the
-  collector, with every configuration and every model it can run, at 20 s
-  (585 runs). The packing instances are free-5 to free-7, rand-n6-s1,
+- `crosscheck.py`: runs small instances through `bench.py` and the
+  collector, with every configuration and every model it can run, at 20 s.
+  The packing instances are free-5 to free-7, rand-n6-s1,
   rand-n8-s2, gap-s1 and gap-s10; the scheduling instances are four
   sub-projects of 8 jobs and two of 10. Every solution must pass the
   validator, and every instance must have exactly one proved optimum, equal
-  to the one the study's own cross-check found. All 585 runs prove
+  to the one the study's own cross-check found. Every run proves
   optimality.
 
 `validate.py` checks every solution from the instance file alone. For
@@ -359,7 +360,7 @@ unsatisfiable. Huub's `develop` branch fixes the bug in commit 18dd4f4
 is not in a release yet. `software/huub` carries that commit, and a test
 checks that the installed Huub reports the reproduction unsatisfiable.
 
-With the fix, all 47 of Huub's packing runs are valid. The plain free-search
+With the fix, all of Huub's packing runs are valid. The plain free-search
 run on rand-n24-s2 now proves the optimum (21) in under a second at both
 limits. Every other run ends with the same outcome and objective as before.
 Of the 32 runs that finished both before and after the fix, 28 explore the
