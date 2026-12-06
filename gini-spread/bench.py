@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -35,6 +36,20 @@ ROOT = Path(__file__).resolve().parent
 
 SLURM_PARTITION = os.environ.get("BB_SLURM_PARTITION")
 SLURM_NODELIST = os.environ.get("BB_SLURM_NODELIST")
+
+# The pinned solvers' configs. minizinc.Solver.lookup also searches ~/.minizinc,
+# the user's mzn_solver_path and the system directories, and returns whichever
+# config sorts first: on a laptop with Homebrew's Gecode 6.4.0, that one.
+SOLVER_CONFIGS = ROOT.resolve().parent / "software" / "install" / "share" / "minizinc" / "solvers"
+
+
+def solver(solver_id: str) -> minizinc.Solver:
+    """The pinned solver with this id, loaded from its config in software/install."""
+    for msc in sorted(SOLVER_CONFIGS.glob("*.msc")):
+        if json.loads(msc.read_text())["id"] == solver_id:
+            return minizinc.Solver.load(msc)
+    raise LookupError(f"no solver {solver_id} in {SOLVER_CONFIGS}: run software/install.sh")
+
 
 # Configuration name -> (solver id, model mode). The names are what analysis.py
 # and the paper's figure use.
@@ -50,7 +65,7 @@ def configurations(objective: str, names: list[str]) -> list[Configuration]:
     return [
         Configuration(
             name=name,
-            solver=minizinc.Solver.lookup(CONFIGURATIONS[name][0]),
+            solver=solver(CONFIGURATIONS[name][0]),
             free_search=True,
             extra_data={"mode": CONFIGURATIONS[name][1], "Case": objective},
         )

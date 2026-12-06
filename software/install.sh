@@ -7,7 +7,7 @@
 #
 # What is built, in order:
 #   minizinc    MiniZinc 2.11.0 (compiler, libmzn and its headers)
-#   gecode      Gecode 6.6.0 (fzn-gecode)
+#   gecode      Gecode 6.6.2 (fzn-gecode)
 #   chuffed     Chuffed 0.14.0 (fzn-chuffed)
 #   chuffed-ek  Ek's Chuffed with native Gini/Spread propagators, installed as
 #               the separate solver org.chuffed.chuffed_ek (fzn-chuffed_ek)
@@ -68,7 +68,15 @@ build gecode "${SOFTWARE}/gecode" \
   -DGECODE_ENABLE_CPPROFILER=OFF -DGECODE_ENABLE_MPFR=OFF
 }
 
-step_chuffed() { build chuffed "${SOFTWARE}/chuffed"; }
+# Chuffed's chuffed.msc ends a list with a trailing comma. MiniZinc accepts
+# it; Python's json does not, and mzn-bench loads a job's solver config with
+# minizinc.Solver.load. Drop the comma.
+strict_json() { perl -0pi -e 's/,(\s*[\]}])/$1/g' "$@"; }
+
+step_chuffed() {
+build chuffed "${SOFTWARE}/chuffed"
+strict_json "${PREFIX}/share/minizinc/solvers/chuffed.msc"
+}
 
 step_chuffed_ek() {
 # Ek's Chuffed installs under the same names as Chuffed (fzn-chuffed,
@@ -100,6 +108,7 @@ sed \
   -e 's#"executable": "[^"]*"#"executable": "../../../bin/fzn-chuffed_ek"#' \
   "${EK_PREFIX}/share/minizinc/solvers/chuffed.msc" \
   > "${PREFIX}/share/minizinc/solvers/chuffed_ek.msc"
+strict_json "${PREFIX}/share/minizinc/solvers/chuffed_ek.msc"
 }
 
 step_mzn_eval() { build mzn-eval "${SOFTWARE}/mzn-eval"; }
@@ -140,6 +149,14 @@ esac
 case ":${LD_LIBRARY_PATH:-}:" in
   *":$_bb_prefix/lib:"*) ;;
   *) export LD_LIBRARY_PATH="$_bb_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+esac
+# MiniZinc reads solver configs from MZN_SOLVER_PATH before ~/.minizinc, the
+# user's mzn_solver_path and the system directories (such as Homebrew's), and
+# the first config with a requested id wins. Putting ours first makes
+# `--solver org.gecode.gecode` run the pinned Gecode on a machine with others.
+case ":${MZN_SOLVER_PATH:-}:" in
+  *":$_bb_prefix/share/minizinc/solvers:"*) ;;
+  *) export MZN_SOLVER_PATH="$_bb_prefix/share/minizinc/solvers${MZN_SOLVER_PATH:+:$MZN_SOLVER_PATH}" ;;
 esac
 unset _bb_prefix
 EOF

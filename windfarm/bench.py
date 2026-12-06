@@ -20,6 +20,7 @@ is `analysis/`'s job, run separately once the data exists.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -39,8 +40,18 @@ SLURM_PARTITION = os.environ.get("BB_SLURM_PARTITION")
 SLURM_NODELIST = os.environ.get("BB_SLURM_NODELIST")
 
 
-def solver(name: str) -> minizinc.Solver:
-    return minizinc.Solver.lookup(name)
+# The pinned solvers' configs. minizinc.Solver.lookup also searches ~/.minizinc,
+# the user's mzn_solver_path and the system directories, and returns whichever
+# config sorts first: on a laptop with Homebrew's Gecode 6.4.0, that one.
+SOLVER_CONFIGS = ROOT.resolve().parent / "software" / "install" / "share" / "minizinc" / "solvers"
+
+
+def solver(solver_id: str) -> minizinc.Solver:
+    """The pinned solver with this id, loaded from its config in software/install."""
+    for msc in sorted(SOLVER_CONFIGS.glob("*.msc")):
+        if json.loads(msc.read_text())["id"] == solver_id:
+            return minizinc.Solver.load(msc)
+    raise LookupError(f"no solver {solver_id} in {SOLVER_CONFIGS}: run software/install.sh")
 
 
 SEARCH_BAB, SEARCH_LNS = 0, 1
@@ -91,18 +102,18 @@ def mzn_configurations(benchmark: str) -> list[Configuration]:
     return [
         Configuration(
             name="mzn-gecode-bab",
-            solver=solver("gecode"),
+            solver=solver("org.gecode.gecode"),
             extra_data=dict(common),
         ),
         Configuration(
             name="mzn-gecode-lns",
-            solver=solver("gecode"),
+            solver=solver("org.gecode.gecode"),
             extra_data=dict(common) | {"search_mode": SEARCH_LNS},
             other_flags={"restart": "luby", "restart-scale": "250"},
         ),
         Configuration(
             name="mzn-chuffed-bab",
-            solver=solver("chuffed"),
+            solver=solver("org.chuffed.chuffed"),
             extra_data=dict(common),
         ),
     ]
