@@ -9,13 +9,6 @@
 
 \title{Preliminary results: wasted-space bounds for square packing}
 \titlerunning{Preliminary results: wasted-space bounds for square packing}
-\author{Mikael Z. Lagerkvist}
-{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
-{research@zayenz.se}
-{https://orcid.org/0000-0003-2451-4834}
-{}
-\authorrunning{M.\,Z. Lagerkvist}
-\Copyright{Mikael Zayenz Lagerkvist}
 \ccsdesc[500]{Theory of computation~Constraint and logic programming}
 \keywords{MiniZinc, blackbox propagators, constraint programming,
   rectangle packing, square packing, wasted space}
@@ -78,7 +71,7 @@ add these tests to any solver that supports the interface. The showcase
 prototype found that a placement-order blackbox and Korf's 2D bound cut
 proof trees by a factor of 4.6 to 6, but measured against the models of
 the
-minimizing partridge post~\cite{lagerkvist2026partridge}. The question
+minimizing partridge post~\cite{lagerkvist2026minimum}. The question
 here is whether a blackbox beats the strongest plain \MiniZinc model in the
 same solver, with the same search. An improvement means more instances
 decided or proved within the limit, or less time on the instances both
@@ -104,7 +97,7 @@ run the boxes they do not decide in a second.
 
 \emph{Minimizing partridge packing.} For $k = 1$ to $N$, $k$ squares of
 side $k$ go into the smallest enclosing square, on the post's board of
-side $N(N + 1)$~\cite{lagerkvist2026partridge}. Perfect packings exist
+side $N(N + 1)$~\cite{lagerkvist2026minimum}. Perfect packings exist
 from $N = 8$, so the optima for $N = 8$, $9$ and $10$ are $36$, $45$
 and~$55$.
 This family measures anytime quality.

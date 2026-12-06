@@ -8,12 +8,23 @@
 
 \sisetup{group-separator = {\,}, group-minimum-digits = 4}
 
+% The reports carry no author line: no author block, and the title as the
+% running head on both pages.
+\makeatletter
+\let\@author\@empty
+\def\@authorrunning{}
+\AtBeginDocument{\hypersetup{pdfauthor={}, pdfsubject={}}}
+\makeatother
+
 % Solvers, named the same way everywhere.
 \newcommand{\Gecode}{Gecode\xspace}
 \newcommand{\Chuffed}{Chuffed\xspace}
 \newcommand{\Huub}{Huub\xspace}
 \newcommand{\CPSAT}{CP-SAT\xspace}
 \newcommand{\MiniZinc}{MiniZinc\xspace}
+
+% The repository with each experiment's own report.
+\newcommand{\repository}{\url{https://github.com/Dekker1/minizinc-blackbox-experiments}}
 
 % Input a generated file (a table or figure from <experiment>/report/data/),
 % or print a visible placeholder when the analysis has not been run yet.

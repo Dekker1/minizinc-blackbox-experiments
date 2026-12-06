@@ -12,10 +12,11 @@ control and the LP relaxation) in three lengths.
 | `preamble.tex`           | packages, solver-name macros and `\generated`, which inputs a generated table or figure, or prints a placeholder until the analysis has run |
 | `references.bib`         | entries for MiniZinc and its blackbox interface, the four solvers and mzn-bench. Each entry is checked against its DOI, the CP knowledge base or the project's own citation |
 | `prelim-template.tex`    | the template every experiment's preliminary report starts from |
-| `common-small.tex`       | the common report on one and a half pages: the overview table and a few lines per experiment |
-| `common-medium.tex`      | the common report on about two and a half pages, plus references: method, a paragraph per experiment and the lessons |
+| `common-small.tex`       | the common report on three and a half pages, plus references: the overview table and a paragraph per experiment |
+| `common-medium.tex`      | the common report on five and a half pages, plus references: method, the table, half a page per experiment and the lessons |
 | `common-large.tex`       | the common report with one page per experiment, each with that experiment's summary table |
 | `common-overview.tex`    | the overview table that all three versions share |
+| `common-caption.tex`     | the overview table's caption, shared the same way |
 | `latexmkrc`              | shared latexmk settings: PDF mode, output in `build/` and the experiments' bibliographies on the BibTeX path |
 | `experiment-latexmkrc`   | the latexmkrc to copy into `<experiment>/report/`. It puts this directory on the TeX and BibTeX paths |
 

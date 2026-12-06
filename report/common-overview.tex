@@ -1,34 +1,67 @@
 % The overview table of the common report, shared by its three versions.
 %
 % Transcribed from the experiments' summary tables
-% (<experiment>/report/data/summary.tex) for the preliminary runs. Update it
-% from those tables when the final runs replace the preliminary ones.
-\providecommand{\pb}[2]{#1\,$\to$\,#2}
-\begin{tabular}{@{}lllrcccc@{}}
+% (<experiment>/report/data/summary.tex, best.tex for the LP relaxation) for
+% the preliminary runs. Update it from those tables when the final runs
+% replace the preliminary ones.
+%
+% Each solver has a plain -> blackbox result (bold when the blackbox does
+% better: more instances finished, fewer runs out of memory, less memory)
+% and the speed-up, the geometric mean of plain over blackbox
+% wall time on the instances both finish. The LP relaxation's Chuffed
+% knapsack speed-up pairs the best plain (free search) with the best blackbox
+% (fixed search) and is computed from lp-relaxation/report/data/runs.csv. The
+% p-dispersion rows take Chuffed's free search, the plain configuration with
+% the fewest runs out of memory; the peak is the median over the runs whose
+% solver started, and a median of 10 sits at the 10 GB cap.
+\providecommand{\grp}[1]{\multicolumn{14}{@{}l}{\textit{#1}} \\}
+% Each solver has three columns: plain result, blackbox result (with the
+% arrow between them) and the speed-up, aligned on the decimal point. Both
+% results are right-aligned on the units digit; a decimal on the blackbox side
+% hangs to the right (\rlap), into the blank speed-up of its row.
+\begin{tabular}{@{}l@{\hspace{4pt}}r
+    @{\hspace{5pt}}r@{\,$\to$\,}r@{\hspace{6pt}}S[table-format=2.2]
+    *{3}{@{\hspace{5pt}}r@{\,$\to$\,}r@{\hspace{6pt}}S[table-format=2.2]}@{}}
   \toprule
-  Experiment & Instances & Measure & $n$ & \Gecode & \Chuffed & \Huub & \CPSAT \\
+  & & \multicolumn{3}{c}{\Gecode} & \multicolumn{3}{c}{\Chuffed}
+    & \multicolumn{3}{c}{\Huub} & \multicolumn{3}{c}{\CPSAT} \\
+  \cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){9-11}\cmidrule(l){12-14}
+  Instances, limit & $n$
+    & \multicolumn{2}{c}{result} & {$\times$} & \multicolumn{2}{c}{result} & {$\times$}
+    & \multicolumn{2}{c}{result} & {$\times$} & \multicolumn{2}{c}{result} & {$\times$} \\
   \midrule
-  Transitions & IGP-18, 60\,s & proved & 13
-    & \pb{2}{9} & \pb{1}{9} & \pb{0}{6} & \pb{0}{3} \\
-              & IGP-15, 20\,s & proved & 6
-    & \pb{6}{6} & \pb{6}{6} & \pb{6}{6} & \pb{6}{6} \\
-  ReLU network & 50\,s & proved & 15
-    & \pb{8}{12} & \pb{5}{14} & \pb{3}{14} & \pb{5}{11} \\
-  Fixed energy & packing, 60\,s & proved & 11
-    & \pb{4}{7} & \pb{9}{10} & \pb{10}{10} & \pb{10}{10} \\
-               & scheduling, 60\,s & proved & 6
-    & \pb{0}{4} & \pb{4}{5} & \pb{4}{5} & \pb{4}{6} \\
-  Square packing & rectangles, 60\,s & decided & 14/8/6/6
-    & \pb{8}{12} & \pb{8}{8} & \pb{6}{6} & \pb{6}{6} \\
-                 & squares, 60\,s & proved & 6/5/4/4
-    & \pb{4}{5} & \pb{4}{4} & \pb{4}{4} & \pb{3}{3} \\
-  p-dispersion & 180\,s & solution & 50
-    & \pb{14}{33} & \pb{2}{32} & \pb{0}{32} & \pb{0}{27} \\
-  Queueing control & 60\,s & proved & 20
-    & \pb{7}{16} & \pb{7}{20} & \pb{7}{20} & \pb{6}{20} \\
-  LP relaxation & knapsack, 15\,s & proved & 30
-    & \pb{27}{28} & \pb{15}{28} & \pb{2}{25} & \pb{27}{12} \\
-                & GAP, 15\,s & proved & 20
-    & \pb{4}{5} & \pb{6}{8} & \pb{7}{6} & \pb{20}{14} \\
+  \grp{Time-dependent transitions}
+  \quad IGP-18, 60\,s & 13
+    & \textbf{2} & \textbf{9} & 4.7 & \textbf{1} & \textbf{9} & 5.0 & \textbf{0} & \textbf{6} & {--} & \textbf{0} & \textbf{3} & {--} \\
+  \quad IGP-15, 20\,s & 6
+    & 6 & 6 & 0.6 & 6 & 6 & 1.0 & 6 & 6 & 0.8 & 6 & 6 & 0.6 \\
+  \grp{ReLU network}
+  \quad thermal, 50\,s$^b$ & 15
+    & \textbf{8} & \textbf{12} & 3.6 & \textbf{5} & \textbf{14} & 14.2 & \textbf{3} & \textbf{14} & 49.7 & \textbf{5} & \textbf{11} & 12.2 \\
+  \grp{Fixed energy}
+  \quad packing, 60\,s & 11
+    & \textbf{4} & \textbf{7} & 7.4 & \textbf{9} & \textbf{10} & 0.9 & 10 & 10 & 0.8 & 10 & 10 & 0.6 \\
+  \quad scheduling, 60\,s & 6
+    & \textbf{0} & \textbf{4} & {--} & \textbf{4} & \textbf{5} & 0.5 & \textbf{4} & \textbf{5} & 0.7 & \textbf{4} & \textbf{6} & 0.5 \\
+  \grp{Square packing}
+  \quad smallest square, 60\,s$^a$ & 6/5/5/5
+    & \textbf{4} & \textbf{5} & 1.5 & 4 & 4 & 0.4 & 5 & 5 & 0.5 & 4 & 4 & 0.9 \\
+  \quad boxes decided, 60\,s$^a$ & 14/8/8/8
+    & \textbf{8} & \textbf{12} & 3.2 & 8 & 8 & 1.1 & 8 & 8 & 0.8 & 7 & 7 & 1.4 \\
+  \grp{p-dispersion}
+  \quad with solution, 180\,s & 50
+    & \textbf{14} & \textbf{33} & & \textbf{2} & \textbf{32} & & \textbf{0} & \textbf{32} & & \textbf{0} & \textbf{27} & \\
+  \quad out of memory & 50
+    & 0 & 0 & & \textbf{30} & \textbf{0} & & \textbf{35} & \textbf{0} & & \textbf{33} & \textbf{0} & \\
+  \quad median peak, GB & 50
+    & 0.4 & 0\rlap{.5} & & \textbf{10} & \textbf{0\rlap{.5}} & & \textbf{10} & \textbf{0\rlap{.5}} & & \textbf{10} & \textbf{1\rlap{.5}} & \\
+  \grp{Queueing control}
+  \quad generated, 60\,s$^c$ & 20
+    & \textbf{7} & \textbf{16} & 3.8 & \textbf{7} & \textbf{20} & 11.5 & \textbf{7} & \textbf{20} & 9.9 & \textbf{6} & \textbf{20} & 6.4 \\
+  \grp{LP relaxation}
+  \quad knapsack, 15\,s & 30
+    & \textbf{27} & \textbf{28} & 0.83 & \textbf{15} & \textbf{28} & 2.8 & \textbf{2} & \textbf{25} & 4.7 & 27 & 12 & 0.55 \\
+  \quad GAP, 15\,s & 20
+    & \textbf{4} & \textbf{5} & 0.24 & \textbf{6} & \textbf{8} & 0.22 & 7 & 6 & 0.30 & 20 & 14 & 0.11 \\
   \bottomrule
 \end{tabular}

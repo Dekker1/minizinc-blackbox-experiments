@@ -1,0 +1,21 @@
+% The caption of the overview table (common-overview.tex), shared by the
+% three versions of the common report.
+\newcommand{\overviewcaption}{%
+  Best plain variant $\to$ best blackbox variant for each solver, each chosen
+  on its own, so their searches may differ. A result counts instances proved
+  optimal unless the row says otherwise; bold marks a better result for the
+  blackbox (more instances, fewer runs out of memory or less memory), whatever
+  the speed-up. $\times$ is the speed-up: the geometric mean of plain over
+  blackbox wall time, compilation included, on the instances both finish
+  (-- when there are none). $n$ is the number of instances, and the limit is
+  per run. \emph{Boxes decided} counts feasible and infeasible verdicts;
+  \emph{with solution} counts runs that find any solution; as nothing is proved,
+  that row has no speed-up. A median peak of 10\,GB is the memory cap.
+  $^a$\,$n$ for \Gecode, \Chuffed, \Huub and \CPSAT. \Gecode runs the square
+  for $N = 18$ to 23 and the boxes for $N = 18$ to 21. The learning solvers
+  decide most of these within a second, so they run the square for
+  $N = 20$ to 24 and the 8 boxes for $N = 19$ to 22 that \Chuffed does not
+  decide within a second.
+  $^b$\,\Chuffed's plain side runs without lazy clause generation.
+  $^c$\,For the learning solvers, the plain table model can be built only for
+  the 7 instances with at most $10^6$ policies.}

@@ -1,11 +1,13 @@
 % The common report, large version: one page per experiment.
 %
-% Build with `make -C report`. The overview table is report/common-overview.tex;
+% Build with `make -C report`. The overview table is report/common-overview.tex,
+% with its caption in report/common-caption.tex;
 % the per-experiment tables are each experiment's generated
 % <experiment>/report/data/summary.tex, and print a placeholder until its
 % analysis has run.
 \documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
 \input{preamble}
+\input{common-caption}
 
 \hideLIPIcs
 \nolinenumbers
@@ -18,13 +20,6 @@
 
 \title{Blackbox Propagators in MiniZinc: Preliminary Results}
 \titlerunning{Blackbox propagators in MiniZinc: preliminary results}
-\author{Mikael Z. Lagerkvist}
-{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
-{research@zayenz.se}
-{https://orcid.org/0000-0003-2451-4834}
-{}
-\authorrunning{M.\,Z. Lagerkvist}
-\Copyright{Mikael Zayenz Lagerkvist}
 \ccsdesc[500]{Theory of computation~Constraint and logic programming}
 \keywords{MiniZinc, blackbox propagators, constraint programming}
 
@@ -34,25 +29,26 @@
 \begin{abstract}
   \MiniZinc's blackbox interface lets a model hand a constraint to a
   compiled library, which every supporting solver calls as a propagator.
-  We ask when that beats the strongest plain \MiniZinc model in the same
-  solver, under the same search, in seven experiments: time-dependent
+  We ask when a blackbox beats the strongest plain \MiniZinc model in the same
+  solver, with the same searches available to both, in seven experiments: time-dependent
   transitions, a ReLU network, energetic reasoning with exact energies,
   square packing with wasted-space bounds, p-dispersion (where memory is
   the measure), queueing control and an LP relaxation as a propagator.
-  Each runs in \Gecode, \Chuffed, \Huub and \CPSAT. A blackbox
-  pays off where the plain model is large or cannot express the reasoning,
-  often most in \Gecode, which does not learn. It loses where the plain
-  encoding is small or the solver already has the reasoning. In the
-  learning solvers, a dense reason blueprint usually shrinks the search
-  tree without shortening the run; the LP relaxation, whose pruning is
-  strong, is the exception. These are
+  Each runs in \Gecode, \Chuffed, \Huub and \CPSAT. As with global
+  constraints, a blackbox pays off where the plain model is large or cannot
+  express the reasoning, and loses where the plain encoding is small or the
+  solver already implements that reasoning. Unlike a global constraint, it is
+  added from outside the solver, and one library serves every solver. In the learning solvers, a blackbox that
+  prunes through a dense reason blueprint gives long nogoods, so solving
+  is rarely faster unless the pruning is strong, as with the LP
+  relaxation on knapsacks. These are
   preliminary local runs; the final numbers will come from a cluster.
 \end{abstract}
 
 \section{Introduction}
 Some constraints are easy to compute and awkward to model. The arrival
 time on an arc whose speed changes during the day, the output of a trained
-network or the empty cells of a partial packing can each be computed in a
+network and the empty cells of a partial packing can each be computed in a
 few lines of C++, but \MiniZinc~\cite{nethercote2007minizinc} can state
 them only through large tables or many auxiliary variables, or not at all.
 \MiniZinc~2.11 has an experimental blackbox
@@ -60,66 +56,55 @@ interface~\cite{minizinc2026blackbox,dekker2026defining}: the model names a
 function in a compiled library, and the solver calls it as a propagator
 with the current bounds of its inputs. The function returns new bounds for
 its outputs. A \emph{reason blueprint} declares which input bounds each
-output bound can depend on, and the learning solvers build their
-explanations from it. In \Gecode, the blueprint also sets the propagator's
-subscriptions.
+output bound can depend on, and the learning solvers (\Chuffed, \Huub
+and \CPSAT) build their explanations from it. In \Gecode, the blueprint sets the propagator's
+subscriptions. An \emph{exact} blueprint lists only the bounds each output
+depends on; the interface's \emph{default}, used when none is given, lists
+every input bound for every output. Energetic reasoning and LP relaxations
+depend on nearly every bound, so even their exact blueprints are
+\emph{dense}.
 
-The interface makes a new propagator portable: one library serves every
-solver that supports it. The question we ask is when such a propagator
-pays off. For that, the comparison has to be fair, and a reviewer must not
-be able to call the baseline weak. We ported seven experiments from
-earlier showcase prototypes into one repository, each reproducible from a
-single commit, and ran them on a pinned solver stack.
-\Cref{tab:overview} gives the headline numbers. \Cref{sec:transitions,sec:relu,sec:energy,sec:packing,sec:dispersion,sec:queueing,sec:lp}
-give one page per experiment, and \cref{sec:lessons} draws the lessons.
+One library serves every solver that supports the interface; we ask when such a propagator
+pays off. \Cref{tab:overview} gives the headline numbers;
+\cref{sec:transitions,sec:relu,sec:energy,sec:packing,sec:dispersion,sec:queueing,sec:lp}
+present one experiment per page, and \cref{sec:lessons,sec:limitations}
+the lessons and limitations.
 
 \begin{table}[t]
-  \centering
-  \small
-  \setlength{\tabcolsep}{4pt}
+  \centering  \footnotesize
+  \setlength{\tabcolsep}{1.5pt}
   \input{common-overview}
-  \caption{Best plain \pb{}{} best blackbox variant, per solver. Proved and
-    decided count instances finished within the limit; solution counts runs
-    finding one. Where $n$ has four values, each solver ran its own
-    subset.}
+  \caption{\overviewcaption}
   \label{tab:overview}
 \end{table}
 
 \section{Method}\label{sec:method}
-\emph{Fair comparison.} Each solver is compared only with itself: the same
-solver with and without the blackbox, never one solver against another.
-The baseline is the strongest plain model we could write, with globals,
+\emph{Fair comparison.} The baseline is the strongest plain model we could write, with globals,
 implied constraints, symmetry breaking, a good search and any stronger
-formulation from the literature. Every variant tried is recorded with the
-reason the chosen one won. The blackbox model uses the same search
-annotations as its baseline. \Chuffed runs with both fixed and free
-search, and so do \Huub and \CPSAT where the experiment allows. We report
-the best plain variant against the best blackbox variant, and the
-like-for-like pairs with the same search.
+formulation from the literature. Each solver is compared only with
+itself: every blackbox variant has a plain twin with the same search, and the learning solvers also run with free
+search. A variant is a
+model with a search; the best proves the most instances, ties broken by
+PAR2 (mean time, unproved runs at twice the limit). We report the best
+plain against the best blackbox variant, whose searches may differ;
+each experiment's report in the
+repository\footnote{\repository} gives the like-for-like pairs. In
+p-dispersion, where no optimum is proved, fewest memouts decides.
 
-\emph{Correctness before timing.} Each propagator is tested against brute
-force. A cross-check runs every configuration on small instances through
-the campaign's own execution path and requires every proof to reach the
-same optimum. An independent validator in Python, which reads the instance data and
-none of the models, checks every solution of every run.
+\emph{Correctness before timing.} Propagators are tested against brute force, all configurations
+must agree on small-instance optima, and an independent validator checks every solution.
 
-\emph{Stack and setup.} The stack is \MiniZinc~2.11.0,
+\emph{Stack and setup.} We use \MiniZinc~2.11.0,
 \Gecode~6.6.2~\cite{gecode2026,schulte2019mpg},
-\Chuffed~0.14.0~\cite{chuffed2026} and the proof-of-concept blackbox
-builds of \Huub~100.1.0~\cite{huub2026,dekker2025huub} and OR-Tools~9.15
-\CPSAT~\cite{ortools2026,perron2023cpsat}, all built from source, plus
-HiGHS~1.16.0~\cite{huangfu2018highs} for the LP relaxation. Runs are
-scheduled with mzn-bench~\cite{mznbench}. Most of the runs come from the
-showcase study, which used the same solver builds apart from \Huub's
-\texttt{diffn} fix, and are imported after checking that every file they
-name is unchanged. The runs the fix could change were repeated. The study
-used \Gecode~6.6.1; in every cross-check, 6.6.1 and 6.6.2 explore identical
-trees. All
-runs used one Apple M1 Max, single-threaded and up to four at a time, with
-wall-time limits of 15 to 180\,s including compilation and, for the first
-five experiments, a second pass at 300\,s. The machine also had other work, so the times are guidance, and
-the reports give nodes and failures alongside them. The final runs will be
-on a cluster.
+\Chuffed~0.14.0~\cite{chuffed2026} and the blackbox proofs of concept of
+\Huub~100.1.0~\cite{huub2026,dekker2025huub} and OR-Tools~9.15
+\CPSAT~\cite{ortools2026,perron2023cpsat}, with
+HiGHS~1.16.0~\cite{huangfu2018highs} and mzn-bench~\cite{mznbench}. Most runs come from the showcase
+study, our earlier campaign. All runs are single-threaded on a shared
+10-core M1 Max; median load average before study runs was about
+8 (51 in p-dispersion, where it peaked at 405), and most new runs started at 4 to 6. Limits are
+15 to 180\,s wall time (including compilation) and 4 to 10\,GB
+memory.
 
 \clearpage
 \section{Time-dependent transitions}\label{sec:transitions}
@@ -130,47 +115,55 @@ on a cluster.
   \fitwidth{\generated{../transitions/report/data/summary.tex}}
   \caption{Transitions: best plain against best blackbox variant, per
     solver and set. Speed-up and Effort are geometric means of plain over
-    blackbox time and nodes or failures, on the instances both proved.}
+    blackbox wall time and nodes (\Gecode, \Chuffed) or failures (\Huub,
+    \CPSAT), on the instances both prove; Tables~\ref{tab:relu}
+    to~\ref{tab:packing} use them in the same way.}
   \label{tab:transitions}
 \end{table}
 
 In the time-dependent travelling salesman problem with time windows,
-leaving customer~$i$ at time~$t$ gets the vehicle to customer~$j$ at
+leaving customer~$i$ at time~$t$ brings the vehicle to customer~$j$ at
 $\mathit{arr}_{ij}(t)$, a piecewise-linear function under the travel-time
-model of Ichoua, Gendreau and Potvin~\cite{ichoua2003vehicle}. Plain
-\MiniZinc states the transition
-$\mathit{succ}_i = j \rightarrow \mathit{reach}_j \geq
-\mathit{arr}_{ij}(\mathit{leave}_i)$ exactly as a table over the departure
+model of Ichoua, Gendreau and Potvin~\cite{ichoua2003vehicle}. Plain \MiniZinc states the exact transition $\mathit{succ}_i = j \rightarrow \mathit{reach}_j \geq
+\mathit{arr}_{ij}(\mathit{leave}_i)$, where $\mathit{leave}_i$ is the departure
+from~$i$ and $\mathit{reach}_j$ the arrival at~$j$, either as a table over the departure
 window (\model{table}) or as two inequalities per segment (\model{pwl}).
-The blackbox \model{bb-pwl} evaluates the segments by binary search.
+The blackbox \model{bb-pwl}, one per arc, reads the arc's Boolean and
+the bounds of the two times, and finds the segment by binary search. Once
+the arc is chosen, it raises $\mathit{reach}_j$ and lowers
+$\mathit{leave}_i$; beforehand, it rules the arc out when even the earliest
+departure is too late. Its exact blueprint names the two input bounds each
+output bound depends on.
 Barrault et~al.\ approximate such transitions in CP
 Optimizer~\cite{barrault2026approximating}, and dynamic
-programming~\cite{leraromero2022dp} solves every instance here; the
-question is only how the blackbox compares with the exact encodings. The
+programming~\cite{leraromero2022dp} solves every instance here; we compare
+only with the exact encodings. The
 instances are IGP-18, from the 73-zone set of Arigliano
 et~al.~\cite{arigliano2019tdatsptw} with 24 to 72 segments per arc; IGP-15,
 from Montero et~al.~\cite{montero2017tdtsptw} with about 1.5; and three
-generated Sine instances, where \model{bb-sine} evaluates a closed formula.
+generated Sine instances with 48 to 488 integer segments per arc, which
+\model{bb-sine} evaluates in closed form.
 
-On IGP-18, the blackbox proves 9 of 13 instances with \Gecode and
+On IGP-18, the blackbox proves 9 of 13 instances in both \Gecode and
 \Chuffed, against 2 and 1 for the best plain variant, and \Huub and \CPSAT
 prove 6 and 3 with it and none without (\cref{tab:transitions}). \Gecode
 explores the same tree with every model, so its gain is lower cost per
-node. \Chuffed's gain needs the fixed search. Given 300\,s, the plain
-model catches up in 8 of the 34 pairs where only the blackbox proved the
-optimum, all in \Gecode, taking 4.2 to 55.5 times as long. On IGP-15, \model{pwl} is faster in
-every solver, taking 0.58 to 0.97 times the blackbox's time. A coarse
+node. \Chuffed's gain needs the fixed search. In 34 combinations of instance, solver and plain encoding on IGP-18 and
+Sine, only the blackbox proved the optimum under the same search; given
+300\,s, the plain model catches up in 8, all in \Gecode, taking 4.2 to 55.5 times as long. On IGP-15, \model{pwl} is faster in
+every solver, taking 0.58 to 0.97 times the blackbox's time. The default
 blueprint, which makes every output depend on every input, proves fewer
 instances than the exact one and is 1.04 to 1.32 times slower where both
 prove.
 
 On Sine, the table is the best plain model in every solver, and the
-blackbox proves all 3 instances with \Gecode and \Huub against 1 for the
+blackbox proves all 3 instances in \Gecode and \Huub against 1 for the
 table. Eleven plain runs exceed the 8\,GB memory cap: \CPSAT's table model
 on IGP-18 and \Chuffed's \model{pwl} model on the largest Sine instance. No
-blackbox run comes close. On the two widest-window instances, \Gecode's
-large neighbourhood search with the blackbox ends within 2\,\% of the
-best-known tour, and with the plain models 13 to 20\,\% above it.
+blackbox run comes close. On the two widest-window IGP-18 instances, \Gecode also runs large
+neighbourhood search; with the blackbox it ends within 2\,\% of the best
+tour any configuration found, against 13 to 20\,\% above with the plain
+models.
 
 \clearpage
 \section{ReLU network}\label{sec:relu}
@@ -180,8 +173,12 @@ best-known tour, and with the plain models 13 to 20\,\% above it.
   \setlength{\tabcolsep}{3pt}
   \fitwidth{\generated{../relu/report/data/summary.tex}}
   \caption{ReLU network: best plain against best blackbox variant, per
-    solver, at 50\,s. $^\dagger$\Chuffed without lazy literals. Sol.\ is the
-    number proved; Best is the number that end on the optimum.}
+    solver, at 50\,s. $^\dagger$\,\Chuffed without lazy clause generation. Variants: the
+    decompositions \model{dec-max} and \model{dec-qmax} (ReLU as
+    \texttt{max}, before or after rescaling) and \model{dec-bigm}
+    (big-M); \texttt{step} searches
+    step by step. Sol.\ is the
+    number proved and Best the number ending on the best known objective.}
   \label{tab:relu}
 \end{table}
 
@@ -192,37 +189,40 @@ temperature control~\cite{lam2020temperature}. Here a processor chooses a
 job, a frequency level and a fan level per step, and an integer ReLU
 network predicts the temperature, which must stay below a limit while the
 total level is maximised. \MiniZinc has no network constraint, so the plain
-models decompose the network neuron by neuron, one with the big-M form of
-Fischetti and Jo~\cite{fischetti2018deep}. The blackboxes evaluate a whole
-step by interval arithmetic (\model{bb-interval}), by a DeepPoly-style
-linear relaxation~\cite{singh2019deeppoly,zhang2018crown} or exactly,
-once the inputs are fixed (\model{value}). No benchmark exists, so five networks
+models decompose the network neuron by neuron, including one in the big-M form of
+Fischetti and Jo~\cite{fischetti2018deep}. The blackboxes bound a whole
+step by interval arithmetic (\model{bb-interval}) or a DeepPoly-style
+linear relaxation~\cite{singh2019deeppoly,zhang2018crown}, or evaluate
+it exactly once the inputs are fixed (\model{value}). No benchmark exists, so five networks
 with up to three hidden layers of 32 neurons were trained on a thermal
 model and quantised to 32-bit integers; the 15 instances have 3 to 7
 steps.
 
 Within 50\,s, the best blackbox proves 12 of 15 instances in \Gecode
 against 8 for the decomposition, 14 against 5 in \Chuffed, 14 against 3
-in \Huub and 11 against 5 in \CPSAT (\cref{tab:relu}). It is
-\model{value} in every solver but \CPSAT, where \model{bb-interval} ties
-with it. The gain comes from cheaper evaluation, not stronger reasoning:
-in \Gecode, \model{value} explores twice as many nodes as the best
-decomposition, at 643\,000 nodes per second against 50\,000. The
-relaxations cut the nodes up to tenfold but run at a fiftieth of
-\model{value}'s rate and are never the best variant. Given 300\,s, the
-decomposition in \Gecode proves 4 of the 5 instances that \model{value}
-proves, taking 83 to 290\,s against 2.8 to 148\,s.
+in \Huub and 11 against 5 in \CPSAT (\cref{tab:relu}). The best blackbox is
+\model{value} in every solver except \CPSAT, where \model{bb-interval}
+and \model{value} both prove 11 with the step search and \model{bb-interval}
+is ahead on PAR2. The gain comes from cheaper evaluation rather than stronger reasoning.
+In \Gecode, on the instances both prove, \model{value} explores twice
+as many nodes as the best decomposition; over all runs, it processes
+643\,000 nodes per second against 50\,000. The linear
+relaxations cut the node count up to tenfold but run at a fiftieth of
+\model{value}'s node rate and are never the best variant. A second pass at
+300\,s reran each side that had not finished at 50\,s, on a subset of
+instances. Of 5 such instances in \Gecode, the decomposition proves 4, in 83
+to 290\,s, and \model{value} all 5; of 6 in \Huub, the decomposition proves
+none and \model{value} all 6.
 
 Only in \Chuffed does \model{value} explore clearly fewer nodes than the
-decomposition, 8.9 times fewer, because the decomposition there runs
-without lazy clause generation. The blackbox's explanations need lazy
-literals, so \Chuffed's plain side runs without them and its blackbox side
-with them. \CPSAT with free search is the one place
-where a relaxation helps: the linear relaxation with backward tightening
-proves 8 instances there, against 5 for \model{bb-interval} and
-\model{value}, which prove 11 with the step search. At 300\,s, the
-decomposition proves none of 6 instances in \Huub, against 6 for
-\model{value}.
+decomposition (8.9 times fewer), and here alone do the settings differ.
+The decomposition is fastest with \texttt{-{}-lazy false}, which
+disables clause generation for integer domain changes (with clauses on,
+it stalls at 150 to 460 nodes per second), whereas the
+blackbox's explanations need those clauses. \CPSAT with free search is the
+one place where a linear relaxation helps: with backward tightening
+(\model{bb-linear-back}), it proves 8 instances against 5 for
+\model{bb-interval} and \model{value}.
 
 \clearpage
 \section{Fixed-energy tasks}\label{sec:energy}
@@ -232,42 +232,52 @@ decomposition proves none of 6 instances in \Huub, against 6 for
   \setlength{\tabcolsep}{3pt}
   \fitwidth{\generated{../energy/report/data/summary.tex}}
   \caption{Fixed energy: best plain against best blackbox variant, per
-    solver and family, at 60\,s. A variant is a model with a search.}
+    solver and family, at 60\,s. Sol.\ is the number proved and Best the number ending on the best
+    known objective. A variant is a model and search: \texttt{pos} branches on start
+    positions, \texttt{shapes} on shapes first and \texttt{wdeg} is
+    \texttt{dom\_w\_deg}; \model{altopt} and \model{altvars} add a
+    Boolean per shape.}
   \label{tab:energy}
 \end{table}
 
 A task whose duration~$d$ and height~$h$ are both variables, with a fixed
 product $d \cdot h = E$, looks to a standard cumulative like a task of
-energy $\mathit{lb}(d) \cdot \mathit{lb}(h)$: for a rectangle of area 24
-that can be $3 \times 8$ or $8 \times 3$, that is 9. Vil{\'\i}m's max
-energy filtering does not use a fixed product~\cite{vilim2009maxenergy},
+energy $\mathit{lb}(d) \cdot \mathit{lb}(h)$. For a rectangle of area 24
+that can be $3 \times 8$ or $8 \times 3$, that is 9. Vil{\'\i}m's max-energy
+filtering does not use a fixed product~\cite{vilim2009maxenergy},
 and the extension of Yang et~al.\ in \Chuffed~\cite{yang2019ttefen} is not
-public. One blackbox per resource does energetic reasoning with the exact
+public. One blackbox per resource performs energetic reasoning with the exact
 energies over windows from the relevant intervals~\cite{derrien2014relevant}:
-it fails on overload, raises the capacity and prunes starts. Every output
-cites all $8n + 1$ input bounds. The instances are 11 free rectangle
-packings and 6 PSPLIB j30 projects~\cite{kolisch1997psplib} with fixed work
-content. The plain models link shapes to areas by a table (\model{table})
+it fails on overload, raises the capacity (in packing, the strip height)
+and prunes start times. Every output cites all $8n + 1$ input bounds: both
+bounds of the start, end, duration and height of each of the $n$ tasks,
+and the capacity's upper bound. The
+instances are 11 free rectangle packings, minimising the strip height, and
+6 PSPLIB j30 projects~\cite{kolisch1997psplib} with fixed work content,
+minimising the makespan. The plain models link shapes to areas by a table (\model{table})
 or add a Boolean per shape so that the solver's own cumulative sees exact
 sizes once a shape is chosen (\model{altopt}, \model{altvars}).
 
 \Gecode gains most (\cref{tab:energy}): \model{table-bb} proves 7 of 11
 packing instances against 4 for the best plain variant, and 4 of 6
-scheduling instances, where no plain variant proves any. It runs at a
-ninth of the plain node rate, so its gain comes from pruning. Without exact
-energies, the blackbox proves 4 packing and no scheduling instances. Under
-\texttt{dom\_w\_deg}, the order reverses: a failure of the one global
+scheduling instances, where no plain variant proves any. Over all its runs, it explores about 26\,000 nodes per second against
+238\,000 for the plain model, so its gain comes from pruning. The
+Effort of 112.2 also reflects the change of search. With the energies
+$\mathit{lb}(d) \cdot \mathit{lb}(h)$ instead, the same blackbox proves 4
+packing and no scheduling instances. Like for like on packing,
+position search proves 2 plain against 7, and
+\texttt{dom\_w\_deg} 4 against 2, because a failure of the single global
 propagator raises the weight of all its variables alike. The learning
 solvers prove one or two more scheduling instances; where both variants
-prove, they explore 1.6 to 9 times fewer nodes or failures but run at 0.54
+prove, they explore 1.6 to 8.7 times fewer nodes or failures but run at 0.54
 to 0.91 times the speed, since every nogood cites all $8n + 1$ bounds.
 
-Free search is the strongest search in all three learning solvers. With
+Free search is strongest in all three learning solvers. With
 the fixed search, the blackbox proves more instances everywhere except
-\Huub on packing: in \Chuffed, 8 against 7 on packing and 4 against 2 on
-scheduling. Given 300\,s, \model{table} in
-\Gecode proves free-9 and rand-n24-s3 in 78 and 80\,s; \model{table-bb}
-proves both in under a second.
+\Huub on packing; in \Chuffed, it proves 8 against 7 on packing and 4 against 2 on
+scheduling. Given 300\,s, \Gecode's \model{table}
+with \texttt{wdeg} proves two more packings in 78 and 80\,s;
+\model{table-bb} proves both in under a second.
 
 \clearpage
 \section{Square packing}\label{sec:packing}
@@ -278,7 +288,10 @@ proves both in under a second.
   \fitwidth{\generated{../packing/report/data/summary.tex}}
   \caption{Square packing: best plain against best blackbox variant, per
     solver and family, at 60\,s. $^{\mathrm{f}}$ marks free search; Sol.\
-    is the number proved or decided.}
+    is the number proved or decided and Best the number ending on the
+    best known answer. \model{-strip} adds the strip
+    blackbox; \model{cheb-shell} is a plain placement-order model and
+    \model{bb-chebyshev} its blackbox.}
   \label{tab:packing}
 \end{table}
 
@@ -287,34 +300,41 @@ the empty cells by the empty runs around
 them~\cite{korf2003rectpack,korf2004rectpack}, and Huang and Korf's packer
 checks a 1D form of it on the columns~\cite{huang2013absolute}. The empty
 runs change with every placement, so plain \MiniZinc cannot reasonably
-state either. One library adds three blackbox rules: a placement order,
+state either bound. One library adds three blackbox rules: a placement order,
 Korf's 2D bound and Huang and Korf's strip relaxation. The baseline
 \model{so-split} follows Simonis and
 O'Sullivan~\cite{simonis2008rectpack,simonis2011almost}: \texttt{diffn}
 with two cumulatives, the empty-strip rule, symmetry breaking and x-first
-bisection; it won against every other plain model in \Gecode and \Chuffed.
-The instances are consecutive squares in the smallest square, the same
-squares in fixed feasible and infeasible boxes from the literature and
-minimising partridge packing~\cite{lagerkvist2026partridge}.
+bisection; on the squares and boxes, it beat every other plain model in
+\Gecode and \Chuffed, and \Huub and \CPSAT run it too.
+The instances are consecutive squares in the smallest square; the same
+squares in fixed feasible and infeasible boxes (\emph{rectangles} in
+\cref{tab:packing})
+from the literature~\cite{simonis2008rectpack,huang2013absolute}; and
+partridge packing ($k$ squares of side~$k$ for $k = 1$ to $N$ in the smallest
+square)~\cite{lagerkvist2026minimum}.
+\Gecode runs the square for $N = 18$ to 23 and the 14 boxes for $N = 18$ to 21.
+The learning solvers decide most of these within a second, so they run
+$N = 20$ to 24 and the 8 boxes for $N = 19$ to 22 that \Chuffed does not.
 
-Only the strip relaxation improves on the baseline (\cref{tab:packing}). In
-\Gecode, it decides 12 of 14 boxes against 8, and is 3.2 times faster with
+Only the strip relaxation improves on the baseline (\cref{tab:packing}),
+though its explanations cite every coordinate bound. In
+\Gecode, it decides 12 of 14 boxes against 8 and is 3.2 times faster, with
 4 times fewer nodes on the 8 both decide, at little cost per node. With
 fixed search, the learning solvers run about 2 times faster on the hard
-boxes. Free search is their best plain search, however, and there the
-speed-up is at most 1.2 times; on the square problem, the blackbox slows \Huub and
-\CPSAT down. The 2D bound leaves \model{so-split}'s tree unchanged. The
-order blackbox explores the same tree as the plain order model 3.8 times
+boxes. Free search is their best plain search on the boxes, however, and
+there the speed-up is at most 1.4; on the square problem, the blackbox
+slows all three. The 2D bound leaves \model{so-split}'s tree unchanged. The
+order blackbox explores the same tree as the plain order model, 3.8 times
 faster, but that search is far weaker than \model{so-split}.
 
 In \Gecode, the strip blackbox also proves one more instance of the square
 problem, sq-$n23$, in 23\,s. Given 300\,s, \model{so-split} refutes the four
 boxes that the blackbox refuted in 19 to 44\,s, taking 70 to 292\,s, and
-the blackbox refutes a fifth box that \model{so-split} does not. On
-partridge, the order blackboxes give no quality advantage: each ends within
+the blackbox refutes a fifth box that \model{so-split} does not. On partridge packing, the order blackboxes give no quality advantage: each ends within
 one of its plain model, in both directions. \Chuffed's free search finds
-the best packings with every model, and with the blackboxes proves the
-optimum for $N = 8$ in about half the time.
+the best packings with every model; with the strip or the order blackbox,
+it proves the optimum for $N = 8$ in about half the time.
 
 \clearpage
 \section{p-dispersion}\label{sec:dispersion}
@@ -324,43 +344,49 @@ optimum for $N = 8$ in about half the time.
   \setlength{\tabcolsep}{3pt}
   \fitwidth{\generated{../dispersion/report/data/summary.tex}}
   \caption{p-dispersion: per configuration and model, on 50 instances at
-    180\,s. Compiling counts the runs whose solver never started; Peak and
-    Max are the median and largest solver peak; Gap and PI are the median
-    final gap and primal integral.}
+    180\,s. Compiling counts runs still in \MiniZinc's compiler at the limit;
+    Peak and Max are the median and maximum solver peak memory over
+    runs where the solver started; memory is polled every 0.5\,s, so a memout
+    can pass the cap before the run stops. Gap is the median
+    final gap to the best solution any run found, and PI the median gap
+    integrated over the time limit and divided by it; 1 means no solution.}
   \label{tab:dispersion}
 \end{table}
 
 The p-dispersion problem with distance constraints selects $p$ of $n$ sites
 to maximise the smallest distance between selected sites, while pairs of
-positions keep required distances~\cite{ploskas2023pdd}. The table model of
+positions maintain required distances~\cite{ploskas2023pdd}. The table model of
 Iosif et~al.~\cite{iosif2025modref,iosif2026pdd} gives each pair of
 positions a distance variable and a table of every site pair. It is the
-fastest CP model on small instances but runs out of memory from 400 sites
-on. Branch and bound needs only an upper bound on the smallest distance and
+fastest CP model on small instances but, in Choco, OscaR and \CPSAT, runs
+out of memory from 400 sites onwards. Branch and bound needs only an upper bound on the smallest distance and
 the sites an incumbent rules out, which is what \Gecode's native
 propagators~\cite{lagerkvist2026mindist} compute. The blackbox
 \model{bbpair} does the same in any solver, with one propagator per pair of
 positions. The 50 instances come from the published
-benchmark~\cite{iosif2026benchmarks}, with 150 to 2000 sites. No run
-proves an optimum within 180\,s, and memory is the headline measure.
+benchmark~\cite{iosif2026benchmarks}, with 150 to 2000 sites: 30 with
+integer distances and 10 of them again at 1 and 2 decimal places. No run
+proves an optimum within 180\,s; memory is the headline measure.
 
 In \Chuffed, \Huub and \CPSAT, the table model (\model{tuple}) exhausts the
-10\,GB cap on 30 to 35 instances and \model{bbpair} on none
-(\cref{tab:dispersion}). Where both start, the table model needs at least
-6 times the memory, and it finds a solution on at most 2 instances against
-27 to 32. With \Gecode~6.6.1, it also runs out of memory, because the
-parser copied the shared table into every constraint. With 6.6.2, it needs
-less memory than \model{bbpair}, which still finds a better solution on 25
-instances against 2. \Gecode's native propagator beats both.
+10\,GB cap on 30 to 35 instances (as Iosif et~al.\ found in their solvers) and \model{bbpair} on none
+(\cref{tab:dispersion}); whether these solvers' parsers copy the table, as
+\Gecode~6.6.1's does, is not yet known. Where both start, \model{tuple} needs at least
+6 times the memory; it finds a solution on at most 2 instances against
+27 to 32. In \Gecode~6.6.1, it also runs out of memory because the
+parser copies the shared table into every constraint. In 6.6.2, \model{tuple} needs a
+median of 418\,MB against 481\,MB for \model{bbpair}, though \model{bbpair}
+still finds a better solution on 25 instances against 2. \Gecode's native propagator, a solver-specific global and so not a
+plain baseline, beats both with 18\,MB and a solution on 49 instances. \model{bb}, one blackbox over
+all positions, runs only in \Gecode, which builds no explanations; it
+finds a solution on 35 instances, but all 13 memouts occur in
+\MiniZinc's compiler. \Cref{tab:overview} uses \model{bbpair}.
 
-The \Gecode numbers are in the table: with 6.6.2, \model{tuple} needs a
-median of 418\,MB against 481\,MB for \model{bbpair}, and the native
-propagator 18\,MB with a solution on 49 instances. On 14 to 17 instances,
-those with 1000 and 2000 sites, neither model gets past \MiniZinc's
-compiler within 180\,s, so compilation is the bottleneck there. With finer
+On 14 to 18 of the 20 instances with 1000 or 2000 sites, neither model
+gets past \MiniZinc's compiler within 180\,s. With finer
 distances, the table model loses more instances while \model{bbpair} is
-unchanged: \Gecode's \model{tuple} finds a solution on 6, 4 and 2 of 10
-instances at 0, 1 and 2 decimals, and \model{bbpair} on 6 at every
+unchanged: on the 10 instances run at 0, 1 and 2 decimal places, \Gecode's
+\model{tuple} finds a solution on 6, 4 and 2, and \model{bbpair} on 6 at every
 precision.
 
 \clearpage
@@ -370,11 +396,12 @@ precision.
   \footnotesize
   \setlength{\tabcolsep}{3pt}
   \fitwidth{\generated{../queueing/report/data/summary.tex}}
-  \caption{Queueing control: best plain against best blackbox configuration,
-    per solver, on 20 instances at 60\,s. Total time counts the limit for an
+  \caption{Queueing control: best plain against best blackbox variant,
+    per solver, on 20 instances at 60\,s. Total time counts the time limit for each
     unproved run. Time and Effort are geometric means of plain over
     blackbox on the instances both prove; Effort is nodes for \Gecode and
-    \Chuffed and failures for \Huub and \CPSAT.}
+    \Chuffed and failures for \Huub and \CPSAT. The learning solvers' plain
+    table is built only for the 7 instances with at most $10^6$ policies.}
   \label{tab:queueing}
 \end{table}
 
@@ -384,39 +411,44 @@ queue grows. The policy is a sequence of switching points, and the goal is
 to minimise the expected waiting time while the expected back-room
 staffing stays above a bound. Both quantities are nonlinear in the
 switching points, so their best CP model uses float variables. Because
-interval propagation does not carry bounds on them back to the switching
-points, they shave at the root instead. Both quantities are monotone in
+interval propagation does not carry bounds on those quantities back to the switching
+points, they shave at the root instead. Both are monotone in
 every switching point~\cite{berman2005crosstrained}. The blackbox evaluates the
-queue at the two corners of the domain box, which bounds both exactly, and
+queue at the two extreme corners of the domain box, which bounds both quantities exactly, and
 prunes each switching point by binary search: the paper's shaving, done
-at every node, with an exact sparse blueprint. In \Gecode, the plain
+at every node, with an exact blueprint. In \Gecode, the plain
 models are the paper's float model and \model{flow}, a float model without
 its normalisation cycle. \Chuffed, \Huub and \CPSAT have no float
 variables, so their only plain model is a table of every policy, built
-while flattening and run up to $10^6$ policies. The paper's instances were
-never published, so they were redrawn with its generator; the preliminary
+during flattening and run only on the 7 instances with at most $10^6$
+policies; the others count as unproved. The paper's instances were
+never published, so we drew new ones with its generator; the preliminary
 run uses 20 of the 300, with front rooms of up to 100 customers and up to $6.8 \cdot 10^{19}$
 policies.
 
 With free search, the blackbox proves all 20 instances in \Chuffed,
-\Huub and \CPSAT in at most 0.74\,s each including compilation, where
-the table proves 7, or 6 in \CPSAT (\cref{tab:queueing}). In \Gecode, it
+\Huub and \CPSAT in at most 0.74\,s each, including compilation, whereas
+the table proves 7 in \Chuffed and \Huub and 6 in \CPSAT, under either
+search (\cref{tab:queueing}). In \Gecode, the blackbox
 proves 16 against 7 for \model{flow} and 2 for the paper's model. On the 7
-that \model{flow} proves, the blackbox needs 53 nodes in all against
-509\,928, and almost all of its time is compilation. With the paper's
-fixed search, four instances stay unproved in \Gecode, \Chuffed and \Huub:
-\Gecode finds their optima but explores up to a million nodes without a
-proof, while free search proves them in at most 425 nodes in \Chuffed.
+\model{flow} proves, the blackbox uses 53 nodes in all against
+509\,928, and nearly all its time is compilation. With the paper's
+fixed search, four instances remain unproved in \Gecode, \Chuffed and \Huub.
+\Gecode finds their optima but explores up to a million nodes without
+proof, while \Chuffed's free search proves them in at most 425 nodes.
 Against the dense default, the exact blueprint cuts free-search failures
 from 2\,143 to 1\,311 in \Chuffed and from 13\,615 to 7\,442 in \Huub.
 
-The cross-check against brute force found a \MiniZinc problem. Version
+The cross-check against brute force found a problem in \MiniZinc. Version
 2.11.0 prints FlatZinc floats with 16 significant digits, one too few to
 round-trip a double, so a printed bound can exclude the true optimum.
-Both float models first proved a wrong optimum on one instance; widening
+Both float models first proved an incorrect optimum on one instance; widening
 the declared domains of the table lookups fixes \model{flow}, but the
-paper's model still reports another instance unsatisfiable. The upstream
-fix is not yet released.
+paper's model still reports a small instance unsatisfiable,
+the only known exception to the cross-check.
+On the 20 timed instances, every proved optimum agrees across
+configurations. The upstream fix is not yet
+released.
 
 \clearpage
 \section{LP relaxation}\label{sec:lp}
@@ -427,9 +459,13 @@ fix is not yet released.
   \fitwidth{\generated{../lp-relaxation/report/data/best.tex}}
   \caption{LP relaxation: best plain (A) against best blackbox (B) model,
     per configuration and family, at 15\,s. Ratios are geometric means of A
-    over B on the instances both solve; Time includes compilation and Solve
+    over B on the instances both prove; Time includes compilation and Solve
     does not. Effort is nodes for \Gecode and \Chuffed and failures for
-    \Huub and \CPSAT; A faster counts the instances where A is faster.}
+    \Huub and \CPSAT; A faster counts the instances where A is faster. \model{lp} adds
+    the blackbox to \model{rootcut}; \model{lp-noroot} adds it without the
+    root cut. \Cref{tab:overview} takes each side's best across
+    configurations, so its \Chuffed knapsack entry pairs free-search
+    \model{rootcut} with fixed-search \model{lp}.}
   \label{tab:lp}
 \end{table}
 
@@ -439,102 +475,109 @@ the incumbent. One generic blackbox solves the LP relaxation with
 HiGHS~\cite{huangfu2018highs} over the current bounds at every node. It
 caps the objective, fails when the LP is infeasible or its bound is worse
 than the incumbent and tightens columns by reduced-cost fixing. No bound
-comes from floating point: the duals are rounded and the bound and fixings
+comes from floating-point arithmetic: the duals are rounded, the bound and fixings
 are computed in exact integers~\cite{neumaier2004safe}, and infeasibility
-needs an exactly checked Farkas ray. The plain models already contain the
-root LP's reduced-cost fixing, as an implied linear constraint over the
-root duals, so the blackbox has to win by re-solving below the root. The
+requires an exactly checked Farkas ray. The plain models already contain the
+root LP's reduced-cost fixing, as an implied linear constraint over root
+duals that HiGHS computes once per instance, outside the timed runs; the
+blackbox model \model{lp} keeps this cut, so the blackbox has to win by re-solving below the root. The
 instances are Chu and Beasley's multidimensional knapsacks~\cite{chu1998mkp}
-and generalised assignment (GAP) sets from the OR-Library~\cite{beasley1990orlib};
+and generalised assignment problem (GAP) sets from the OR-Library~\cite{beasley1990orlib};
 the preliminary run uses the 30 knapsacks (100 items, 5 rows) and the 20
 assignment instances of gap9 to gap12, at 15\,s.
 
-On the knapsacks, the LP blackbox decides what the learning solvers prove
-(\cref{tab:lp}): \Chuffed proves 28 instances against 12 with the models'
+On the knapsacks, \Chuffed and \Huub gain most from the LP blackbox
+(\cref{tab:lp}): \Chuffed proves 28 instances against 12 with fixed
 search and 26 against 15 with free search, and \Huub 25 against 2. On one
 instance, \Chuffed needs 458\,007 nodes with the root cut and 7\,072 with
 the blackbox. \Gecode proves 28 against 27 with 48 times fewer nodes, but
-the plain model is faster on 19 of the 27 both prove: the root cut already
+the plain model is faster on 19 of the 27 both prove. The root cut already
 prunes well, and the blackbox takes 96\,\% of the solve time at about
 68\,\textmu s per call. \CPSAT, which runs its own LP relaxation, proves 27
-plain and 12 with the blackbox. Without the root cut, no solver but \CPSAT
-proves a single knapsack; the root cut is what makes the plain models
-competitive.
+plain against 11 with the blackbox and root cut, and 12 without
+(\model{lp-noroot}). Without the root cut, the plain
+model proves no knapsack outside \CPSAT.
 
 On assignment, the blackbox still reduces nodes or failures 4- to 15-fold
 in \Gecode, \Chuffed and \Huub, and \Gecode and \Chuffed prove one and two
 more instances, but every solver is slower where both prove. Because an LP
 bound depends on every column, the blueprint has about $4n^2$ entries for
 $n$ columns; compiling it takes a median of 4.3\,s out of the 15\,s limit,
-and 74\,s at 1000 columns. Reduced-cost fixing is what pays: without it the tree is two
+and 74\,s at 1000 columns, so the 12 larger GAP instances are left out.
+Reduced-cost fixing is what pays off: without it, the tree is two
 to three times larger. A warm start cuts the simplex iterations per call
 but changes no knapsack node count.
 
 \clearpage
 \section{Lessons}\label{sec:lessons}
-\emph{Where a blackbox pays off.} In every experiment, the blackbox
-wins where the plain model is large (72 segments per arc, a network
-decomposed at every step, a quadratic family of tables, a table of every
-policy) or cannot state the reasoning (exact energies, wasted space,
-monotone bounds on float quantities, an LP below the root). Where the plain encoding is
+\emph{The lessons of global constraints.} The experiments repeat what
+global constraints taught. What is new is who can add one: a blackbox
+extends a solver from outside, without changing it, and one library runs in
+every solver that supports the interface. Like a global, the blackbox
+wins where the plain model is large (up to 72 segments per arc, a network
+decomposed at every step, a quadratic family of tables if the memory is
+not a parser effect,
+a table of every policy) or cannot state the reasoning (exact energies, wasted space,
+monotone bounds on float quantities, an LP below the root on the knapsacks). Where the plain encoding is
 small, as with 1.5 segments per arc, the solver's own propagators are
-faster. A blackbox also does not replace a native propagator: in
-p-dispersion, \Gecode's native one beats it on memory and quality, and in
-\CPSAT, which has its own LP relaxation, the LP blackbox only adds cost.
+faster. Nor does a blackbox replace a native propagator: in
+p-dispersion, \Gecode's beats it on memory and solution quality, and in
+\CPSAT, which has its own LP relaxation, the LP blackbox only adds overhead.
 
 \emph{Cheap evaluation and pruning.} The gains are of two kinds. In
-transitions and ReLU, the blackbox does the same reasoning as the plain
-model (or less) at a fraction of the cost per node. In energy, packing,
-queueing control and the LP relaxation, it prunes what the plain model
-cannot. \Gecode, which does not learn, gains most in the first five
-experiments; in queueing control and on the knapsacks, the learning
-solvers gain more.
+transitions and ReLU, the blackbox performs the same reasoning as the plain
+model (or less) at a fraction of the cost per node. In energy, square
+packing and the LP relaxation, it prunes what the plain model cannot; in
+queueing control, it prunes nearly as strongly as the domain-consistent
+table without building it, and far more than \Gecode's float model. \Gecode, which does not learn, gains more than the learning solvers
+in fixed energy and square packing, and less in ReLU, p-dispersion, queueing control and (outside
+\CPSAT) on the knapsacks.
 
 \emph{The reason blueprint.} The learning solvers build explanations from
 the blueprint, and its shape decides the result. The energy and strip
-blackboxes have dense blueprints, and their nogoods cite every input bound:
-\Chuffed, \Huub and \CPSAT explore smaller trees but rarely finish sooner.
+blackboxes have dense blueprints, so their nogoods cite every input
+bound. In \Chuffed, \Huub and \CPSAT, the energy blackbox shrinks the trees
+1.6- to 8.7-fold where both prove but is slower on every set, and the strip blackbox shrinks
+them only in \Chuffed.
 The LP blackbox is the exception: its blueprint is dense too, but its
 pruning is strong enough that \Chuffed and \Huub prove far more knapsacks.
-In transitions, a coarse blueprint takes 1.04 to 1.32 times as long as an
-exact one, and in queueing control the exact blueprint cuts the failures by
+The queueing blueprint cites one bound of each input, half the default,
+and \model{value} in ReLU acts only once its inputs are fixed.
+In transitions, the default blueprint takes 1.04 to 1.32 times as long
+as the exact one, and in queueing control the exact blueprint cuts failures by
 39 and 45\,\% in \Chuffed and \Huub.
-A dense blueprint also costs compilation time: the LP blueprint has $4n^2$
-entries. An incomplete blueprint is unsound: with one input
-bound left out, \Chuffed, \Huub and \CPSAT each prove a wrong optimum in the
-cross-checks.
 
-\emph{Search.} One global blackbox interacts with weighted-degree search: a
+\emph{Search.} A single global blackbox interacts with weighted-degree search: a
 failure raises the weight of all its variables alike. In energy, this
 reverses \Gecode's result under \texttt{dom\_w\_deg}. \Chuffed's gain in
-transitions needs the fixed search, and in packing, free search is the
-strongest plain search for every learning solver, which removes most of
-the blackbox's advantage.
+transitions requires the fixed search. In square packing, free search is the
+strongest plain search on the boxes for every learning solver and removes
+most of the blackbox's advantage there.
 
-\emph{Problems in the stack.} The ports found five. \Chuffed~0.14.0's
+\emph{Problems in the stack.} Porting the experiments uncovered five. \Chuffed~0.14.0's
 \texttt{disjunctive\_strict} reports feasible transition instances
-unsatisfiable; this is filed as chuffed/chuffed\#229, with a fix
-proposed. \Huub~100.1.0's \texttt{diffn} accepts overlapping rectangles
-when sizes are variables; a six-rectangle model reproduces it. Our build
-carries the fix from \Huub's development branch, so all of \Huub's energy
-packing runs were repeated. \Gecode~6.6.1's FlatZinc parser copies a
-shared array parameter into every constraint, which caused the
+unsatisfiable (chuffed/chuffed\#229, fix proposed); the models use the
+non-strict \texttt{disjunctive}, equivalent for positive durations. \Huub~100.1.0's \texttt{diffn} accepts overlapping rectangles
+when sizes are variables; our build carries the fix from \Huub's development branch. \Gecode~6.6.1's FlatZinc parser copies a
+shared array parameter into every constraint, which caused \Gecode's
 p-dispersion memouts; 6.6.2 fixes it. \MiniZinc~2.11.0 prints FlatZinc
 floats with 16 significant digits, so a printed bound can exclude the
-optimum; this made \Gecode's float models prove wrong optima in queueing
-control, and the fix is in \MiniZinc's development branch. \Huub crashes
-on one plain knapsack model under free search; this is recorded as a known
-crash in the LP experiment's checks.
+optimum; in queueing control, \Gecode's float models need widened domains, and
+the fix is in \MiniZinc's development branch. \Huub crashes on one plain
+knapsack model under free search in the LP cross-check; no timed run
+crashes.
 
-\section{Limitations}
+\section{Limitations}\label{sec:limitations}
 These are preliminary numbers. The queueing and LP experiments ran only
-small slices locally, at 60 and 15\,s. Most other runs come from the showcase study, on
-a machine that also ran other work; during the p-dispersion campaign, the
-load average reached 405. Short times are noisy, and \CPSAT with free
+small slices locally, at 60 and 15\,s. Most other runs come from the showcase study, which
+shared the machine with other work (\cref{sec:method}), so their times
+are noisy. A plain run and its blackbox twin need not have seen the
+same load. Speed-ups near 1 or on one or two instances are within that noise. Peak memory does not depend on load, but
+solution counts, gaps and primal integrals do. Short times are noisy, and \CPSAT with free
 search is not deterministic. The final runs will be on a
 cluster, with the same harness. The p-dispersion experiment does not yet
-run the element model of Iosif et~al., the natural second baseline for
-the memory claim. \Huub is 100.1.0 with two patches (the blackbox proof of
+include the element model of Iosif et~al., the natural second baseline for
+the memory claim. \Huub is version 100.1.0 with two patches (the blackbox proof of
 concept and upstream's \texttt{diffn} fix), not a release.
 
 \bibliographystyle{plainurl}
