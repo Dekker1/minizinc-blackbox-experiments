@@ -1,0 +1,34 @@
+% The overview table of the common report, shared by its three versions.
+%
+% Transcribed from the experiments' summary tables
+% (<experiment>/report/data/summary.tex) for the preliminary runs. Update it
+% from those tables when the final runs replace the preliminary ones.
+\providecommand{\pb}[2]{#1\,$\to$\,#2}
+\begin{tabular}{@{}lllrcccc@{}}
+  \toprule
+  Experiment & Instances & Measure & $n$ & \Gecode & \Chuffed & \Huub & \CPSAT \\
+  \midrule
+  Transitions & IGP-18, 60\,s & proved & 13
+    & \pb{2}{9} & \pb{1}{9} & \pb{0}{6} & \pb{0}{3} \\
+              & IGP-15, 20\,s & proved & 6
+    & \pb{6}{6} & \pb{6}{6} & \pb{6}{6} & \pb{6}{6} \\
+  ReLU network & 50\,s & proved & 15
+    & \pb{8}{12} & \pb{5}{14} & \pb{3}{14} & \pb{5}{11} \\
+  Fixed energy & packing, 60\,s & proved & 11
+    & \pb{4}{7} & \pb{9}{10} & \pb{10}{10} & \pb{10}{10} \\
+               & scheduling, 60\,s & proved & 6
+    & \pb{0}{4} & \pb{4}{5} & \pb{4}{5} & \pb{4}{6} \\
+  Square packing & rectangles, 60\,s & decided & 14/8/6/6
+    & \pb{8}{12} & \pb{8}{8} & \pb{6}{6} & \pb{6}{6} \\
+                 & squares, 60\,s & proved & 6/5/4/4
+    & \pb{4}{5} & \pb{4}{4} & \pb{4}{4} & \pb{3}{3} \\
+  p-dispersion & 180\,s & solution & 50
+    & \pb{14}{33} & \pb{2}{32} & \pb{0}{32} & \pb{0}{27} \\
+  Queueing control & 60\,s & proved & 20
+    & \pb{7}{16} & \pb{7}{20} & \pb{7}{20} & \pb{6}{20} \\
+  LP relaxation & knapsack, 15\,s & proved & 30
+    & \pb{27}{28} & \pb{15}{28} & \pb{2}{25} & \pb{27}{12} \\
+                & GAP, 15\,s & proved & 20
+    & \pb{4}{5} & \pb{6}{8} & \pb{7}{6} & \pb{20}{14} \\
+  \bottomrule
+\end{tabular}

@@ -6,3 +6,12 @@ $interaction = 'nonstopmode';
 $halt_on_error = 1;
 $out_dir = 'build';
 $aux_dir = 'build';
+
+# The common report (common-*.tex) cites the experiments' bibliographies and
+# inputs their generated tables, so put their report directories on the paths.
+use Cwd 'abs_path';
+use File::Basename;
+my $repo = dirname(dirname(abs_path(__FILE__)));
+for my $e (qw(transitions relu energy packing dispersion queueing lp-relaxation)) {
+  ensure_path('BIBINPUTS', "$repo/$e/report");
+}

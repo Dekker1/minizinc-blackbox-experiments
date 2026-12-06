@@ -1,0 +1,93 @@
+% The common report, small version: one and a half pages.
+%
+% Build with `make -C report`. The overview table is report/common-overview.tex.
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+\input{preamble}
+
+\hideLIPIcs
+\nolinenumbers
+
+\title{Blackbox Propagators in MiniZinc at a Glance}
+\titlerunning{Blackbox propagators in MiniZinc at a glance}
+\author{Mikael Z. Lagerkvist}
+{Independent Researcher, Stockholm, Sweden \and \url{https://zayenz.se}}
+{research@zayenz.se}
+{https://orcid.org/0000-0003-2451-4834}
+{}
+\authorrunning{M.\,Z. Lagerkvist}
+\Copyright{Mikael Zayenz Lagerkvist}
+\ccsdesc[500]{Theory of computation~Constraint and logic programming}
+\keywords{MiniZinc, blackbox propagators, constraint programming}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  \MiniZinc's blackbox interface~\cite{minizinc2026blackbox,dekker2026defining}
+  lets a model hand a constraint to a compiled library, which every
+  supporting solver calls as a propagator. Seven experiments ask when that
+  pays off, each comparing a solver with itself under the same search:
+  the strongest plain \MiniZinc model we could write against a model with a
+  blackbox. The runs are preliminary; final numbers will come from a cluster.
+\end{abstract}
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \input{common-overview}
+  \caption{Best plain \pb{}{} best blackbox variant, per solver, within
+    the limit.}
+  \label{tab:overview}
+\end{table}
+
+\noindent\emph{Transitions.} A blackbox for the arrival functions proves
+9 of 13 instances with \Gecode and \Chuffed, against 2 and 1 for the better
+of two exact encodings. With one or two segments per arc,
+the plain decomposition is faster in every solver.
+\emph{ReLU network.} One blackbox per network evaluation beats the best
+neuron-by-neuron decomposition everywhere through cheaper evaluation: in
+\Gecode, it explores twice as many nodes at 13 times the rate.
+\emph{Fixed energy.} Energetic reasoning with exact energies helps \Gecode
+most; the learning solvers prove one or two more scheduling instances but
+run at 0.54 to 0.91 times the plain speed.
+\emph{Square packing.} Of three blackbox rules, only Huang and Korf's
+strip relaxation helps: in \Gecode, it is 3.2 times faster where both decide,
+but at most 1.2 times in the learning solvers with free search.
+\emph{p-dispersion.} The table model exhausts 10\,GB on 30 to 35 of 50
+instances in \Chuffed, \Huub and \CPSAT, and the blackbox on none. In
+\Gecode, the gap was a parser artefact, fixed in 6.6.2.
+\emph{Queueing control.} The expected waiting time of a staffing policy is
+nonlinear in its switching points but monotone in each. A blackbox that
+evaluates the queue at the corners of the domain box proves all 20
+instances in \Chuffed, \Huub and \CPSAT with free search in under a
+second each; their only plain model, a table of every policy, proves
+6 or 7. In \Gecode, it proves 16 against 7 for the best float model, with
+53 nodes in all against 509\,928 on the 7 both prove.
+\emph{LP relaxation.} One generic blackbox solves the LP relaxation at
+every node using HiGHS, with an exactly rounded bound and reduced-cost
+fixing, against plain models that already fix by the root LP's reduced
+costs. On knapsack instances, it lets \Chuffed prove 28 of 30 against at most 15
+and \Huub 25 against 2. \Gecode's tree shrinks 48-fold with no speed-up,
+and \CPSAT, which has its own LP relaxation, proves fewer instances. On
+assignment instances, compiling the dense reason blueprint takes a median
+of 4.3\,s out of the 15\,s limit.
+
+\noindent\emph{Lessons.} A blackbox pays off where the plain
+model is large or cannot express the reasoning, and loses where the plain
+encoding is small. \Gecode, which does not learn, often gains most. In the
+learning solvers, a dense reason blueprint yields long nogoods, so the trees
+usually shrink without faster runs (the LP, with its strong pruning, is
+the exception), and its quadratic size can make
+compilation the bottleneck. A blackbox that repeats reasoning the solver
+already has, as the LP does in \CPSAT, only adds cost. With one input bound
+missing from the blueprint, \Chuffed, \Huub and \CPSAT each prove a wrong
+optimum. \MiniZinc~2.11.0 prints floats with 16 significant digits, one too
+few, which made \Gecode's float models prove wrong optima.
+
+{\small
+\bibliographystyle{plainurl}
+\bibliography{references}
+}
+
+\end{document}

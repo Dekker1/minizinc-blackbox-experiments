@@ -1,12 +1,12 @@
 # Builds the preliminary-report template, which checks that the class, the
-# preamble and the shared bibliography work together. The common report's
-# sources join this directory later.
-DOCS ?= prelim-template
+# preamble and the shared bibliography work together, and the three versions
+# of the common report.
+DOCS ?= prelim-template common-small common-medium common-large
 
 .PHONY: all clean
 all: $(DOCS:%=build/%.pdf)
 
-build/%.pdf: %.tex preamble.tex references.bib lipics-v2021.cls
+build/%.pdf: %.tex preamble.tex references.bib lipics-v2021.cls common-overview.tex
 	latexmk -pdf $<
 
 clean:
