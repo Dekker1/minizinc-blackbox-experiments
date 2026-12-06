@@ -61,14 +61,15 @@ bool hull(const Case& c, const std::vector<std::int64_t>& b, std::vector<std::in
     Int s, d;
   };
   std::vector<std::vector<Choice>> choices(c.n);
+  const blackbox::Input in(b.data(), b.size());
   double product = 1;
   for (int i = 0; i < c.n; ++i) {
-    for (Int s = b[Data::start(i)]; s <= b[Data::start(i) + 1]; ++s) {
-      for (Int d = b[Data::duration(i)]; d <= b[Data::duration(i) + 1]; ++d) {
+    for (Int s = Data::start(in, i).lb(); s <= Data::start(in, i).ub(); ++s) {
+      for (Int d = Data::duration(in, i).lb(); d <= Data::duration(in, i).ub(); ++d) {
         if (d < 1 || c.energy[i] % d != 0) continue;
         const Int r = c.energy[i] / d;
-        if (r < b[Data::height(i)] || r > b[Data::height(i) + 1]) continue;
-        if (s + d < b[Data::end(i)] || s + d > b[Data::end(i) + 1]) continue;
+        if (r < Data::height(in, i).lb() || r > Data::height(in, i).ub()) continue;
+        if (s + d < Data::end(in, i).lb() || s + d > Data::end(in, i).ub()) continue;
         choices[i].push_back({s, d});
       }
     }
@@ -77,6 +78,7 @@ bool hull(const Case& c, const std::vector<std::int64_t>& b, std::vector<std::in
   too_big = product > 2e5;
   if (too_big || product == 0) return false;
   h.assign(b.size(), 0);
+  const blackbox::Output hull_bounds(h.data(), h.size());
   for (std::size_t k = 0; k < h.size(); k += 2) {
     h[k] = INT64_MAX;
     h[k + 1] = INT64_MIN;
@@ -103,10 +105,12 @@ bool hull(const Case& c, const std::vector<std::int64_t>& b, std::vector<std::in
       for (int i = 0; i < c.n; ++i) {
         const Choice& x = choices[i][pick[i]];
         const Int vals[4] = {x.s, x.s + x.d, x.d, c.energy[i] / x.d};
-        const std::size_t idx[4] = {Data::start(i), Data::end(i), Data::duration(i), Data::height(i)};
+        const std::size_t vars[4] = {Data::start_var(i), Data::end_var(i), Data::duration_var(i),
+                                     Data::height_var(i)};
         for (int v = 0; v < 4; ++v) {
-          h[idx[v]] = std::min(h[idx[v]], vals[v]);
-          h[idx[v] + 1] = std::max(h[idx[v] + 1], vals[v]);
+          blackbox::MutableBounds x = hull_bounds[vars[v]];
+          x.set_lb(std::min(x.lb(), vals[v]));
+          x.set_ub(std::max(x.ub(), vals[v]));
         }
       }
     }
@@ -120,12 +124,12 @@ bool hull(const Case& c, const std::vector<std::int64_t>& b, std::vector<std::in
 Int pick_in(std::mt19937_64& rng, Int lo, Int hi) { return std::uniform_int_distribution<Int>(lo, hi)(rng); }
 
 // Random sub-interval of [lo, hi], often the whole range.
-void interval(std::mt19937_64& rng, Int lo, Int hi, std::int64_t* out) {
+void interval(std::mt19937_64& rng, Int lo, Int hi, blackbox::MutableBounds out) {
   Int a = lo, b = hi;
   if (pick_in(rng, 0, 3) == 0) a = pick_in(rng, lo, hi);
   if (pick_in(rng, 0, 3) == 0) b = pick_in(rng, a, hi);
-  out[0] = a;
-  out[1] = b;
+  out.set_lb(a);
+  out.set_ub(b);
 }
 
 Case random_case(std::mt19937_64& rng) {
@@ -142,15 +146,16 @@ Case random_case(std::mt19937_64& rng) {
   }
   // A horizon close to the energy bound makes the resource contended.
   const Int horizon = std::max<Int>(3, (total + c.bounds[1] - 1) / c.bounds[1] + pick_in(rng, -1, 3));
+  const blackbox::Output bounds(c.bounds.data(), c.bounds.size());
   for (int i = 0; i < c.n; ++i) {
     const Int e = c.energy[i];
     // Wide bounds most of the time, narrowed sometimes.
-    interval(rng, 0, horizon - 1, &c.bounds[Data::start(i)]);
-    c.bounds[Data::end(i)] = c.bounds[Data::start(i)] + 1;
-    c.bounds[Data::end(i) + 1] = horizon;
-    if (pick_in(rng, 0, 3) == 0) interval(rng, c.bounds[Data::end(i)], horizon, &c.bounds[Data::end(i)]);
-    interval(rng, 1, e, &c.bounds[Data::duration(i)]);
-    interval(rng, 1, e, &c.bounds[Data::height(i)]);
+    interval(rng, 0, horizon - 1, Data::start(bounds, i));
+    Data::end(bounds, i).set_lb(Data::start(bounds, i).lb() + 1);
+    Data::end(bounds, i).set_ub(horizon);
+    if (pick_in(rng, 0, 3) == 0) interval(rng, Data::end(bounds, i).lb(), horizon, Data::end(bounds, i));
+    interval(rng, 1, e, Data::duration(bounds, i));
+    interval(rng, 1, e, Data::height(bounds, i));
   }
   return c;
 }
@@ -265,20 +270,22 @@ int main(int argc, char** argv) {
     c.bounds.assign(2 * (1 + 4 * n), 0);
     c.bounds[0] = c.bounds[1] = width;
     std::vector<std::int64_t> in = c.bounds;
+    const blackbox::Output bounds(in.data(), in.size());
     for (int i = 0; i < n; ++i) {
       const Int e = c.energy[i];
-      in[Data::start(i)] = 0;
-      in[Data::start(i) + 1] = horizon - 1;
-      in[Data::end(i)] = 1;
-      in[Data::end(i) + 1] = horizon;
-      in[Data::duration(i)] = 1;
-      in[Data::duration(i) + 1] = e;
-      in[Data::height(i)] = 1;
-      in[Data::height(i) + 1] = std::min(e, width);
+      Data::start(bounds, i).set_lb(0);
+      Data::start(bounds, i).set_ub(horizon - 1);
+      Data::end(bounds, i).set_lb(1);
+      Data::end(bounds, i).set_ub(horizon);
+      Data::duration(bounds, i).set_lb(1);
+      Data::duration(bounds, i).set_ub(e);
+      Data::height(bounds, i).set_lb(1);
+      Data::height(bounds, i).set_ub(std::min(e, width));
     }
     // Fix the first half of the tasks to make the profile non-trivial.
     for (int i = 0; i < n / 2; ++i) {
-      in[Data::start(i)] = in[Data::start(i) + 1] = 2 * i;
+      Data::start(bounds, i).set_ub(2 * i);
+      Data::start(bounds, i).set_lb(2 * i);
     }
     const auto start = std::chrono::steady_clock::now();
     const int reps = 2000;

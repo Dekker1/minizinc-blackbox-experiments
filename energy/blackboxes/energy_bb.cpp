@@ -13,7 +13,8 @@
 // same rules, but without the exact energy. It is the ablation that separates
 // energetic reasoning from the exact energy.
 //
-// Each call gets one [lb, ub] pair per variable, in this order:
+// Each call gets one [lb, ub] pair per variable, in this order (the views of
+// ../../common/blackbox/bounds.hpp index them):
 //   K, then for each task i: S_i, C_i, D_i, H_i
 // and writes the same layout back.
 //
@@ -56,6 +57,8 @@
 #include <string>
 #include <vector>
 
+#include "../../common/blackbox/bounds.hpp"
+
 namespace {
 
 using Int = std::int64_t;
@@ -66,13 +69,20 @@ struct Data {
   std::vector<Int> energy;                // E_i
   std::vector<std::vector<Int>> divisors;  // ascending divisors of E_i
 
-  std::size_t size() const { return 2 * (1 + 4 * static_cast<std::size_t>(n)); }
-  // Index of the lower bound of variable v in the [lb, ub] array.
-  static std::size_t capacity() { return 0; }
-  static std::size_t start(int i) { return 2 * (1 + 4 * static_cast<std::size_t>(i)); }
-  static std::size_t end(int i) { return start(i) + 2; }
-  static std::size_t duration(int i) { return start(i) + 4; }
-  static std::size_t height(int i) { return start(i) + 6; }
+  // The variables of a call, by position (see the file comment).
+  static std::size_t capacity_var() { return 0; }
+  static std::size_t start_var(int i) { return 1 + 4 * static_cast<std::size_t>(i); }
+  static std::size_t end_var(int i) { return start_var(i) + 1; }
+  static std::size_t duration_var(int i) { return start_var(i) + 2; }
+  static std::size_t height_var(int i) { return start_var(i) + 3; }
+  std::size_t variables() const { return 1 + 4 * static_cast<std::size_t>(n); }
+
+  // The bounds of those variables in an Input or an Output.
+  template <class View> static auto capacity(const View& v) { return v[capacity_var()]; }
+  template <class View> static auto start(const View& v, int i) { return v[start_var(i)]; }
+  template <class View> static auto end(const View& v, int i) { return v[end_var(i)]; }
+  template <class View> static auto duration(const View& v, int i) { return v[duration_var(i)]; }
+  template <class View> static auto height(const View& v, int i) { return v[height_var(i)]; }
 };
 
 std::shared_ptr<const Data> parse_data(const char** args, std::size_t args_size) {
@@ -289,8 +299,8 @@ bool propagate(std::vector<Task>& tasks, Int capacity_ub, Int& capacity_lb) {
   return true;
 }
 
-void fail(const std::int64_t* in, std::int64_t* out) {
-  out[Data::start(0)] = in[Data::start(0) + 1] + 1;
+void fail(const blackbox::Input& in, const blackbox::Output& out) {
+  Data::start(out, 0).set_lb(Data::start(in, 0).ub() + 1);
 }
 
 // Weak mode: each task is a single option with duration lb(D) and height
@@ -298,39 +308,39 @@ void fail(const std::int64_t* in, std::int64_t* out) {
 // longer or higher only covers more of any window, so the energies are lower
 // bounds and the pruned start bounds are sound. Durations and heights are not
 // pruned, and ends only through the start bounds.
-void run_weak(const Data& g, const std::int64_t* in, std::int64_t* out, std::vector<Task>& tasks,
+void run_weak(const Data& g, const blackbox::Input& in, const blackbox::Output& out, std::vector<Task>& tasks,
               Int capacity_ub, Int capacity_lb) {
   for (int i = 0; i < g.n; ++i) {
-    const Int est = in[Data::start(i)], lst = in[Data::start(i) + 1];
-    const Int lct = in[Data::end(i) + 1];
-    const Int d = std::max<Int>(in[Data::duration(i)], 1), r = std::max<Int>(in[Data::height(i)], 0);
+    const Int est = Data::start(in, i).lb(), lst = Data::start(in, i).ub();
+    const Int lct = Data::end(in, i).ub();
+    const Int d = std::max<Int>(Data::duration(in, i).lb(), 1), r = std::max<Int>(Data::height(in, i).lb(), 0);
     tasks[i].energy = d * r;
     const Int hi = std::min(lst, lct - d);
     if (est > hi) return fail(in, out);
     tasks[i].options.push_back({d, r, est, hi});
   }
   if (!propagate(tasks, capacity_ub, capacity_lb)) return fail(in, out);
-  out[Data::capacity()] = std::max(out[Data::capacity()], capacity_lb);
+  Data::capacity(out).tighten_lb(capacity_lb);
   for (int i = 0; i < g.n; ++i) {
     const Option& o = tasks[i].options.front();
-    out[Data::start(i)] = std::max(out[Data::start(i)], o.lo);
-    out[Data::start(i) + 1] = std::min(out[Data::start(i) + 1], o.hi);
-    out[Data::end(i)] = std::max(out[Data::end(i)], o.lo + o.d);
-    out[Data::end(i) + 1] = std::min(out[Data::end(i) + 1], o.hi + in[Data::duration(i) + 1]);
+    Data::start(out, i).tighten_lb(o.lo);
+    Data::start(out, i).tighten_ub(o.hi);
+    Data::end(out, i).tighten_lb(o.lo + o.d);
+    Data::end(out, i).tighten_ub(o.hi + Data::duration(in, i).ub());
   }
 }
 
-void run(const Data& g, const std::int64_t* in, std::int64_t* out) {
-  const Int capacity_ub = in[Data::capacity() + 1];
-  Int capacity_lb = std::max<Int>(in[Data::capacity()], 0);
+void run(const Data& g, const blackbox::Input& in, const blackbox::Output& out) {
+  const Int capacity_ub = Data::capacity(in).ub();
+  Int capacity_lb = std::max<Int>(Data::capacity(in).lb(), 0);
   if (capacity_ub < 1) return;  // nothing to say about a resource without capacity
   std::vector<Task> tasks(g.n);
   if (g.weak) return run_weak(g, in, out, tasks, capacity_ub, capacity_lb);
   for (int i = 0; i < g.n; ++i) {
-    const Int est = in[Data::start(i)], lst = in[Data::start(i) + 1];
-    const Int ect = in[Data::end(i)], lct = in[Data::end(i) + 1];
-    const Int d_lb = in[Data::duration(i)], d_ub = in[Data::duration(i) + 1];
-    const Int h_lb = in[Data::height(i)], h_ub = in[Data::height(i) + 1];
+    const Int est = Data::start(in, i).lb(), lst = Data::start(in, i).ub();
+    const Int ect = Data::end(in, i).lb(), lct = Data::end(in, i).ub();
+    const Int d_lb = Data::duration(in, i).lb(), d_ub = Data::duration(in, i).ub();
+    const Int h_lb = Data::height(in, i).lb(), h_ub = Data::height(in, i).ub();
     Task& t = tasks[i];
     t.energy = g.energy[i];
     for (Int d : g.divisors[i]) {
@@ -344,18 +354,18 @@ void run(const Data& g, const std::int64_t* in, std::int64_t* out) {
   }
   if (!propagate(tasks, capacity_ub, capacity_lb)) return fail(in, out);
 
-  out[Data::capacity()] = std::max(out[Data::capacity()], capacity_lb);
+  Data::capacity(out).tighten_lb(capacity_lb);
   for (int i = 0; i < g.n; ++i) {
     const Task& t = tasks[i];
     Int d_min = t.options.front().d, d_max = t.options.back().d;  // options keep divisor order
-    out[Data::start(i)] = std::max(out[Data::start(i)], t.est());
-    out[Data::start(i) + 1] = std::min(out[Data::start(i) + 1], t.lst());
-    out[Data::end(i)] = std::max(out[Data::end(i)], t.ect());
-    out[Data::end(i) + 1] = std::min(out[Data::end(i) + 1], t.lct());
-    out[Data::duration(i)] = std::max(out[Data::duration(i)], d_min);
-    out[Data::duration(i) + 1] = std::min(out[Data::duration(i) + 1], d_max);
-    out[Data::height(i)] = std::max(out[Data::height(i)], t.energy / d_max);
-    out[Data::height(i) + 1] = std::min(out[Data::height(i) + 1], t.energy / d_min);
+    Data::start(out, i).tighten_lb(t.est());
+    Data::start(out, i).tighten_ub(t.lst());
+    Data::end(out, i).tighten_lb(t.ect());
+    Data::end(out, i).tighten_ub(t.lct());
+    Data::duration(out, i).tighten_lb(d_min);
+    Data::duration(out, i).tighten_ub(d_max);
+    Data::height(out, i).tighten_lb(t.energy / d_max);
+    Data::height(out, i).tighten_ub(t.energy / d_min);
   }
 }
 
@@ -400,22 +410,25 @@ FZN_BLACKBOX_EXPORT void FZN_BLACKBOX_CALL fzn_blackbox(
     const double* /*float_in*/, std::size_t /*float_in_size*/,
     std::int64_t* int_out, std::size_t int_out_size,
     double* /*float_out*/, std::size_t /*float_out_size*/) noexcept {
-  std::copy(int_in, int_in + std::min(int_in_size, int_out_size), int_out);
+  const blackbox::Input in(int_in, int_in_size);
+  const blackbox::Output out(int_out, int_out_size);
+  out.copy_from(in);
   call_count.fetch_add(1, std::memory_order_relaxed);
   if (instance == nullptr) return;
   const Data& data = *static_cast<Instance*>(instance)->data;
-  if (int_in_size != data.size() || int_out_size != data.size()) return;
+  const std::size_t size = 2 * data.variables();
+  if (in.size() != size || out.size() != size) return;
   // Products such as ub(K) * window length must not overflow. Huub passes
   // 64-bit bounds for variables without a declared domain; with any bound
   // outside +-2^30 the bounds are returned unchanged, which is sound.
   constexpr std::int64_t kLimit = std::int64_t{1} << 30;
-  for (std::size_t k = 0; k < int_in_size; ++k) {
-    if (int_in[k] > kLimit || int_in[k] < -kLimit) return;
+  for (std::size_t k = 0; k < in.size(); ++k) {
+    if (in.data()[k] > kLimit || in.data()[k] < -kLimit) return;
   }
   try {
-    run(data, int_in, int_out);
+    run(data, in, out);
   } catch (...) {
-    std::copy(int_in, int_in + int_in_size, int_out);
+    out.copy_from(in);
   }
 }
 

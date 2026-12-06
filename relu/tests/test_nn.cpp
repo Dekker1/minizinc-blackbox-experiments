@@ -238,7 +238,7 @@ const Mode kModes[] = {{"interval", nnbb::Method::Interval, nnbb::Tighten::None}
 std::pair<long long, long long> check_propagate(const nnbb::Net& net, const Mode& mode, const std::vector<i64>& before) {
   const int n = net.n_in;
   std::vector<i64> after = before;
-  nnbb::propagate(net, mode.method, mode.tighten, after.data());
+  nnbb::propagate(net, mode.method, mode.tighten, blackbox::Output(after.data(), after.size()));
   auto explanation_box = [&](int i, int side, std::vector<i64>& lo, std::vector<i64>& hi) {
     for (int j = 0; j < n; ++j) {
       const auto& src = j < i ? after : before;
@@ -410,7 +410,7 @@ int main(int argc, char** argv) {
       before[0] = keep_low ? full.lo - 5 : cut;
       before[1] = keep_low ? cut : full.hi + 5;
       std::vector<i64> after = before;
-      nnbb::propagate(tnet, mode.method, mode.tighten, after.data());
+      nnbb::propagate(tnet, mode.method, mode.tighten, blackbox::Output(after.data(), after.size()));
       bool changed = after[0] > after[1];
       for (int i = 1; i <= n; ++i) changed = changed || after[2 * i] != before[2 * i] || after[2 * i + 1] != before[2 * i + 1];
       tightened += changed;
@@ -440,7 +440,7 @@ int main(int argc, char** argv) {
     }
     const std::vector<i64> before = b;
     for (const auto method : {nnbb::Method::Interval, nnbb::Method::Linear}) {
-      nnbb::propagate(net, method, nnbb::Tighten::Back, b.data());
+      nnbb::propagate(net, method, nnbb::Tighten::Back, blackbox::Output(b.data(), b.size()));
       if (b != before) fail("64-bit bounds changed");
     }
     std::printf("64-bit bounds: left unchanged\n");

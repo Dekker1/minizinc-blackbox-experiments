@@ -111,6 +111,16 @@ without changing what it computes does not break the import. Mapping a record
 to a configuration, a model and an instance stays in each experiment's
 importer.
 
+`blackbox/bounds.hpp` is the C++ part, shared by the blackbox libraries. In
+bounds mode, `fzn_blackbox` receives an input array with each variable as a
+pair `[lb, ub]`, in argument order, and writes the tightened pairs to an output
+array in the same layout. `Input` and `Output` wrap the two arrays and index
+them by variable, so a propagator reads `in[x].lb()` and writes
+`out[x].set_ub(v)` instead of computing offsets. Each library names its own
+variables on top of that: in p-dispersion, `g.objective(in).ub()` is the upper
+bound of `min_distance`. The libraries include the header by relative path, so
+their CMake builds need no extra setup.
+
 ## Checks
 
 ```sh

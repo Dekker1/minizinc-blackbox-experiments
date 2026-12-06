@@ -29,6 +29,8 @@
 #include <string>
 #include <vector>
 
+#include "../../common/blackbox/bounds.hpp"
+
 namespace {
 
 std::int64_t ceil_div(std::int64_t a, std::int64_t b) {  // b > 0
@@ -93,7 +95,13 @@ std::shared_ptr<const Arc> parse(const char** args, std::size_t args_size) {
   return a;
 }
 
-enum : std::size_t { kBeforeLb, kBeforeUb, kLeaveLb, kLeaveUb, kReachLb, kReachUb, kSize };
+// The variables of a call, by position (see the file comment).
+enum : std::size_t { kBefore, kLeave, kReach, kVariables };
+
+// The bounds of those variables in a blackbox::Input or Output.
+template <class View> auto before(const View& v) { return v[kBefore]; }
+template <class View> auto leave(const View& v) { return v[kLeave]; }
+template <class View> auto reach(const View& v) { return v[kReach]; }
 
 // Tightens out, which starts as a copy of in.
 // Bounds beyond +-kBig (a solver passing 64-bit bounds for a variable without
@@ -103,18 +111,18 @@ enum : std::size_t { kBeforeLb, kBeforeUb, kLeaveLb, kLeaveUb, kReachLb, kReachU
 // ub(leave) at kBig is exact when ub(reach) <= kBig, because arr(t) >= t.
 constexpr std::int64_t kBig = std::int64_t{1} << 40;
 
-void propagate(const Arc& a, const std::int64_t* in, std::int64_t* out) {
-  if (in[kBeforeUb] <= 0) return;
-  if (in[kLeaveLb] > in[kLeaveUb] || in[kReachLb] > in[kReachUb]) return;
-  if (in[kLeaveLb] < -kBig || in[kLeaveLb] > kBig) return;
-  const std::int64_t earliest = a.arrival(in[kLeaveLb]);
-  const bool fits = earliest <= in[kReachUb];
-  if (in[kBeforeLb] >= 1) {
-    out[kReachLb] = std::max(in[kReachLb], earliest);  // > ub(reach) when !fits
-    if (fits && in[kReachUb] <= kBig)
-      out[kLeaveUb] = a.latest_leave(in[kLeaveLb], std::min(in[kLeaveUb], kBig), in[kReachUb]);
+void propagate(const Arc& a, const blackbox::Input& in, const blackbox::Output& out) {
+  if (before(in).ub() <= 0) return;
+  if (leave(in).lb() > leave(in).ub() || reach(in).lb() > reach(in).ub()) return;
+  if (leave(in).lb() < -kBig || leave(in).lb() > kBig) return;
+  const std::int64_t earliest = a.arrival(leave(in).lb());
+  const bool fits = earliest <= reach(in).ub();
+  if (before(in).lb() >= 1) {
+    reach(out).set_lb(std::max(reach(in).lb(), earliest));  // > ub(reach) when !fits
+    if (fits && reach(in).ub() <= kBig)
+      leave(out).set_ub(a.latest_leave(leave(in).lb(), std::min(leave(in).ub(), kBig), reach(in).ub()));
   } else if (!fits) {
-    out[kBeforeUb] = 0;
+    before(out).set_ub(0);
   }
 }
 
@@ -158,9 +166,11 @@ FZN_BLACKBOX_EXPORT void FZN_BLACKBOX_CALL fzn_blackbox(void* instance, const st
                                                         std::size_t /*float_in_size*/, std::int64_t* int_out,
                                                         std::size_t int_out_size, double* /*float_out*/,
                                                         std::size_t /*float_out_size*/) noexcept {
-  std::copy(int_in, int_in + std::min(int_in_size, int_out_size), int_out);
-  if (instance == nullptr || int_in_size != kSize || int_out_size != kSize) return;
-  propagate(*static_cast<Instance*>(instance)->arc, int_in, int_out);
+  const blackbox::Input in(int_in, int_in_size);
+  const blackbox::Output out(int_out, int_out_size);
+  out.copy_from(in);
+  if (instance == nullptr || in.size() != 2 * kVariables || out.size() != 2 * kVariables) return;
+  propagate(*static_cast<Instance*>(instance)->arc, in, out);
 }
 
 }  // extern "C"

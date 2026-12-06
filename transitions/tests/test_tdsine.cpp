@@ -41,6 +41,9 @@ Box run(void* inst, const Box& in) {
   return out;
 }
 
+// The bounds of a box, by variable.
+blackbox::Input view(const Box& b) { return blackbox::Input(b.v, 6); }
+
 }  // namespace
 
 int main() {
@@ -71,20 +74,22 @@ int main() {
     for (std::int64_t t = -5; t < 120; ++t) check(p.arrival(t + 1) >= p.arrival(t), "FIFO", trial);
 
     Box in{};
-    in.v[kBeforeLb] = uni(0, 1);
-    in.v[kBeforeUb] = uni(in.v[kBeforeLb], 1);
-    in.v[kEndLb] = uni(0, 60);
-    in.v[kEndUb] = in.v[kEndLb] + uni(0, 30);
-    in.v[kStartLb] = uni(0, 80);
-    in.v[kStartUb] = in.v[kStartLb] + uni(0, 40);
+    const blackbox::Output box(in.v, 6);
+    before(box).set_lb(uni(0, 1));
+    before(box).set_ub(uni(before(box).lb(), 1));
+    leave(box).set_lb(uni(0, 60));
+    leave(box).set_ub(leave(box).lb() + uni(0, 30));
+    reach(box).set_lb(uni(0, 80));
+    reach(box).set_ub(reach(box).lb() + uni(0, 40));
     const Box out = run(copy, in);
+    const blackbox::Input vin = view(in), vout = view(out);
 
     // 1. Brute-force bounds consistency.
     bool any = false;
     std::int64_t lo[3] = {INT64_MAX, INT64_MAX, INT64_MAX}, hi[3] = {INT64_MIN, INT64_MIN, INT64_MIN};
-    for (std::int64_t b = in.v[kBeforeLb]; b <= in.v[kBeforeUb]; ++b)
-      for (std::int64_t e = in.v[kEndLb]; e <= in.v[kEndUb]; ++e)
-        for (std::int64_t s = in.v[kStartLb]; s <= in.v[kStartUb]; ++s) {
+    for (std::int64_t b = before(vin).lb(); b <= before(vin).ub(); ++b)
+      for (std::int64_t e = leave(vin).lb(); e <= leave(vin).ub(); ++e)
+        for (std::int64_t s = reach(vin).lb(); s <= reach(vin).ub(); ++s) {
           if (b == 1 && s < p.arrival(e)) continue;
           any = true;
           const std::int64_t val[3] = {b, e, s};
@@ -95,11 +100,11 @@ int main() {
         }
     if (any) {
       for (int k = 0; k < 3; ++k) {
-        check(out.v[2 * k] == lo[k] && out.v[2 * k + 1] == hi[k], "not the bounds-consistent box", trial);
+        check(vout[k].lb() == lo[k] && vout[k].ub() == hi[k], "not the bounds-consistent box", trial);
       }
     } else {
       bool empty = false;
-      for (int k = 0; k < 3; ++k) empty = empty || out.v[2 * k] > out.v[2 * k + 1];
+      for (int k = 0; k < 3; ++k) empty = empty || vout[k].lb() > vout[k].ub();
       check(empty, "infeasible box not detected", trial);
       ++emptied;
     }
@@ -118,25 +123,26 @@ int main() {
           }
       return true;
     };
-    if (out.v[kStartLb] != in.v[kStartLb]) {
+    if (reach(vout).lb() != reach(vin).lb()) {
       ++changed;
-      check(holds([&](auto b, auto e, auto) { return b >= in.v[kBeforeLb] && e >= in.v[kEndLb]; },
-                  [&](auto, auto, auto s) { return s >= out.v[kStartLb]; }),
+      check(holds([&](auto b, auto e, auto) { return b >= before(vin).lb() && e >= leave(vin).lb(); },
+                  [&](auto, auto, auto s) { return s >= reach(vout).lb(); }),
             "lb(start) reason", trial);
     }
-    if (out.v[kEndUb] != in.v[kEndUb]) {
+    if (leave(vout).ub() != leave(vin).ub()) {
       ++changed;
-      check(holds([&](auto b, auto, auto s) { return b >= in.v[kBeforeLb] && s <= in.v[kStartUb]; },
-                  [&](auto, auto e, auto) { return e <= out.v[kEndUb]; }),
+      check(holds([&](auto b, auto, auto s) { return b >= before(vin).lb() && s <= reach(vin).ub(); },
+                  [&](auto, auto e, auto) { return e <= leave(vout).ub(); }),
             "ub(end) reason", trial);
     }
-    if (out.v[kBeforeUb] != in.v[kBeforeUb]) {
+    if (before(vout).ub() != before(vin).ub()) {
       ++changed;
-      check(holds([&](auto, auto e, auto s) { return e >= in.v[kEndLb] && s <= in.v[kStartUb]; },
-                  [&](auto b, auto, auto) { return b <= out.v[kBeforeUb]; }),
+      check(holds([&](auto, auto e, auto s) { return e >= leave(vin).lb() && s <= reach(vin).ub(); },
+                  [&](auto b, auto, auto) { return b <= before(vout).ub(); }),
             "ub(before) reason", trial);
     }
-    check(out.v[kBeforeLb] == in.v[kBeforeLb] && out.v[kEndLb] == in.v[kEndLb] && out.v[kStartUb] == in.v[kStartUb],
+    check(before(vout).lb() == before(vin).lb() && leave(vout).lb() == leave(vin).lb() &&
+              reach(vout).ub() == reach(vin).ub(),
           "changed a bound the blueprint says never changes", trial);
 
     // 3. Size mismatch leaves the bounds unchanged.
@@ -152,7 +158,7 @@ int main() {
       const std::int64_t t = uni(0, 100);
       Box wide{{1, 1, t, kMax, kMin, kMax}};
       Box w = run(inst, wide);
-      check(w.v[kStartLb] == p.arrival(t) && w.v[kEndUb] == kMax && w.v[kStartUb] == kMax,
+      check(reach(view(w)).lb() == p.arrival(t) && leave(view(w)).ub() == kMax && reach(view(w)).ub() == kMax,
             "64-bit bounds: wrong propagation", trial);
       Box open{{0, 1, kMin, kMax, kMin, kMax}};
       Box o = run(inst, open);

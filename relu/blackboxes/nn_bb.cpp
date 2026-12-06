@@ -8,9 +8,11 @@
 //
 // Bounds mode (minizinc_bounds_propagator): one [lb, ub] pair per variable,
 //   y, x[0], ..., x[n_in - 1]
-// where y = net(x). The output bounds come from interval arithmetic or the
-// linear relaxation; "linear-back" also tightens the inputs from the linear
-// forms of the output bounds (nnbb::propagate).
+// where y = net(x). The views of ../../common/blackbox/bounds.hpp index the
+// pairs, and Net::output and Net::input name the variables. The output
+// bounds come from interval arithmetic or the linear relaxation;
+// "linear-back" also tightens the inputs from the linear forms of the output
+// bounds (nnbb::propagate).
 //
 // Value mode (minizinc_value_propagator, method "value"): int_in holds the
 // n_in fixed inputs and int_out the single output, set to net(x) exactly.
@@ -153,9 +155,11 @@ FZN_BLACKBOX_EXPORT void FZN_BLACKBOX_CALL fzn_blackbox(void* instance, const st
       if (int_in_size == n && int_out_size == 1) int_out[0] = data.net.forward(int_in);
       return;
     }
-    std::copy(int_in, int_in + std::min(int_in_size, int_out_size), int_out);
-    if (int_in_size != 2 * (n + 1) || int_out_size != int_in_size) return;
-    nnbb::propagate(data.net, data.method, data.tighten, int_out);
+    const blackbox::Input in(int_in, int_in_size);
+    const blackbox::Output out(int_out, int_out_size);
+    out.copy_from(in);
+    if (in.size() != 2 * data.net.variables() || out.size() != in.size()) return;
+    nnbb::propagate(data.net, data.method, data.tighten, out);
   } catch (...) {
     if (!data.value && int_in_size == int_out_size) std::copy(int_in, int_in + int_in_size, int_out);
   }

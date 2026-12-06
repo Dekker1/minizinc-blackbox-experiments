@@ -8,7 +8,8 @@
 //   3. the board height H;
 //   4. the square sizes, comma-separated, in the model's square order.
 //
-// Order mode variables, one [lb, ub] pair each:
+// Order mode variables, one [lb, ub] pair each (the views of
+// ../../common/blackbox/bounds.hpp index them):
 //   position[1..P], x[1..P], y[1..P], side
 // Waste and strip mode variables:
 //   x[1..P], y[1..P], side
@@ -26,6 +27,7 @@
 #include <string>
 #include <vector>
 
+#include "../../common/blackbox/bounds.hpp"
 #include "packing_core.hpp"
 
 namespace {
@@ -43,7 +45,20 @@ struct Data {
 
   bool is_order() const { return mode == Mode::ColumnMajor || mode == Mode::Chebyshev; }
   std::size_t parts() const { return sizes.size(); }
-  std::size_t variables() const { return (is_order() ? 3 : 2) * parts() + 1; }
+
+  // The variables of a call, by position (see the file comment). Only the
+  // order modes have position variables.
+  std::size_t position_var(std::size_t i) const { return i; }
+  std::size_t x_var(std::size_t i) const { return (is_order() ? parts() : 0) + i; }
+  std::size_t y_var(std::size_t i) const { return (is_order() ? 2 : 1) * parts() + i; }
+  std::size_t side_var() const { return (is_order() ? 3 : 2) * parts(); }
+  std::size_t variables() const { return side_var() + 1; }
+
+  // The bounds of those variables in an Input or an Output.
+  template <class View> auto position(const View& v, std::size_t i) const { return v[position_var(i)]; }
+  template <class View> auto x(const View& v, std::size_t i) const { return v[x_var(i)]; }
+  template <class View> auto y(const View& v, std::size_t i) const { return v[y_var(i)]; }
+  template <class View> auto side(const View& v) const { return v[side_var()]; }
 };
 
 std::vector<int> parse_list(const char* text) {
@@ -89,14 +104,14 @@ struct Instance {
   packing::WasteScratch scratch;
 };
 
-packing::Interval read(const std::int64_t* in, std::size_t k) { return {in[2 * k], in[2 * k + 1]}; }
+packing::Interval read(blackbox::Bounds b) { return {b.lb(), b.ub()}; }
 
-void write(std::int64_t* out, std::size_t k, packing::Interval v) {
-  out[2 * k] = v.lb;
-  out[2 * k + 1] = v.ub;
+void write(blackbox::MutableBounds b, packing::Interval v) {
+  b.set_lb(v.lb);
+  b.set_ub(v.ub);
 }
 
-void run(Instance& inst, const std::int64_t* in, std::int64_t* out) {
+void run(Instance& inst, const blackbox::Input& in, const blackbox::Output& out) {
   const Data& g = *inst.data;
   const std::size_t n = g.parts();
   if (!g.is_order()) {
@@ -104,13 +119,13 @@ void run(Instance& inst, const std::int64_t* in, std::int64_t* out) {
     st.x.resize(n);
     st.y.resize(n);
     for (std::size_t i = 0; i < n; ++i) {
-      st.x[i] = read(in, i);
-      st.y[i] = read(in, n + i);
+      st.x[i] = read(g.x(in, i));
+      st.y[i] = read(g.y(in, i));
     }
-    st.side = read(in, 2 * n);
+    st.side = read(g.side(in));
     const auto kind = g.mode == Mode::Waste ? packing::WasteKind::Area2D : packing::WasteKind::Strip1D;
     packing::propagate_waste(kind, g.width, g.height, g.sizes, st, inst.scratch);
-    write(out, 2 * n, st.side);
+    write(g.side(out), st.side);
     return;
   }
   packing::OrderState st;
@@ -118,16 +133,16 @@ void run(Instance& inst, const std::int64_t* in, std::int64_t* out) {
   st.x.resize(n);
   st.y.resize(n);
   for (std::size_t i = 0; i < n; ++i) {
-    st.position[i] = read(in, i);
-    st.x[i] = read(in, n + i);
-    st.y[i] = read(in, 2 * n + i);
+    st.position[i] = read(g.position(in, i));
+    st.x[i] = read(g.x(in, i));
+    st.y[i] = read(g.y(in, i));
   }
-  st.side = read(in, 3 * n);
+  st.side = read(g.side(in));
   packing::propagate_order(*g.order, g.sizes, st, inst.occupancy);
   for (std::size_t i = 0; i < n; ++i) {
-    write(out, i, st.position[i]);
-    write(out, n + i, st.x[i]);
-    write(out, 2 * n + i, st.y[i]);
+    write(g.position(out, i), st.position[i]);
+    write(g.x(out, i), st.x[i]);
+    write(g.y(out, i), st.y[i]);
   }
 }
 
@@ -179,15 +194,17 @@ FZN_BLACKBOX_EXPORT void FZN_BLACKBOX_CALL fzn_blackbox(
     const double* /*float_in*/, std::size_t /*float_in_size*/,
     std::int64_t* int_out, std::size_t int_out_size,
     double* /*float_out*/, std::size_t /*float_out_size*/) noexcept {
-  std::copy(int_in, int_in + std::min(int_in_size, int_out_size), int_out);
+  const blackbox::Input in(int_in, int_in_size);
+  const blackbox::Output out(int_out, int_out_size);
+  out.copy_from(in);
   if (instance == nullptr) return;
   auto& inst = *static_cast<Instance*>(instance);
   const std::size_t expected = 2 * inst.data->variables();
-  if (int_in_size != expected || int_out_size != expected) return;
+  if (in.size() != expected || out.size() != expected) return;
   try {
-    run(inst, int_in, int_out);
+    run(inst, in, out);
   } catch (...) {
-    std::copy(int_in, int_in + int_in_size, int_out);
+    out.copy_from(in);
   }
 }
 

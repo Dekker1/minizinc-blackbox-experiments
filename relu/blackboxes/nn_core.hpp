@@ -55,6 +55,8 @@
 #include <string>
 #include <vector>
 
+#include "../../common/blackbox/bounds.hpp"
+
 namespace nnbb {
 
 using i64 = std::int64_t;
@@ -95,6 +97,15 @@ struct Net {
   i64 b_out = 0;
   int s_out = 0;
   int removed = 0;  // neurons removed by parse (constant on the static box)
+
+  // The variables of a bounds-mode call, by position: y, x[0], ..., x[n_in - 1].
+  std::size_t output_var() const { return 0; }
+  std::size_t input_var(int i) const { return static_cast<std::size_t>(i) + 1; }
+  std::size_t variables() const { return static_cast<std::size_t>(n_in) + 1; }
+
+  // The bounds of those variables in a blackbox::Input or blackbox::Output.
+  template <class View> auto output(const View& v) const { return v[output_var()]; }
+  template <class View> auto input(const View& v, int i) const { return v[input_var(i)]; }
 
   // Text format (one comma-separated list):
   //   n_in, L, H, s_1, ..., s_L, s_out,
@@ -438,8 +449,8 @@ inline bool tighten_from_form(const Net::LinearForm& f, real rhs, int i, int n, 
   return lo[i] <= hi[i];
 }
 
-// One bounds propagation over [y, x[0..n_in)] as [lb, ub] pairs in `b`
-// (in/out).
+// One bounds propagation over the variables [y, x[0..n_in)] of `out`, which
+// starts as a copy of the call's input.
 //
 // Order matters for Chuffed. It explains each change eagerly, with the
 // current bounds of the blueprint variables, while it applies the returned
@@ -450,12 +461,12 @@ inline bool tighten_from_form(const Net::LinearForm& f, real rhs, int i, int n, 
 // the given bounds of the inputs still to come.
 constexpr i64 kMaxInput = i64{1} << 30;
 
-inline void propagate(const Net& net, Method m, Tighten tighten, i64* b) {
+inline void propagate(const Net& net, Method m, Tighten tighten, const blackbox::Output& out) {
   const int n = net.n_in;
   std::vector<i64> lo(n), hi(n);
   for (int i = 0; i < n; ++i) {
-    lo[i] = b[2 * (i + 1)];
-    hi[i] = b[2 * (i + 1) + 1];
+    lo[i] = net.input(out, i).lb();
+    hi[i] = net.input(out, i).ub();
     if (lo[i] > hi[i]) return;  // an empty domain: the solver fails anyway
     // Huub passes 64-bit bounds, and an input without a declared domain
     // could overflow the i64 products below. Such a box is far outside any
@@ -468,15 +479,15 @@ inline void propagate(const Net& net, Method m, Tighten tighten, i64* b) {
   if (y.lo > y.hi) {
     // No point of the box is consistent with the static bounds (cannot
     // happen when the model's domains lie inside the static box).
-    b[0] = b[1] + 1;
+    net.output(out).set_lb(net.output(out).ub() + 1);
     return;
   }
-  b[0] = std::max(b[0], y.lo);
-  b[1] = std::min(b[1], y.hi);
-  if (b[0] > b[1]) return;
+  net.output(out).tighten_lb(y.lo);
+  net.output(out).tighten_ub(y.hi);
+  if (net.output(out).lb() > net.output(out).ub()) return;
   if (tighten == Tighten::None || m != Method::Linear) return;
   if (forms[0].c.size() != static_cast<std::size_t>(n)) return;
-  const i64 ylo = b[0], yhi = b[1];
+  const i64 ylo = net.output(out).lb(), yhi = net.output(out).ub();
   Net::LinearForm neg_upper = forms[1];  // -U(x) <= -lb(y)
   for (auto& c : neg_upper.c) c = -c;
   neg_upper.c0 = -neg_upper.c0;
@@ -484,8 +495,8 @@ inline void propagate(const Net& net, Method m, Tighten tighten, i64* b) {
     if (lo[i] == hi[i]) continue;
     const bool ok = tighten_from_form(forms[0], static_cast<real>(yhi), i, n, lo, hi) &&
                     tighten_from_form(neg_upper, -static_cast<real>(ylo), i, n, lo, hi);
-    b[2 * (i + 1)] = lo[i];
-    b[2 * (i + 1) + 1] = hi[i];
+    net.input(out, i).set_lb(lo[i]);
+    net.input(out, i).set_ub(hi[i]);
     if (!ok) return;  // no value left: report the empty domain
   }
 }
