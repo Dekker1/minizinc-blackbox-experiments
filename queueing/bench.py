@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Run the queueing-control experiment, locally or on SLURM.
+
+    uv run python queueing/bench.py all --name final --slurm
+    nice -n 10 uv run python queueing/bench.py prelim --name prelim
+    uv run python queueing/bench.py all --name try --dry-run
+
+Run sets:
+
+- `all`: the 300 paper-style instances of instances/paper/ (run
+  instances/generate.py prepare first), 180 s each, compilation included;
+- `prelim`: the local preliminary subset, the first two instances per
+  capacity S (20 instances, the prototype's), 60 s each.
+
+A model key names a formulation of the policy value (MODELS); a
+configuration is a solver with the model's search (the paper's: switching
+points in order, smallest value first) or with free search (SETTINGS).
+Gecode runs only with the model's search: Gecode 6.6.2 accepts -f but
+ignores it, so a free-search configuration would repeat `gecode`.
+Every configuration runs every formulation its solver can run
+(FORMULATIONS): Gecode the two float models, the table and the blackbox
+with the exact and the dense reason blueprint; Chuffed, Huub and CP-SAT the
+table and both blackboxes. Two filters apply per instance:
+
+- the table runs only up to TABLE_MAX_POLICIES policies. MiniZinc builds it
+  at flattening time, which MiniZinc's -t does not stop; past about 10^6
+  policies it no longer compiles within the limit, and the limit is not
+  enforced during compilation;
+- the PSums float model, a recorded variant (the flow model is the Gecode
+  baseline), runs only up to capacity PSUMS_MAX_S. Beyond it, it found no
+  solution within 30 s in the prototype and in this port.
+
+Raw results go to queueing/results/<name>/<run set>/<configuration>/;
+analysis.py reads them. Each run is single-threaded (-p 1 where the solver
+takes it) and one run goes at a time unless --jobs says otherwise. With
+--slurm, set BB_SLURM_PARTITION and/or BB_SLURM_NODELIST.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+
+from mzn_bench import Configuration
+
+from common import bench, solvers
+from common.bench import Cells, RunSet
+from queueing.instances import generate
+
+HERE = Path(__file__).resolve().parent
+MODELS_DIR = HERE / "models"
+RESULTS = HERE / "results"
+
+MEM_CAP_MB = 8_000
+TIMEOUT_S = {"all": 180, "prelim": 60}
+
+# The table compiled in 23 s at 1.7e5 policies and not within a minute at
+# 2.0e6 in the prototype; tests/test_queueing.py and the analysis record
+# the compile times of every table run.
+TABLE_MAX_POLICIES = 1_000_000
+PSUMS_MAX_S = 30
+
+# Model key: (file, uses the blackbox, description).
+MODELS = {
+    "flow": ("queue-float-flow.mzn", False, "float model on unnormalised probabilities (Gecode)"),
+    "psums": ("queue-float.mzn", False, "the paper's PSums float model (Gecode)"),
+    "table": ("queue-table.mzn", False, "a table of all B-feasible policies and their wq"),
+    "bb": ("queue-bb.mzn", True, "the blackbox, exact reason blueprint"),
+    "bb-dense": ("queue-bb-dense.mzn", True, "the blackbox, dense default blueprint"),
+}
+PLAIN = [m for m, (_, bb, _) in MODELS.items() if not bb]
+BLACKBOX = [m for m, (_, bb, _) in MODELS.items() if bb]
+
+
+@dataclass(frozen=True)
+class Setting:
+    """A solver with the model's search or with free search."""
+
+    solver: str
+    free: bool = False
+
+
+SETTINGS = {
+    "gecode": Setting(solvers.GECODE),
+    "chuffed": Setting(solvers.CHUFFED),
+    "chuffed-free": Setting(solvers.CHUFFED, free=True),
+    "huub": Setting(solvers.HUUB),
+    "huub-free": Setting(solvers.HUUB, free=True),
+    "cpsat": Setting(solvers.CPSAT),
+    "cpsat-free": Setting(solvers.CPSAT, free=True),
+}
+
+# Solvers whose config takes -p; the others are single-threaded anyway.
+TAKES_THREADS = {solvers.GECODE, solvers.CPSAT}
+
+FORMULATIONS = {
+    s: (["flow", "psums", "table", "bb", "bb-dense"] if v.solver == solvers.GECODE else
+        ["table", "bb", "bb-dense"])
+    for s, v in SETTINGS.items()
+}  # fmt: skip
+
+
+def runs_on(stem: str, key: str, policies: int) -> bool:
+    """Whether formulation `key` runs on instance `stem` with this many policies."""
+    if key == "table":
+        return policies <= TABLE_MAX_POLICIES
+    if key == "psums":
+        return int(stem.split("-s", 1)[1].split("-", 1)[0]) <= PSUMS_MAX_S
+    return True
+
+
+def stems(run_set: str) -> list[str]:
+    names = generate.paper_stems()
+    if run_set == "prelim":
+        return [s for s in names if int(s.rsplit("-", 1)[1]) <= 2]
+    return names
+
+
+def cells(run_set: str, policies: dict[str, int] | None = None) -> Cells:
+    """(instance, model key) cells per configuration."""
+    pol = policies if policies is not None else generate.paper_policies()
+    return {
+        s: [(i, m) for i in stems(run_set) for m in ms if runs_on(i, m, pol[i])]
+        for s, ms in FORMULATIONS.items()
+    }
+
+
+def run_sets(policies: dict[str, int] | None = None) -> dict[str, RunSet]:
+    """Every run set: its cells at its time limit."""
+    pol = policies if policies is not None else generate.paper_policies()
+    return {name: RunSet(cells(name, pol), timeout_s) for name, timeout_s in TIMEOUT_S.items()}
+
+
+def model_file(key: str) -> Path:
+    return MODELS_DIR / MODELS[key][0]
+
+
+def model_key(model_field: str) -> str:
+    """The MODELS key of an instance row's `model` column."""
+    name = Path(model_field).name
+    for key, (file, _, _) in MODELS.items():
+        if file == name:
+            return key
+    raise KeyError(f"no model {name}")
+
+
+def data_file(stem: str, directory: Path = generate.PAPER) -> str:
+    return str(directory / f"{stem}.dzn")
+
+
+def write_instance_list(rows: list[tuple[str, str]], path: Path, data=data_file) -> None:
+    """One row per (instance, model key), with absolute paths."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as fh:
+        w = csv.writer(fh, quoting=csv.QUOTE_ALL, lineterminator="\n")
+        w.writerow(["problem", "model", "data_file"])
+        for stem, key in rows:
+            w.writerow([stem, str(model_file(key)), data(stem)])
+
+
+def configuration(name: str, run_dir: Path) -> Configuration:
+    s = SETTINGS[name]
+    return Configuration(
+        name=name,
+        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB),
+        free_search=s.free,
+        processes=1 if s.solver in TAKES_THREADS else None,
+    )
+
+
+def run(
+    spec: RunSet,
+    out_dir: Path,
+    *,
+    slurm: bool,
+    jobs: int,
+    dry_run: bool,
+    data=data_file,
+    run_set: str = "all",
+) -> None:
+    """One mzn-bench run per configuration, in out_dir/<configuration>/."""
+    timeout_s = spec.timeout_s
+    for setting, rows in spec.cells.items():
+        if not rows:
+            continue
+        run_dir = out_dir / setting
+        instances = run_dir / "instances.csv"
+        write_instance_list(rows, instances, data)
+        print(f"==> {run_set}/{setting}: {len(rows)} runs, {timeout_s} s", flush=True)
+        bench.run(
+            instances=instances,
+            base=HERE,
+            configurations=[configuration(setting, run_dir)],
+            out_dir=run_dir,
+            timeout=timedelta(seconds=timeout_s),
+            job_name=f"queueing-{run_set}-{setting}",
+            mem_cap_mb=MEM_CAP_MB,
+            slurm=slurm,
+            jobs=jobs,
+            dry_run=dry_run,
+            extra={"run_set": run_set, "timeout_s": timeout_s},
+        )
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument("run_set", choices=list(TIMEOUT_S))
+    bench.add_run_arguments(p)
+    p.add_argument("--settings", nargs="*", choices=list(SETTINGS), help="only these")
+    p.add_argument("--timeout", type=int, help="override the run set's limit (seconds)")
+    args = p.parse_args()
+
+    missing = [s for s in stems(args.run_set) if not Path(data_file(s)).exists()]
+    if missing:
+        raise SystemExit(f"{len(missing)} instances missing: run instances/generate.py prepare")
+    spec = run_sets()[args.run_set]
+    todo = spec.cells
+    if args.settings:
+        todo = {s: rows for s, rows in todo.items() if s in args.settings}
+    run(
+        RunSet(todo, args.timeout or spec.timeout_s),
+        RESULTS / args.name / args.run_set,
+        slurm=args.slurm,
+        jobs=args.jobs,
+        dry_run=args.dry_run,
+        run_set=args.run_set,
+    )
+
+
+if __name__ == "__main__":
+    main()

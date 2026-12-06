@@ -30,7 +30,7 @@ build-backend = "hatchling.build"
 # shared harness in common/. Experiments whose directory name is a valid
 # module name are packages too.
 [tool.hatch.build.targets.wheel]
-packages = ["common", "transitions", "relu", "energy", "packing", "dispersion"]
+packages = ["common", "transitions", "relu", "energy", "packing", "dispersion", "queueing"]
 
 [tool.uv]
 package = true
@@ -44,4 +44,4 @@ mzn-bench = { git = "https://github.com/MiniZinc/mzn-bench.git", rev = "7b34485f
 line-length = 100
 
 [tool.pytest.ini_options]
-testpaths = ["common/tests", "windfarm/tests", "gini-spread/tests", "transitions/tests", "relu/tests", "energy/tests", "packing/tests", "dispersion/tests"]
+testpaths = ["common/tests", "windfarm/tests", "gini-spread/tests", "transitions/tests", "relu/tests", "energy/tests", "packing/tests", "dispersion/tests", "queueing/tests"]

@@ -1,0 +1,8 @@
+% q-s006-3: Terekhov and Beck (2008) generator, see instances/generate.py.
+% 15 policies.
+capacity = 6;
+workers = 2;
+arrival_rate = 49;
+service_rate = 42;
+back_room_min = 1;
+scale = 1000000;

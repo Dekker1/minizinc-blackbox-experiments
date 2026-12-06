@@ -13,6 +13,7 @@ step that reads only the raw result files.
 | `energy/`      | Tasks with fixed energy and free shape: free rectangle packing and PSPLIB projects with fixed work content. A blackbox propagator for energetic reasoning with the exact energies, compared with the strongest plain models in Gecode, Chuffed, Huub and CP-SAT. |
 | `packing/`     | Consecutive squares in the smallest square, in fixed rectangles from the literature and minimizing partridge packing. Placement-order and wasted-space blackboxes, compared with the strongest plain models in Gecode, Chuffed, Huub and CP-SAT. |
 | `dispersion/`  | p-dispersion with distance constraints on the published instances of Iosif et al. (CP 2026). A pairwise minimum-distance blackbox against the shared-table formulation, with peak memory as the headline, in Gecode, Chuffed, Huub and CP-SAT. |
+| `queueing/`    | Queueing control (Terekhov and Beck, JAIR 2008) on instances redrawn with the paper's generator. A blackbox that bounds the expected waiting time and back-room staffing of a policy, against Gecode's float models and a table of every policy, in Gecode, Chuffed, Huub and CP-SAT. |
 | `software/`    | The pinned solver stack, and the build script for it. |
 | `common/`      | The shared harness: pinned and measured solvers, scheduling on top of mzn-bench, and the collector that turns a run set into one table. See `common/README.md`. |
 | `report/`      | The LIPIcs class, preamble, stack bibliography and preliminary-report template shared by all reports. See `report/README.md`. |
@@ -43,6 +44,7 @@ The remaining components are this repository's own code, not subtrees:
 - `energy/blackboxes`: the energetic-reasoning blackbox library.
 - `packing/blackboxes`: the square-packing blackbox library.
 - `dispersion/blackboxes`: the p-dispersion blackbox library.
+- `queueing/blackboxes`: the queueing-control blackbox library.
 
 ### Huub with blackbox support
 
@@ -154,9 +156,9 @@ versions, and takes about 500 MB in `software/build`.
 `install.sh` also writes machine-specific files that are not in git:
 `env.sh`, plus `gini-spread/models/blackbox_libs.mzn`,
 `transitions/models/blackbox_libs.mzn`, `relu/models/blackbox_libs.mzn`,
-`energy/models/blackbox_libs.mzn`, `packing/models/blackbox_libs.mzn` and
-`dispersion/models/blackbox_libs.mzn` with the absolute paths of the blackbox
-libraries. If you copy a checkout to another machine, run `install.sh` again.
+`energy/models/blackbox_libs.mzn`, `packing/models/blackbox_libs.mzn`,
+`dispersion/models/blackbox_libs.mzn` and `queueing/models/blackbox_libs.mzn`
+with the absolute paths of the blackbox libraries. If you copy a checkout to another machine, run `install.sh` again.
 
 MiniZinc also finds solvers in `~/.minizinc`, in the directories listed in the
 user's `Preferences.json` and in system directories such as Homebrew's. When
@@ -267,6 +269,17 @@ uv run python dispersion/analysis.py --name prelim --report dispersion/report/da
 
 `dispersion/README.md` describes the formulations, the instances, the runs
 reused from the showcase study and the checks.
+
+### Queueing control
+
+```sh
+uv run python queueing/instances/generate.py prepare               # write the paper-sized instances; once per machine
+nice -n 10 uv run python queueing/bench.py prelim --name prelim    # the local preliminary run
+uv run python queueing/analysis.py --name prelim --run-set prelim --report queueing/report/data
+```
+
+`queueing/README.md` describes the formulations, the float printing
+workaround, the instances and the checks.
 
 ## Results
 

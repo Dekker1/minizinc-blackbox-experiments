@@ -23,6 +23,7 @@ energy/models/blackbox_libs.mzn
 packing/models/blackbox_libs.mzn
 dispersion/models/blackbox_libs.mzn
 dispersion/instances/small/*.bb.dzn
+queueing/models/blackbox_libs.mzn
 windfarm/bb/libbbshim.*
 windfarm/smoketest/libbbshim.*
 windfarm/models/windfarm/*.dzn
@@ -40,3 +41,4 @@ dispersion/instances/published/
 
 # LaTeX build output
 **/report/build/
+queueing/instances/paper/
