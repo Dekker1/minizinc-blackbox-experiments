@@ -65,7 +65,7 @@ SOURCES.md         where every instance and every published optimum comes from
 `models/lp_bb.mzn` states nothing new. The model must already make z = c·x
 and impose the rows A x (≤, ≥ or =) b. The propagator reads the current
 bounds of z and of the columns x, solves the LP relaxation over those bounds
-with HiGHS 1.16.0 and
+with HiGHS 1.16.1 and
 
 - fails when the LP is infeasible, or when its bound is worse than the
   incumbent bound of z;
@@ -378,7 +378,7 @@ The library, its unit test and the mutants are the prototype's
 (`blackbox-showcases/13-highs-lp-propagator`), unchanged. What differs:
 
 - the solvers are the pinned stack of this repository (Gecode 6.6.2), built
-  by `install.sh`, and HiGHS is a subtree at 1.16.0 (`f3f113d`) built as a
+  by `install.sh`, and HiGHS is a subtree at 1.16.1 (`ae2dc9e`) built as a
   shared library;
 - the instances add mknapcb2, 3 and 5 to 9 and GAP sets A to D
   (minimisation, which the GAP model now supports), with checksummed

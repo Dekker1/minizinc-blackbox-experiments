@@ -4,7 +4,7 @@
 
 Maximise x + y subject to x + 2y <= 4, 3x + y <= 6 and x, y >= 0. The
 optimum is x = 1.6, y = 1.2 with value 2.8, and the row duals are 0.4 and
-0.2. Exits with status 1 if the library is not version 1.16.0, does not
+0.2. Exits with status 1 if the library is not version 1.16.1, does not
 load, or gives another answer. Standard library only: check.sh runs it with
 the system python3.
 """
@@ -21,8 +21,8 @@ if not found:
 lib = ctypes.CDLL(str(found[0]))
 lib.Highs_version.restype = ctypes.c_char_p
 version = lib.Highs_version().decode()
-if version != "1.16.0":
-    sys.exit(f"libhighs is version {version}, expected 1.16.0")
+if version != "1.16.1":
+    sys.exit(f"libhighs is version {version}, expected 1.16.1")
 
 Int = ctypes.c_int32  # HighsInt without HIGHSINT64
 D2, I = ctypes.c_double * 2, Int * 2

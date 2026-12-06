@@ -9,7 +9,7 @@ project(lp-relaxation-blackboxes LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(highs 1.16.0 EXACT CONFIG REQUIRED)
+find_package(highs 1.16.1 EXACT CONFIG REQUIRED)
 
 add_compile_options(-Wall -Wextra)
 

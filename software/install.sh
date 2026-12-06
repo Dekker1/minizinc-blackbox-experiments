@@ -17,7 +17,7 @@
 #   or-tools    OR-Tools 9.15 CP-SAT with the blackbox proof of concept, in its
 #               own prefix install/or-tools, as the solver
 #               com.google.ortools.sat.blackbox-poc (fzn-cp-sat)
-#   highs       HiGHS 1.16.0, the LP solver behind the lp-relaxation blackbox,
+#   highs       HiGHS 1.16.1, the LP solver behind the lp-relaxation blackbox,
 #               as a shared library (libhighs)
 #   mzn-eval    our MiniZinc evaluator library (not a subtree, see its README)
 #   gini-spread/blackboxes  the Gini/Spread blackbox libraries

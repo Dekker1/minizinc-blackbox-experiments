@@ -32,7 +32,7 @@ commit of this repository fixes the exact source of every binary:
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
 | `software/huub`        | github.com/huub-solver/huub, plus two local patches | 100.1.0 (`3b8a437`)    |
 | `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
-| `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), the LP solver of `lp-relaxation/` | 1.16.0 (`f3f113d`) |
+| `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), the LP solver of `lp-relaxation/` | 1.16.1 (`ae2dc9e`) |
 
 The remaining components are this repository's own code, not subtrees:
 
