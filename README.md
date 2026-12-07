@@ -27,20 +27,21 @@ commit of this repository fixes the exact source of every binary:
 
 | path                   | upstream                                   | version                |
 |------------------------|--------------------------------------------|------------------------|
-| `software/minizinc`    | github.com/MiniZinc/libminizinc, plus one local patch | 2.11.0 (`aac81d5`)     |
+| `software/minizinc`    | github.com/MiniZinc/libminizinc, plus a float printing fix and a MIP blackbox patch | 2.11.0 (`aac81d5`)     |
 | `software/gecode`      | github.com/Gecode/gecode                   | 6.6.2 (`f4f0058`)      |
 | `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
 | `software/huub`        | github.com/huub-solver/huub, plus three local patches | 100.1.0 (`3b8a437`)    |
 | `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
-| `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), the LP solver of `lp-relaxation/` and `planning-scheduling/` | 1.16.1 (`ae2dc9e`) |
+| `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), plus a local blackbox patch; the LP solver of `lp-relaxation/` and `planning-scheduling/` | 1.16.1 (`ae2dc9e`) |
 
-`software/minizinc` carries one local change on top of 2.11.0: the float
-printing fix from upstream `develop` (`5bd157a`), backported because 2.11.0
-writes FlatZinc floats with 16 significant digits, and the rounded constants
-make Gecode prove wrong optima on float models. See
-`software/minizinc-float-printing/`. Drop the change when the subtree moves
-to a release that contains it.
+`software/minizinc` carries two local changes on top of 2.11.0. The MIP
+blackbox patch is described under "HiGHS with blackbox support" below. The
+other is the float printing fix from upstream `develop` (`5bd157a`),
+backported because 2.11.0 writes FlatZinc floats with 16 significant digits,
+and the rounded constants make Gecode prove wrong optima on float models. See
+`software/minizinc-float-printing/`. Drop the fix when the subtree moves to a
+release that contains it.
 
 The remaining components are this repository's own code, not subtrees:
 
@@ -140,7 +141,72 @@ Limitations of the proof of concept:
 CP-SAT's single-thread portfolio. For `-p 2` to `-p 7`, CP-SAT raises the
 worker count to 8.
 
-### HiGHS
+### HiGHS with blackbox support
+
+Stock HiGHS has no way to take a constraint it cannot write as rows.
+`software/highs` is upstream HiGHS 1.16.1 with a local proof of concept on
+top that adds user propagators to the MIP solver, and `software/minizinc`
+carries the matching change to MiniZinc's MIP interface. Together they run
+MiniZinc's `blackbox_dll` constraints in HiGHS. The LP relaxation never sees
+a blackbox. HiGHS enforces it in three places.
+
+- During propagation, after its own domain propagation, HiGHS calls each user
+  propagator whose watched bounds changed since its last call, and repeats
+  until neither changes anything. A bounds blackbox watches the bounds its
+  reason blueprint names, and each bound it derives carries a reason that
+  points back to the blueprint. Conflict analysis resolves through that
+  reason, so HiGHS learns from blackbox propagation as Chuffed does. A value
+  blackbox waits until its inputs are fixed and then fixes its outputs.
+- In the solution check, every candidate solution, whether it comes from the
+  LP, a heuristic or a sub-MIP, passes through
+  `HighsMipSolver::solutionFeasible`. There the propagators see all of their
+  columns fixed, and a rejection counts as a row violation. HiGHS never
+  reports a rejected candidate as a solution, even when it has no other.
+- In branching, when the LP solution at a node is integral but a propagator
+  rejected it, HiGHS branches on an unfixed column of a propagator.
+
+The C API is `Highs_addUserPropagator`, which takes the columns, the reason
+blueprint as compressed rows over bound references, and a callback.
+MiniZinc's linear library maps `fzn_blackbox` and `fzn_blackbox_bounds` to
+the builtins `mip_blackbox` and `mip_blackbox_bounds`, and the HiGHS wrapper
+passes them on. The MiniZinc side also frees the blackbox instances when the
+solve ends, and prints the objective and its bound only when they are
+finite. The solver is installed as `org.minizinc.mip.highs.blackbox-poc`,
+through a `fzn-highs` wrapper that loads the patched `libhighs`. The
+lp-relaxation blackbox links against the same library, and the patch leaves
+its LP solves unchanged.
+
+`MZN_MIP_BLACKBOX_REASONS` chooses which blackboxes are explained: `bounds`
+(the default) explains bounds blackboxes from their blueprints, `all` also
+explains value blackboxes by all of their input bounds, and `none` explains
+nothing. Explaining value blackboxes is off by default because the reasons
+are long and slowed the search in the ReLU experiment.
+
+`./software/update.sh highs <ref>` moves the upstream part. The patch then
+has to be carried over by hand. `check.sh` runs a C API test that compares
+HiGHS with a user propagator against brute force on random small MIPs, and
+`make highs-blackbox-check` runs toy blackboxes through MiniZinc against
+plain models and Gecode.
+
+Limitations of the proof of concept:
+
+- It supports `blackbox_dll` with integer variables only. `blackbox_exec`
+  and float blackboxes are not handled.
+- Presolve and symmetry detection are off for any solve with a blackbox,
+  since presolve renumbers and removes columns that the propagators refer
+  to. Without presolve, HiGHS also never restarts. Sub-MIP heuristics run
+  without the propagators, and their solutions are checked when they come
+  back.
+- Propagator calls are serialised by one mutex, since HiGHS's parallel
+  workers can propagate at the same time. Every experiment here runs HiGHS
+  on one thread.
+- A blackbox adds no rows, so the LP bound knows nothing about it.
+- If a blueprint leaves out a bound that an output depends on, the
+  explanations are unsound, as in Chuffed. A bounds blackbox must also
+  reject every fixed assignment that violates its constraint, as Gecode and
+  Chuffed already require, since that is how candidates are checked.
+
+### HiGHS 1.16.1
 
 `software/highs` is at 1.16.1 because 1.16.0 with presolve on can declare a
 feasible MIP infeasible. Its enumeration presolve records that two binaries
