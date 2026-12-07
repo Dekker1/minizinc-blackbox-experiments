@@ -44,3 +44,4 @@ planning-scheduling-check:
 
 highs-blackbox-check:
 	./highs-blackbox/tests/run_toys.sh
+	uv run pytest -q highs-blackbox/tests

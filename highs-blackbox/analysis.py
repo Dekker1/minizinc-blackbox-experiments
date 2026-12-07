@@ -26,7 +26,9 @@ set:
   `highs-allreason` for value blackboxes).
 
 The tables are printed as Markdown and written to
-highs-blackbox/results/<name>/summary.md.
+highs-blackbox/results/<name>/summary.md. With --report, the comparison
+also goes to <report>/summary.tex (default highs-blackbox/report/data/), one
+row per experiment and run set, for the common report.
 """
 
 from __future__ import annotations
@@ -46,6 +48,7 @@ from common import metrics
 HERE = Path(__file__).resolve().parent
 EXTRACT = HERE / "extract.py"
 RESULTS = HERE / "results"
+REPORT = HERE / "report" / "data"
 sys.path.insert(0, str(HERE))
 from extract import EXPERIMENTS
 
@@ -138,6 +141,10 @@ def label(v) -> str:
 
 
 def comparison(t: pd.DataFrame) -> pd.DataFrame:
+    return pd.DataFrame(comparison_rows(t))
+
+
+def comparison_rows(t: pd.DataFrame) -> list[dict]:
     rows = []
     for (experiment, run_set), runs in t.groupby(["experiment", "run_set"], sort=False):
         plain = sorted(runs.loc[runs["kind"] == "plain", "model_key"].unique())
@@ -167,7 +174,65 @@ def comparison(t: pd.DataFrame) -> pd.DataFrame:
         row["best blackbox, any config"] = label(a)
         row["its solved"] = sa.get("solved", "–")
         rows.append(row)
-    return pd.DataFrame(rows)
+    return rows
+
+
+# Experiment names as the common report writes them.
+TITLES = {
+    "windfarm": "Wind farm",
+    "transitions": "Transitions",
+    "relu": "ReLU",
+    "energy": "Energy",
+    "packing": "Packing",
+    "dispersion": "p-dispersion",
+    "queueing": "Queueing",
+    "lp-relaxation": "LP relaxation",
+    "planning-scheduling": "Planning",
+}
+
+
+def tex(text) -> str:
+    return str(text).replace("_", r"\_").replace("–", "--")
+
+
+def tex_variant(v: str) -> str:
+    """A label() as LaTeX: the model in typewriter, a configuration other than highs after it."""
+    if v == "–":
+        return "--"
+    model, _, config = v.partition(" (")
+    out = rf"\texttt{{{tex(model)}}}"
+    return out + (rf" (\texttt{{{tex(config.rstrip(')'))}}})" if config else "")
+
+
+def summary_tex(t: pd.DataFrame) -> str:
+    """The comparison as a LaTeX table: best plain against best blackbox, both under `highs`."""
+    lines = [
+        r"\begin{tabular}{lrr lrr lrr rrr}",
+        r"\toprule",
+        (
+            r" & & & \multicolumn{3}{c}{Best plain} & \multicolumn{3}{c}{Best blackbox}"
+            r" & \multicolumn{3}{c}{Both solved} \\"
+        ),
+        r"\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}",
+        (
+            r"Experiment & $n$ & Limit & Variant & Sol. & Best & Variant & Sol. & Best"
+            r" & $n$ & Speed-up & Nodes \\"
+        ),
+        r"\midrule",
+    ]
+    for r in comparison_rows(t):
+        name = TITLES.get(r["experiment"], r["experiment"])
+        run_set = r["run set"].removeprefix("highs").strip("-")
+        if t.loc[t["experiment"] == r["experiment"], "run_set"].nunique() > 1 and run_set:
+            name += f" ({tex(run_set)})"
+        lines.append(
+            f"{name} & {r['instances']} & {tex(r['limit (s)'])}\\,s & "
+            f"{tex_variant(r['best plain'])} & {r['plain solved']} & {r['plain best']} & "
+            f"{tex_variant(r['best blackbox'])} & {r['bb solved']} & {r['bb best']} & "
+            f"{r['both']} & {tex(r['speed-up'])} & {tex(r['node ratio'])} \\\\"
+        )
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    return "\n".join(lines) + "\n"
 
 
 def ablation(t: pd.DataFrame) -> pd.DataFrame:
@@ -209,6 +274,9 @@ def main() -> None:
     p.add_argument("--name", default="highs", help="the run name under each results/")
     p.add_argument("--only", nargs="+", choices=EXPERIMENTS, help="these experiments only")
     p.add_argument("--no-extract", action="store_true", help="reuse the extracted tables")
+    p.add_argument(
+        "--report", type=Path, nargs="?", const=REPORT, help=f"write summary.tex (default {REPORT})"
+    )
     args = p.parse_args()
 
     t = load(args.name, args.only or EXPERIMENTS, not args.no_extract)
@@ -232,6 +300,9 @@ def main() -> None:
     out = RESULTS / args.name / "summary.md"
     out.write_text(text)
     print(text)
+    if args.report:
+        args.report.mkdir(parents=True, exist_ok=True)
+        (args.report / "summary.tex").write_text(summary_tex(t))
     if problems:
         sys.exit(1)
 
