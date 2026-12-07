@@ -1225,6 +1225,12 @@ HighsStatus solveMip(HighsMipSolverObject& solver_object,
     info.max_integrality_violation = solver.integrality_violation_;
     if (info.max_integrality_violation > options.mip_feasibility_tolerance)
       info.primal_solution_status = kSolutionStatusInfeasible;
+    // EXPERIMENTAL: a solution that a user propagator rejected carries a row
+    // violation that the rows themselves do not show (see
+    // HighsMipSolver::solutionFeasible). The MIP solver keeps such a solution
+    // when it has no feasible one, and it must not be reported as feasible.
+    if (mip_max_bound_violation > options.mip_feasibility_tolerance)
+      info.primal_solution_status = kSolutionStatusInfeasible;
   }
   return return_status;
 }

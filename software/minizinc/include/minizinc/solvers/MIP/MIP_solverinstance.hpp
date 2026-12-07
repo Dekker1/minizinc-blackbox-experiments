@@ -532,7 +532,11 @@ void MIPSolverinstance<MIPWrapper>::printStatistics() {
     StatisticsStream ss(solns2out->getOutput(), solns2out->opt.flagEncapsulateJSON);
     ss.precision(12, false);
     if (_solveType != SolveI::SolveType::ST_SAT) {
-      if (!std::isinf(_mipWrapper->getObjValue())) {
+      // Only a solution's objective: a solver may report the objective of an infeasible
+      // point it kept (HiGHS, after a blackbox rejected every candidate).
+      const auto status = _mipWrapper->output.status;
+      if (!std::isinf(_mipWrapper->getObjValue()) &&
+          (status == MIPWrapper::OPT || status == MIPWrapper::SAT)) {
         ss.add("objective", _mipWrapper->getObjValue());
       }
       if (!std::isnan(_mipWrapper->getBestBound())) {
