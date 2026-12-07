@@ -94,6 +94,19 @@ def test_comparison_pairs_best_plain_with_best_blackbox():
     assert row["node ratio"] == "10.00"
 
 
+def test_best_objective_breaks_a_tie_when_nothing_is_proved():
+    t = table(
+        [
+            run("a", "p1", "plain", status="SATISFIED", objective=9.0),
+            run("b", "p1", "plain", status="SATISFIED", objective=9.0),
+            run("a", "p2", "plain", status="SATISFIED", objective=8.0),
+            run("b", "p2", "plain", status="SATISFIED", objective=8.0),
+        ]
+    )
+    best, runs = analysis.variant(t, ["p1", "p2"], ["highs"])
+    assert best == ("p2", "highs") and len(runs) == 2
+
+
 def test_ablation_flips_the_default():
     row = analysis.ablation(toy()).iloc[0]
     assert (row["model"], row["explained"]) == ("bb", "yes")

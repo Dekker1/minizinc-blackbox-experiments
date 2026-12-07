@@ -16,7 +16,7 @@ set:
   itself: the best plain model against the best blackbox model, both under
   `highs`, and the best blackbox model under any HiGHS configuration. The
   best variant solves the most instances, ties broken by mean PAR2
-  (common/metrics.py). Speed-up and node ratio are geometric means over the
+  (common/metrics.py) and then by `best`. Speed-up and node ratio are geometric means over the
   instances both variants solve, plain over blackbox, so above 1 favours the
   blackbox. `best` counts the instances where a variant ends with the best
   objective any HiGHS run found, which separates variants that solve
@@ -122,12 +122,18 @@ def pair(a: pd.DataFrame, b: pd.DataFrame) -> dict:
 
 
 def variant(runs: pd.DataFrame, models: list[str], configs: list[str]):
+    """The best variant: most solved, then lowest mean PAR2, then most best objectives.
+
+    The last tie-break matters where no variant proves anything, so that every PAR2 is
+    twice the limit."""
     pool = runs[runs["model_key"].isin(models) & runs["configuration"].isin(configs)]
-    best = metrics.best_variant(pool, ["model_key", "configuration"])
-    if best is None:
+    if pool.empty:
         return None, pool.iloc[:0]
-    model, config = best
-    return best, pool[(pool["model_key"] == model) & (pool["configuration"] == config)]
+    by = ["model_key", "configuration"]
+    s = pool.groupby(by).agg(solved=("solved", "sum"), par2=("par2", "mean"), best=("best", "sum"))
+    order = s.sort_values(["solved", "par2", "best"], ascending=[False, True, False])
+    model, config = order.index[0]
+    return (model, config), pool[(pool["model_key"] == model) & (pool["configuration"] == config)]
 
 
 def fmt(x, digits: int = 2) -> str:
