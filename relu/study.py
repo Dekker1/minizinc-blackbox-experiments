@@ -91,7 +91,8 @@ def limit(r: dict) -> int:
 
 def load(path: Path = RECORDS) -> pd.DataFrame:
     """The imported runs, in the collector's columns (common/collect.py)."""
-    run_set = {spec.timeout_s: name for name, spec in bench.run_sets().items()}
+    # The study ran no HiGHS, and `highs` shares main's limit, so it is left out.
+    run_set = {spec.timeout_s: name for name, spec in bench.run_sets().items() if name != "highs"}
     rows = []
     for r in study.load_records(path):
         outcome = {"solved": "solved", "timeout": "limit"}.get(r["outcome"], r["outcome"])
