@@ -165,13 +165,13 @@ it finds better solutions on instances that neither proves:
   five rectangles (not the same five) and partridge-n5. On the 11 both
   prove they take about the same time, and the blackbox searches about 2.6
   times the nodes.
-- On p-dispersion (180 s), 33 of the 50 instances had run when this was
-  written. The tuple model never got past compilation, so it found nothing.
-  The blackbox `bb` found a selection on 11 instances and `bbpair` on 3;
-  on the two 500-site instances where it was timed, `bbpair` spent 43 and
-  52 s compiling. Nothing was proved. Where the solver started, its median
-  peak was 981 MB for `bb` and 465 MB for `bbpair`. The tuple model's memory went to the compiler, which
-  the harness does not measure (see above).
+- On p-dispersion (180 s, 50 instances), the tuple model never got past
+  compilation, so it found nothing. The blackbox `bb` found a selection on
+  12 instances and `bbpair` on 3; on the two 500-site instances where it
+  was timed, `bbpair` spent 43 and 52 s compiling. Nothing was proved.
+  Where the solver started, its median peak was 982 MB for `bb` and 467 MB
+  for `bbpair`. The tuple model's memory went to the compiler, which the
+  harness does not measure (see above).
 - The wind farm (900 s, six layouts) has no plain model, so it gives only
   the ablation below. No run proves a layout.
 
