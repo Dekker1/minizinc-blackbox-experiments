@@ -159,17 +159,35 @@ it finds better solutions on instances that neither proves:
   and the LP blackbox one, both within seconds of the limit. Head to head,
   the blackbox ends with the better schedule on 13 instances and plain
   HiGHS on five, with two ties.
-- Packing (60 s), p-dispersion (180 s) and the wind farm (900 s) were still
-  running when this was written.
+- On packing (60 s, 31 instances: squares up to N = 20, rectangles with
+  N = 15 to 18, partridge up to N = 8), the best plain model, `so-interval`,
+  and the best blackbox model, `bb-colmajor`, each prove 12: six squares,
+  five rectangles (not the same five) and partridge-n5. On the 11 both
+  prove they take about the same time, and the blackbox searches about 2.6
+  times the nodes.
+- On p-dispersion (180 s), 33 of the 50 instances had run when this was
+  written. The tuple model never got past compilation, so it found nothing.
+  The blackbox `bb` found a selection on 11 instances and `bbpair` on 3;
+  on the two 500-site instances where it was timed, `bbpair` spent 43 and
+  52 s compiling. Nothing was proved. Where the solver started, its median
+  peak was 981 MB for `bb` and 465 MB for `bbpair`. The tuple model's memory went to the compiler, which
+  the harness does not measure (see above).
+- The wind farm (900 s, six layouts) has no plain model, so it gives only
+  the ablation below. No run proves a layout.
 
 Explanations matter for the bounds blackboxes that propagate much. In ReLU
 they cut the nodes of `bb-interval` by a factor of 5.9 and of `bb-linear` by
 2.6, but `bb-linear-back` is faster without them. In the transitions they
 give the shorter tour on 9 of the 12 instances where both find one. In
 energy, the table blackbox finds a solution on 16 of the 17 instances with
-them and on 7 without. In the LP relaxation they make the blackbox about 1.4
-times faster. Explaining the
-value blackbox in ReLU by all of its input bounds made it 7.7 times slower.
+them and on 7 without. In packing, on the squares that have run without
+them, the blackbox models are 1.6 to 2 times faster with them. In the LP
+relaxation they make the blackbox about 1.4 times faster.
+
+The value blackboxes go both ways. Explaining ReLU's value blackbox by all
+of its input bounds made it 7.7 times slower, with 4.2 times the nodes.
+Explaining the wind farm's blackbox the same way gave the better layout on
+five of the six instances and one of the same value on the sixth.
 
 ## References
 
