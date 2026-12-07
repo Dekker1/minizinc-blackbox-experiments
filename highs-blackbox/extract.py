@@ -104,8 +104,10 @@ def load_runs(experiment: str, name: str) -> tuple[pd.DataFrame, dict[str, str]]
         table = analysis.load(bench.RESULTS / name, imported=None)
     elif experiment == "queueing":
         table = analysis.load(name, "highs")
-    elif experiment in ("lp-relaxation", "dispersion"):
+    elif experiment == "lp-relaxation":
         table = analysis.load([name])
+    elif experiment == "dispersion":
+        table = analysis.load([name], imported=False, run_set=bench.HIGHS_RUN_SET)
     elif experiment == "planning-scheduling":
         reference = load_module(experiment, "reference")
         table = analysis.load([name], reference.optima(reference.OUT))
@@ -133,6 +135,8 @@ def load_windfarm(name: str) -> tuple[pd.DataFrame, dict[str, str]]:
                 else stats_path.stem.split("_")[0],
                 "model_key": "bb",
                 "configuration": config.removeprefix("mzn-"),
+                # The stats do not record the limit: windfarm/bench.py's default --timeout.
+                "limit_s": 900,
                 "status": status,
                 "method": stats.get("method"),
                 "objective": stats.get("objective"),

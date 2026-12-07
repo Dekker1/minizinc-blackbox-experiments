@@ -102,10 +102,10 @@ def solution_columns(table: pd.DataFrame) -> pd.DataFrame:
     return t
 
 
-def collect_runs(name: str) -> pd.DataFrame:
-    """The new runs of results/<name>/pub/, one row per run."""
+def collect_runs(name: str, run_set: str = bench.RUN_SET) -> pd.DataFrame:
+    """The new runs of results/<name>/<run_set>/, one row per run."""
     t = collect.collect_tree(
-        bench.RESULTS / name / bench.RUN_SET,
+        bench.RESULTS / name / run_set,
         pattern="*/run.json",
         validator=validate.validate,
         keep_solutions=True,
@@ -119,9 +119,9 @@ def collect_runs(name: str) -> pd.DataFrame:
     return t
 
 
-def load(names: list[str], imported: bool = True) -> pd.DataFrame:
+def load(names: list[str], imported: bool = True, run_set: str = bench.RUN_SET) -> pd.DataFrame:
     """New runs and imported runs; a cell in both comes from the new runs."""
-    new = pd.concat([collect_runs(n) for n in names], ignore_index=True) if names else None
+    new = pd.concat([collect_runs(n, run_set) for n in names], ignore_index=True) if names else None
     if new is None or new.empty:
         new = pd.DataFrame()
     old = study.load() if imported else pd.DataFrame()
