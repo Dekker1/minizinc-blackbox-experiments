@@ -12,7 +12,8 @@ Four Chuffed configurations, all with free search, on the same instances:
     chuffed-bbval    value blackbox in C++, once X is fixed          (mode 333)
     chuffed-native   Ek et al.'s native Chuffed propagator           (mode 9)
 
-Raw results go to results/<objective>/. Nothing here aggregates: that is
+Raw results go to results/<objective>/<configuration>/, one run set and one
+SLURM array job per configuration. Nothing here aggregates: that is
 analysis.py, run separately once the runs are finished.
 
 With --slurm, set BB_SLURM_PARTITION and/or BB_SLURM_NODELIST (comma
@@ -26,6 +27,8 @@ import argparse
 import csv
 import json
 import os
+import subprocess
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -124,6 +127,18 @@ def preflight() -> None:
                 )
 
 
+def one_configuration_command(args: argparse.Namespace, name: str) -> list[str]:
+    """The bench.py command that runs one configuration of this run on its own."""
+    cmd = [sys.executable, str(Path(__file__).resolve()), args.objective,
+           "--configurations", name, "--out", str(args.out),
+           "--timeout", str(args.timeout), "--memory", str(args.memory)]
+    if args.instances:
+        cmd += ["--instances", str(args.instances)]
+    if args.slurm:
+        cmd.append("--slurm")
+    return cmd
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -142,16 +157,31 @@ def main() -> None:
     if args.slurm and not (SLURM_PARTITION or SLURM_NODELIST):
         raise SystemExit("--slurm needs BB_SLURM_PARTITION and/or BB_SLURM_NODELIST")
     preflight()
+    args.out = (args.out or ROOT / "results" / args.objective).resolve()
+    if args.instances:
+        args.instances = args.instances.resolve()
 
-    out = (args.out or ROOT / "results" / args.objective).resolve()
+    # One run set per configuration, each in its own directory. On SLURM,
+    # mzn-bench submits a run set as one array job, and all four
+    # configurations together (4 x 320 tasks) are over a MaxArraySize of 1001.
+    # mzn-bench's schedule ends by replacing the process with sbatch, so each
+    # configuration gets a process of its own. analysis.py collects the
+    # result files recursively, so it reads the directories together.
+    if len(args.configurations) > 1:
+        for name in args.configurations:
+            subprocess.run(one_configuration_command(args, name), check=True)
+        return
+
+    (name,) = args.configurations
+    out = args.out / name
     instances = args.instances or ROOT / "instances" / f"{args.objective}.csv"
     staged = stage_instances(instances, out)
     schedule(
         instances=staged,
         timeout=timedelta(seconds=args.timeout),
-        configurations=configurations(args.objective, args.configurations),
+        configurations=configurations(args.objective, [name]),
         output_dir=out,
-        job_name=f"gini-spread-{args.objective}",
+        job_name=f"gini-spread-{args.objective}-{name}",
         memory=args.memory,
         nodelist=SLURM_NODELIST.split(",") if (args.slurm and SLURM_NODELIST) else None,
         partition=SLURM_PARTITION.split(",") if (args.slurm and SLURM_PARTITION) else None,

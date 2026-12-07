@@ -59,6 +59,7 @@ build() { # build <name> <source dir> [cmake args...]
     -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
     -DCMAKE_PREFIX_PATH="${PREFIX}" \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_INSTALL_RPATH="${PREFIX}/lib" \
     "$@"
   cmake --build "${BUILD}/${name}" --config Release --parallel ${JOBS}

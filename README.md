@@ -450,7 +450,7 @@ MiniZinc side: several failure modes of the interface are silent.
 
 ```sh
 cd gini-spread
-uv run python bench.py MinDis --slurm       # 320 instances x 4 configurations, 20 min each
+uv run python bench.py MinDis --slurm       # 4 array jobs, one per configuration: 320 instances, 20 min each
 uv run python bench.py MaxEff --slurm
 uv run python analysis.py                   # after all jobs finish
 ```

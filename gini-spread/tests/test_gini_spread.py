@@ -108,3 +108,30 @@ def test_chuffed_loads_blackboxes(measure, xs, tmp_path):
     bounds = solve_with(f"{measure}_BB", xs, tmp_path)
     value = solve_with(f"{measure}_BB_val", xs, tmp_path)
     assert bounds == value
+
+
+def test_each_configuration_is_its_own_run_set(monkeypatch, tmp_path):
+    """One array job per configuration: four together are over M3's MaxArraySize of 1001."""
+    commands, scheduled = [], []
+    monkeypatch.setattr(bench.subprocess, "run", lambda cmd, check: commands.append(cmd))
+    monkeypatch.setattr(bench, "schedule", lambda **kw: scheduled.append(kw))
+    monkeypatch.setattr(bench, "SLURM_PARTITION", "test")
+    argv = ["bench.py", "MinDis", "--slurm", "--out", str(tmp_path), "--timeout", "300"]
+    monkeypatch.setattr("sys.argv", argv)
+    bench.main()
+    assert scheduled == []
+    assert [c[c.index("--configurations") + 1] for c in commands] == list(bench.CONFIGURATIONS)
+    for c in commands:
+        assert c[2] == "MinDis" and "--slurm" in c
+        assert c[c.index("--out") + 1] == str(tmp_path.resolve())
+        assert c[c.index("--timeout") + 1] == "300.0"
+
+    # A child: one configuration, in a directory of its own, with every instance.
+    monkeypatch.setattr("sys.argv", commands[1][1:2] + commands[1][2:])
+    bench.main()
+    (kw,) = scheduled
+    assert [c.name for c in kw["configurations"]] == ["chuffed-bb"]
+    assert kw["output_dir"] == tmp_path.resolve() / "chuffed-bb"
+    with kw["instances"].open() as fh:
+        n = sum(1 for _ in fh) - 1
+    assert n == 320 and n * len(kw["configurations"]) <= 1001
