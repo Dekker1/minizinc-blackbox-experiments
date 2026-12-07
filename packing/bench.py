@@ -336,15 +336,15 @@ def final_run_sets() -> dict[str, RunSet]:
 
 
 # The HiGHS final grid's locked models, as (setting, model key), both with
-# the blackbox explanations on. The evidence is thin: in the preliminary
-# highs run set (60 s, squares only so far), every model but lb-disj proves
-# sq-n10..15 and none proves sq-n16..18, and the mean PAR2 of the plain and
-# the blackbox models lie within 2 s of each other (so-interval 44.4 s,
-# so-split 44.7 s; bb-colmajor-waste 44.3 s, so-split-strip 45.6 s). In the
-# cross-check every model proves every small instance, and so-split,
-# so-split-strip and bb-colmajor-waste decide every box.
-# So HiGHS runs the pair the CP final grid locks on sq and rect.
-HIGHS_FINAL = [("highs", "so-split"), ("highs", "so-split-strip")]
+# the blackbox explanations on. They are HiGHS's best plain and best
+# blackbox model in the preliminary highs run set (60 s, 31 instances) by
+# the experiments' rule, most proved and then mean PAR2: so-interval proves
+# 12 (PAR2 77.9 s) and bb-colmajor 12 (78.0 s). The margin is one instance:
+# cheb-shell also proves 12 (79.2 s), and so-split and so-split-strip, the
+# pair the CP final grid locks, prove 11. Every model but lb-disj proves
+# sq-n10..15, and every model proves partridge-n5 and no larger partridge;
+# the two locked models decide five rectangles each, not the same five.
+HIGHS_FINAL = [("highs", "so-interval"), ("highs", "bb-colmajor")]
 
 # A subset of HIGHS_INSTANCES, not of the final grid's instances: HiGHS
 # proves no square from N = 16 on in 60 s, and the final grid's squares start
@@ -353,8 +353,9 @@ HIGHS_FINAL = [("highs", "so-split"), ("highs", "so-split-strip")]
 # seconds, to sq-n18 and sq-n20, which the final grid shares; the
 # rectangles are the optimal box and its most square infeasible candidate
 # for N = 15, 16 and 18 (N = 18 is also in the final grid); partridge runs
-# N = 5, 6 and 8, the last also in the final grid. HiGHS has no preliminary
-# results on the rectangles or on partridge yet.
+# N = 5, 6 and 8, the last also in the final grid. In the preliminary runs
+# HiGHS decides both N = 15 rectangles and rect-n18-69x31 (bb-colmajor only),
+# none of the other three, and proves partridge-n5 only.
 HIGHS_FINAL_INSTANCES = [
     *(SQ[n] for n in (12, 14, 15, 16, 18, 20)),
     "rect-n15-55x23",
