@@ -236,9 +236,10 @@ dependencies from the reason blueprint of a bounds blackbox, so HiGHS
 learns from blackbox propagation as \Chuffed, \Huub and \CPSAT do. A
 propagator also runs only when a bound named in its blueprint has changed.
 A value blackbox would explain every output from every input; doing so
-made HiGHS search three to four times as many nodes, so only bounds
+made HiGHS search 4.2 times as many nodes in ReLU and take 7.7 times as
+long, so only bounds
 blackboxes are explained by default (an environment variable toggles this
-for ablations).
+for ablations). % PRELIM
 
 \emph{\MiniZinc.} The linear library maps the blackbox constraints to two
 new builtins of \MiniZinc's MIP interface, which load the blackbox library,
@@ -269,8 +270,8 @@ explanations), against 1 for either plain encoding. % PRELIM: 20-60 s, local
 In ReLU, explanations cut the nodes of the interval blackbox about
 6-fold and those of the linear-relaxation blackbox about 2.6-fold, but slow
 down a variant of the latter whose reasons are dense. % PRELIM
-In energy, the table blackbox solves 16 of 17 instances with explanations
-and 7 without. % PRELIM
+In energy, where nothing is proved in 60\,s, the table blackbox finds a
+solution on 16 of 17 instances with explanations and on 7 without. % PRELIM
 In p-dispersion, on the small instances of the cross-check, both blackbox
 models prove all 12 against 4 for the tuple model, at a median solver
 memory of 27\,MB against 406\,MB; for HiGHS, \MiniZinc turns each table
