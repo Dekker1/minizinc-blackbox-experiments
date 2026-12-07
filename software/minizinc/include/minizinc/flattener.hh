@@ -18,6 +18,7 @@
 #include <minizinc/file_utils.hh>
 #include <minizinc/flatten.hh>
 #include <minizinc/flatten_internal.hh>  // temp., TODO
+#include <minizinc/lp_relax.hh>
 #include <minizinc/model.hh>
 #include <minizinc/optimize.hh>
 #include <minizinc/parser.hh>
@@ -162,6 +163,9 @@ private:
   FlatteningOptions::OutputMode _flagOutputMode = FlatteningOptions::OUTPUT_ITEM;
   std::string _flagSolutionCheckModel;
   FlatteningOptions _fopts;
+  LPRelaxOptions _lpRelaxOpts;
+  /// The outcome of the automatic LP relaxation, for the statistics (null when not requested)
+  std::shared_ptr<LPRelaxation> _lpReport;
 
   Timer _starttime;
 };

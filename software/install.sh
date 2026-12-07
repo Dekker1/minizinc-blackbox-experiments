@@ -31,6 +31,8 @@
 #   dispersion/blackboxes  the p-dispersion blackbox library
 #   queueing/blackboxes  the queueing-control blackbox library
 #   lp-relaxation/blackboxes  the LP-relaxation blackbox library (needs highs)
+#   lp-relax    liblp_relax, the propagator of MiniZinc's automatic LP
+#               relaxation (--lp-relax, lp-auto/README.md; needs highs)
 #   probe       the value blackbox software/check.sh calls through each solver
 #
 #   ./software/install.sh gecode chuffed   # rebuild only some components
@@ -364,6 +366,10 @@ step_highs_toys() {
   } > "${ROOT}/highs-blackbox/tests/blackbox_libs.mzn"
 }
 
+# The propagator of the compiler's automatic LP relaxation. MiniZinc finds it
+# relative to its own share directory, so nothing is generated.
+step_lp_relax() { build lp-relax "${SOFTWARE}/lp-relax"; }
+
 step_probe() {
   echo "==> probe"
   local flags=(-shared -fPIC) ext=so
@@ -372,7 +378,7 @@ step_probe() {
   cc -O2 "${flags[@]}" -o "${PREFIX}/lib/libbbprobe.${ext}" "${SOFTWARE}/probe/bbprobe.c"
 }
 
-ALL=(minizinc gecode chuffed chuffed_ek huub or_tools highs mzn_eval blackboxes transitions relu energy packing dispersion queueing lp_relaxation highs_toys probe)
+ALL=(minizinc gecode chuffed chuffed_ek huub or_tools highs mzn_eval blackboxes transitions relu energy packing dispersion queueing lp_relaxation highs_toys lp_relax probe)
 STEPS=("${@:-${ALL[@]}}")
 for step in "${STEPS[@]}"; do
   step=${step//-/_}

@@ -38,6 +38,7 @@ add_library(mzn
   lib/flatten/flatten_unop.cpp
   lib/flatten/flatten_vardecl.cpp
   lib/flattener.cpp
+  lib/lp_relax.cpp
   lib/memory.cpp
   lib/htmlprinter.cpp
   lib/json_parser.cpp

@@ -134,6 +134,25 @@ for id in ${BLACKBOX_SOLVERS}; do
 done
 rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-float.mzn" "${probe}-bb.mzn" "${probe}-bbopt.mzn" "${probe}-bbmissing.mzn"
 check "MiniZinc evaluator (test_mzn_eval)" test_mzn_eval
+# The compiler's automatic LP relaxation (lp-auto/README.md): the LP is added,
+# the propagator loads from its installed path and is called, and the optimum
+# is right. The LP alone is fractional here (2/3 of item 2), so the search
+# must still branch.
+lpk=$(mktemp "${TMPDIR:-/tmp}/lpknap.XXXXXX")
+cat > "${lpk}.mzn" <<'MZN'
+array[1..4] of var 0..1: x;
+constraint 5 * x[1] + 4 * x[2] + 3 * x[3] + 2 * x[4] <= 9;
+solve maximize 10 * x[1] + 7 * x[2] + 4 * x[3] + 3 * x[4];
+output ["objective = \(10 * x[1] + 7 * x[2] + 4 * x[3] + 3 * x[4])\n"];
+MZN
+for id in ${BLACKBOX_SOLVERS}; do
+  check "solver ${id} runs the automatic LP relaxation" sh -c \
+    "out=\$(LP_RELAX_STATS=1 minizinc --solver ${id} -s --lp-relax ${lpk}.mzn 2>&1) &&
+     echo \"\$out\" | grep -q 'lpRelaxStatus=\"added\"' &&
+     echo \"\$out\" | grep -q '^lp_relax calls=[1-9]' &&
+     echo \"\$out\" | grep 'objective = ' | tail -n 1 | grep -q 'objective = 17'"
+done
+rm -f "${lpk}" "${lpk}.mzn"
 # The LP solver behind the lp-relaxation blackbox (software/probe/highs_lp.py).
 check "HiGHS 1.16.1 loads and solves an LP" python3 "${SOFTWARE}/probe/highs_lp.py" "${PREFIX}"
 # HiGHS's user propagators on random small MIPs, against brute force
@@ -145,7 +164,7 @@ check "HiGHS user propagators agree with brute force" test_highs_user_propagator
 repro="${SOFTWARE}/highs-presolve-enumeration"
 check "HiGHS solves the MIPs that 1.16.0 presolved wrongly" python3 "${SOFTWARE}/probe/highs_mip_presolve.py" \
   "${PREFIX}" "${repro}/repro.mps" 10 "${repro}/g12m24-d4-s1.mps" 293
-for lib in gini_bb spread_bb gini_val spread_val bbprobe; do
+for lib in gini_bb spread_bb gini_val spread_val bbprobe lp_relax; do
   check "blackbox library ${lib}" sh -c "ls ${PREFIX}/lib/lib${lib}.* >/dev/null"
 done
 [[ ${fail} -eq 0 ]] || { echo "the installed software cannot run the experiments" >&2; exit 1; }

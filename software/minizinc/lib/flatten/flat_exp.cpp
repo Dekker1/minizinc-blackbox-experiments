@@ -12,6 +12,7 @@
 #include <minizinc/ast.hh>
 #include <minizinc/flat_exp.hh>
 #include <minizinc/flatten_internal.hh>
+#include <minizinc/lp_relax.hh>
 
 #include <vector>
 
@@ -136,6 +137,21 @@ EE flat_exp(EnvI& env, const Ctx& ctx, Expression* e, VarDecl* r, VarDecl* b) {
                 Expression::type(e).bt() != Type::BT_ANN;
 
   int dispatch = is_par ? 0 : Expression::eid(e) - Expression::E_INTLIT + 1;
+
+  // Automatic LP relaxation, LP side compilation only (lp_relax.hh): replace constraints that
+  // are not in the LP, and track lp_include / lp_exclude for the subexpressions
+  if (env.lpPass != nullptr && !is_par) {
+    EE lpRet;
+    int lpSaved = -1;
+    if (lp_relax_filter(env, ctx, e, r, b, lpRet, lpSaved)) {
+      return lpRet;
+    }
+    if (lpSaved >= 0) {
+      EE ee = flattener_dispatch[dispatch](env, ctx, e, r, b);
+      env.lpPass->include = lpSaved != 0;
+      return ee;
+    }
+  }
 
 #ifdef OUTPUT_CALLTREE
   if (Expression::isa<Call>(e) || Expression::isa<UnOp>(e) || Expression::isa<BinOp>(e)) {

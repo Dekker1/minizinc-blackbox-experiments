@@ -112,6 +112,16 @@ void Flattener::printHelp(std::ostream& os) const {
      << "  -g\n    Debug mode: Forces -O0 and records all domain changes as constraints instead "
         "of "
         "applying them\n\n";
+  os << "Automatic LP relaxation options (local research extension):\n"
+     << "  --lp-relax\n    Add a HiGHS LP relaxation propagator built from the linear library's\n"
+        "    compilation of the model (as the solve annotation lp_relax does)\n"
+     << "  --no-lp-relax\n    Ignore the solve annotation lp_relax\n"
+     << "  --lp-relax-options <options>\n    Comma-separated options, applied after those of "
+        "the annotation:\n    default=include|exclude, link=all|annotated, rcf|bound, warm|cold\n"
+     << "  --lp-relax-library <file>\n    Propagator library to use instead of the installed "
+        "liblp_relax\n"
+     << "  --lp-relax-dump <file>\n    Write the extracted LP as JSON to <file>\n"
+     << "  --lp-relax-verbose\n    Print a summary of the LP side compilation\n\n";
   os << "Flattener output options:\n"
      << "  --no-output-ozn, -O-\n    Do not output ozn file\n"
      << "  --output-base <name>\n    Base name for output files\n"
@@ -220,6 +230,18 @@ bool Flattener::processOption(int& i, std::vector<std::string>& argv,
     _flags.optimize = false;
   } else if (cop.getOption("--no-chain-compression")) {
     _flags.chainCompression = false;
+  } else if (cop.getOption("--lp-relax-options", &buffer)) {
+    _lpRelaxOpts.cmdline += (_lpRelaxOpts.cmdline.empty() ? "" : ",") + buffer;
+  } else if (cop.getOption("--lp-relax-library", &buffer)) {
+    _lpRelaxOpts.library = FileUtils::file_path(buffer, workingDir);
+  } else if (cop.getOption("--lp-relax-dump", &buffer)) {
+    _lpRelaxOpts.dumpFile = FileUtils::file_path(buffer, workingDir);
+  } else if (cop.getOption("--lp-relax-verbose")) {
+    _lpRelaxOpts.verbose = true;
+  } else if (cop.getOption("--lp-relax")) {
+    _lpRelaxOpts.force = LPRelaxOptions::Force::ON;
+  } else if (cop.getOption("--no-lp-relax")) {
+    _lpRelaxOpts.force = LPRelaxOptions::Force::OFF;
   } else if (cop.getOption("--no-output-ozn -O-")) {
     _flags.noOutputOzn = true;
   } else if (cop.getOption("--output-base", &_flagOutputBase)) {  // NOLINT: Allow repeated empty if
@@ -867,6 +889,27 @@ void Flattener::flatten(const std::string& modelString, const std::string& model
           cfs.modelInterfaceOnly = _flags.modelInterfaceOnly;
           cfs.allowMultiAssign = _flags.allowMultiAssign;
 
+          // Automatic LP relaxation (lp_relax.hh). Always strip the solve annotation lp_relax;
+          // when the relaxation is enabled, compile the model with the linear library first,
+          // extract its LP, and let the final pass inject the propagator. pass_opts (the
+          // presolving pass) was copied before and does not inject.
+          {
+            std::string lpAnnOptions;
+            if (lp_relax_requested(env->envi(), env->model(), _lpRelaxOpts, lpAnnOptions)) {
+              LPRelaxSettings lps = lp_relax_settings(lpAnnOptions, _lpRelaxOpts.cmdline);
+              std::vector<std::string> libDirs{_stdLibDir};
+              libDirs.insert(libDirs.end(), _globalsDirs.begin(), _globalsDirs.end());
+              _lpReport = lp_relax_build(*env, _includePaths, libDirs, libraryIncludePath("linear"),
+                                         cfs, _fopts, lps, _lpRelaxOpts, _log);
+              if (_lpReport->status == "added") {
+                _fopts.lpRelaxation = _lpReport;
+                std::vector<std::string> incPaths = _globalsDirs;
+                incPaths.insert(incPaths.end(), _includePaths.begin(), _includePaths.end());
+                lp_relax_add_propagator(*env, incPaths);
+              }
+            }
+          }
+
           std::vector<std::unique_ptr<Pass>> managed_passes;
 
           if (_flags.twoPass) {
@@ -1004,6 +1047,25 @@ void Flattener::flatten(const std::string& modelString, const std::string& model
           }
 
           ss.add("flatTime", flatten_time.s());
+          if (_lpReport != nullptr) {
+            const LPRelaxation& lp = *_lpReport;
+            ss.add("lpRelaxStatus", lp.status);
+            ss.add("lpRelaxColumns", static_cast<long long>(lp.columns.size()));
+            ss.add("lpRelaxRows", static_cast<long long>(lp.rowSense.size()));
+            ss.add("lpRelaxNonzeros", static_cast<long long>(lp.rowCol.size()));
+            ss.add("lpRelaxLinks", static_cast<long long>(lp.injectedLinks));
+            ss.add("lpRelaxUnusedLinks", static_cast<long long>(lp.unusedLinks));
+            ss.add("lpRelaxRcf", static_cast<int>(lp.injectedRcf));
+            ss.add("lpRelaxDroppedConstraints", [&lp] {
+              long long n = 0;
+              for (const auto& d : lp.droppedConstraints) {
+                n += d.second;
+              }
+              return n;
+            }());
+            ss.add("lpRelaxInexactRows", static_cast<long long>(lp.droppedRows));
+            ss.add("lpRelaxTime", lp.seconds);
+          }
         }
 
         if (_fopts.collectMznPaths) {

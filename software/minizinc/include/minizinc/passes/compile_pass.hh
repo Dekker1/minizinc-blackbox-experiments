@@ -28,6 +28,12 @@ struct CompilePassFlags {
   bool allowMultiAssign;
 };
 
+/// Copy the model of \a e into a new environment that includes \a globals_dirs (a library)
+/// before \a includePaths. The new environment is not typechecked.
+Env* change_library(Env& e, std::vector<std::string>& includePaths,
+                    const std::vector<std::string>& globals_dirs, CompilePassFlags& compflags,
+                    bool verbose = false);
+
 class CompilePass : public Pass {
 private:
   Env* _env;

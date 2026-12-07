@@ -2737,6 +2737,10 @@ Constants::Constants() {
   ann.mzn_evaluate_once->type(Type::ann());
   ann.promise_commutative = addId("promise_commutative");
   ann.promise_commutative->type(Type::ann());
+  ann.lp_relax = addString("lp_relax");
+  ann.lp_include = addString("lp_include");
+  ann.lp_exclude = addString("lp_exclude");
+  ann.lp_link = addString("lp_link");
   ann.seq_search = addString("seq_search");
   ann.seq_search_internal = addString("mzn_internal_seq_search");
   ann.int_search = addString("int_search");

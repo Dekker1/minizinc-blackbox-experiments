@@ -20,6 +20,7 @@
 #include <minizinc/flatten_linear.hh>
 #include <minizinc/hash.hh>
 #include <minizinc/iter.hh>
+#include <minizinc/lp_relax.hh>
 #include <minizinc/memory.hh>
 #include <minizinc/optimize.hh>
 #include <minizinc/output.hh>
@@ -926,7 +927,12 @@ Ref<VarDecl> new_vardecl(EnvI& env, const Ctx& ctx, TypeInst* ti, Id* origId, Va
   // Don't use paths for arrays, structs, or annotations
   if (ti->type().dim() == 0 && !ti->type().structBT() && !ti->type().isAnn()) {
     PathStore::Path path = env.currentPath();
-    if (path != nullptr) {
+    if (path != nullptr && env.fopts.annotateMznPathsOnly) {
+      // Record the path for the annotation only. A single pass without paths builds no
+      // path here at all, so it never unifies, and neither may this.
+      vd = make<VarDecl>(get_loc(env, origVd, rhs), ti, get_id(env, origId));
+      env.varPathStore.getReversePathMap().insert(vd, path);
+    } else if (path != nullptr) {
       VarPathStore::ReversePathMap& reversePathMap = env.varPathStore.getReversePathMap();
       VarPathStore::PathMap& pathMap = env.varPathStore.getPathMap();
       auto it = pathMap.find(path);
@@ -4560,6 +4566,9 @@ public:
   }
   void vVarDeclI(VarDeclI* v) {
     ItemTimer item_timer(v->loc(), timingMap);
+    if (env.lpPass) {
+      env.lpPass->include = true;  // definitions are always in the LP (see lp_relax.hh)
+    }
     Expression::ann(v->e()).remove(env.constants.ann.output_var);
     Expression::ann(v->e()).removeCall(env.constants.ann.output_array);
     if (Expression::ann(v->e()).contains(env.constants.ann.output_only)) {
@@ -4646,6 +4655,9 @@ public:
   }
   void vConstraintI(ConstraintI* ci) {
     ItemTimer item_timer(ci->loc(), timingMap);
+    if (env.lpPass) {
+      env.lpPass->include = env.lpPass->settings.defaultInclude;
+    }
     (void)flat_exp(env, Ctx(), ci->e(), env.constants.varTrue, env.constants.varTrue);
   }
   void vSolveI(SolveI* si) {
@@ -4654,6 +4666,9 @@ public:
     }
     ItemTimer item_timer(si->loc(), timingMap);
     hadSolveItem = true;
+    if (env.lpPass) {
+      env.lpPass->include = true;
+    }
     Ref<SolveI> nsi;
     switch (si->st()) {
       case SolveI::ST_SAT:
@@ -4815,6 +4830,12 @@ void flatten(Env& e, FlatteningOptions opt) {
       e.envi().flatAddItem(SolveI::sat(Location().introduce()));
     }
 
+    // Automatic LP relaxation (lp_relax.hh): record the links in the LP side compilation
+    if (env.lpPass) {
+      env.lpPass->include = true;
+      lp_relax_record_links(env);
+    }
+
     // Create output model
     if (e.flat()->solveItem()->st() == SolveI::SolveType::ST_SAT) {
       // Never output _objective for SAT problems
@@ -4825,6 +4846,13 @@ void flatten(Env& e, FlatteningOptions opt) {
     } else {
       create_output(env, opt.outputMode, opt.outputObjective, opt.outputOutputItem, opt.hasChecker,
                     opt.encapsulateJSON);
+    }
+
+    // Automatic LP relaxation: add the propagator in the compilation that has an extracted LP.
+    // After the output model, so that the output variables, which the plain compilation keeps,
+    // carry their output_var annotations (lp_relax_inject skips links to unused variables)
+    if (!env.lpPass && opt.lpRelaxation != nullptr) {
+      lp_relax_inject(env, *opt.lpRelaxation);
     }
 
     // Flatten remaining redefinitions
@@ -5632,6 +5660,7 @@ void clear_internal_annotations(EnvI& env, Expression* e, bool keepDefinesVar) {
   ann.remove(env.constants.ann.output);
   ann.remove(env.constants.ann.rhs_from_assignment);
   ann.remove(env.constants.ann.mzn_was_undefined);
+  lp_relax_strip_annotations(env, e);
   // Remove defines_var(x) annotation where x is par
   std::vector<Expression*> removeAnns;
   for (ExpressionSetIter anns = ann.begin(); anns != ann.end(); ++anns) {

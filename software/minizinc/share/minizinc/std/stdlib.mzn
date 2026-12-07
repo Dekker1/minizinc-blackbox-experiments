@@ -51,6 +51,7 @@ include "stdlib/stdlib_ite.mzn";
 include "stdlib/stdlib_reflect.mzn";
 include "stdlib/stdlib_debug.mzn";
 include "stdlib/stdlib_random.mzn";
+include "stdlib/stdlib_lp_relax.mzn";
 
 include "output.mzn";
 

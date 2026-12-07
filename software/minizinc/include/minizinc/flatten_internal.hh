@@ -36,6 +36,8 @@
 
 namespace MiniZinc {
 
+struct LPRelaxPassState;
+
 /// Result of evaluation
 class EE {
 public:
@@ -418,6 +420,8 @@ public:
   using CSEMap = KeepAliveMap<WW>;
   bool ignorePartial;
   bool ignoreUnknownIds;
+  /// State of the LP side compilation (lp_relax.hh); null in every other compilation
+  std::unique_ptr<LPRelaxPassState> lpPass;
   struct CallStackEntry {
     Expression* e;
     Ctx ctx;
@@ -748,8 +752,14 @@ public:
     _g.seed(static_cast<std::default_random_engine::result_type>(r));
   }
   void cancel() { _cancel = true; }
+  /// When non-zero, checkCancel also throws once the flat model holds more items. The LP
+  /// relaxation pass sets it on its side compilation, whose linear decomposition can explode.
+  size_t flatItemLimit = 0;
   void checkCancel() {
     if (_cancel) {  // TODO: Should this be annotated "unlikely"?
+      throw Timeout();
+    }
+    if (flatItemLimit != 0 && _flat->size() > flatItemLimit) {
       throw Timeout();
     }
   }

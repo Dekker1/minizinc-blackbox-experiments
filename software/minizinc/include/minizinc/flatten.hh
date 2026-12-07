@@ -15,9 +15,12 @@
 #include <minizinc/model.hh>
 
 #include <chrono>
+#include <memory>
 #include <random>
 
 namespace MiniZinc {
+
+struct LPRelaxation;
 
 /// Exception thrown for errors during flattening
 class FlatteningError : public LocationException {
@@ -36,6 +39,10 @@ struct FlatteningOptions {
   bool onlyToplevelPaths;
   /// Construct and collect mzn_paths for expressions and VarDeclI during flattening
   bool collectMznPaths;
+  /// With collectMznPaths, use the paths only to annotate items: never take a variable
+  /// introduced earlier at the same path in place of a new one. Flattening then gives the
+  /// same model as without paths (the LP relaxation's `attribute` option).
+  bool annotateMznPathsOnly;
   /// Do not apply domain changes but insert them as constraints (useful for debugging)
   bool recordDomainChanges;
   /// Only range domains for old linearization. Set from redefs to true if not here
@@ -70,12 +77,15 @@ struct FlatteningOptions {
   std::unordered_set<std::string> notSections;
   /// Don't include stdlib
   bool ignoreStdlib;
+  /// Automatic LP relaxation to inject after the top-level items (lp_relax.hh), or null
+  std::shared_ptr<const LPRelaxation> lpRelaxation;
   /// Default constructor
   FlatteningOptions()
       : keepOutputInFzn(false),
         verbose(false),
         onlyToplevelPaths(false),
         collectMznPaths(false),
+        annotateMznPathsOnly(false),
         recordDomainChanges(false),
         onlyRangeDomains(false),
         enableHalfReification(true),

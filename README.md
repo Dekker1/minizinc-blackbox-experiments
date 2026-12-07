@@ -27,7 +27,7 @@ commit of this repository fixes the exact source of every binary:
 
 | path                   | upstream                                   | version                |
 |------------------------|--------------------------------------------|------------------------|
-| `software/minizinc`    | github.com/MiniZinc/libminizinc, plus a float printing fix and a MIP blackbox patch | 2.11.0 (`aac81d5`)     |
+| `software/minizinc`    | github.com/MiniZinc/libminizinc, plus a float printing fix, a MIP blackbox patch and an LP-relaxation pass | 2.11.0 (`aac81d5`)     |
 | `software/gecode`      | github.com/Gecode/gecode                   | 6.6.2 (`f4f0058`)      |
 | `software/chuffed`     | github.com/chuffed/chuffed                 | 0.14.0 (`f698d56`)     |
 | `software/chuffed-ek`  | github.com/aekh/chuffed (Ek et al.'s native Gini/Spread propagators) | `602a49f` |
@@ -35,9 +35,10 @@ commit of this repository fixes the exact source of every binary:
 | `software/or-tools`    | github.com/google/or-tools, plus local blackbox and build patches | 9.15 (`551ad10`) |
 | `software/highs`       | github.com/ERGO-Code/HiGHS (MIT), plus a local blackbox patch; the LP solver of `lp-relaxation/` and `planning-scheduling/` | 1.16.1 (`ae2dc9e`) |
 
-`software/minizinc` carries two local changes on top of 2.11.0. The MIP
-blackbox patch is described under "HiGHS with blackbox support" below. The
-other is the float printing fix from upstream `develop` (`5bd157a`),
+`software/minizinc` carries three local changes on top of 2.11.0. The MIP
+blackbox patch is described under "HiGHS with blackbox support" below, and
+the LP-relaxation pass under "MiniZinc with automatic LP relaxation". The
+third is the float printing fix from upstream `develop` (`5bd157a`),
 backported because 2.11.0 writes FlatZinc floats with 16 significant digits,
 and the rounded constants make Gecode prove wrong optima on float models. See
 `software/minizinc-float-printing/`. Drop the fix when the subtree moves to a
@@ -58,6 +59,9 @@ The remaining components are this repository's own code, not subtrees:
 - `queueing/blackboxes`: the queueing-control blackbox library.
 - `lp-relaxation/blackboxes`: the LP-relaxation blackbox library, linked
   against `software/highs`. `planning-scheduling/` uses it too.
+- `software/lp-relax`: the propagator for MiniZinc's automatic LP relaxation
+  (below), linked against `software/highs`. It generalises the LP-relaxation
+  blackbox to the LPs the compiler extracts.
 
 ### Huub with blackbox support
 
@@ -205,6 +209,66 @@ Limitations of the proof of concept:
   explanations are unsound, as in Chuffed. A bounds blackbox must also
   reject every fixed assignment that violates its constraint, as Gecode and
   Chuffed already require, since that is how candidates are checked.
+
+### MiniZinc with automatic LP relaxation
+
+`software/minizinc` also carries an optional compiler pass that adds an LP
+relaxation to any model. With `--lp-relax`,
+MiniZinc compiles the model a second time with the linear library that MIP
+solvers use, extracts the LP relaxation from that compilation, and adds one
+blackbox propagator over the original model's variables. The propagator,
+`software/lp-relax`, solves the LP with HiGHS and keeps the safe-bound
+argument of the hand-written LP blackbox in `lp-relaxation/`. `lp-auto/` is
+the experiment that measures the pass, and `lp-auto/README.md` describes it
+in full.
+
+The change has three parts:
+
+- The pass, `lib/lp_relax.cpp` and `include/minizinc/lp_relax.hh`, about
+  2,200 lines of C++, with small hooks in the flattener, the compiler driver
+  and the AST. The side compilation records which flat variable each
+  top-level variable becomes. Only the `attribute` option requests the path of
+  every row; when it is set, the side compilation records paths on the
+  declarations without merging variables by path, since a compilation without
+  paths never does.
+- The standard library: the solve annotation `lp_relax`, the constraint
+  annotations `lp_include`, `lp_exclude` and `lp_link`
+  (`std/stdlib/stdlib_lp_relax.mzn`), and the propagator's declaration
+  (`std/lp_relax_propagator.mzn`).
+- The relaxation library, `share/minizinc/lp_relax/`. With the option
+  `relax`, the side compilation searches it before the linear library. It
+  relaxes cumulative and disjunctive with energy rows over time windows,
+  and leaves out diffn and lexicographic orderings, whose linearisations
+  added many rows but no bound in the challenge sweep.
+
+The flags are `--lp-relax`, `--no-lp-relax`, `--lp-relax-options`,
+`--lp-relax-verbose`, `--lp-relax-dump` and `--lp-relax-library`.
+`lp-auto/README.md` lists the options.
+
+Without `--lp-relax` or the `lp_relax` annotation in the model, the pass
+does not run, and the compiler writes the same FlatZinc and output model,
+byte for byte, as an unmodified 2.11.0 build of the same source. That was
+checked on the final-grid models of every experiment, compiled for Gecode,
+Chuffed, Huub and CP-SAT. `lp-auto/tests/test_compiler.py` repeats the
+check on its test models when `MZN_REFERENCE` names an unmodified compiler.
+
+Limitations:
+
+- The LP is not added past 20,000 columns or 400,000 nonzeros. The side
+  compilation stops past 30 s of wall time, or past twice those limits in
+  flat items. Because of the time budget, whether an LP is added near the
+  limit depends on machine load; the compiler reports the outcome as
+  `lpRelaxStatus`.
+- Only top-level integer and Boolean variables are linked to LP columns.
+  Everything else the linear library introduces stays an internal column.
+- With more than 1,000 links, the propagator bounds only the objective and
+  does no reduced-cost fixing, because its reason blueprint grows with the
+  square of the number of links.
+- A float row is kept only when scaling by a power of two up to 2^40 makes
+  its coefficients integers. Other float rows are dropped, which weakens the
+  relaxation but keeps it sound.
+- The propagator is a blackbox, so it runs only in solvers with blackbox
+  support: Gecode, Chuffed, and the Huub and CP-SAT builds above.
 
 ### HiGHS 1.16.1
 

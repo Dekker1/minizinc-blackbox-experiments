@@ -49,7 +49,7 @@ ASTString strip_stdlib_path(const std::vector<std::string>& includePaths, const 
 
 Env* change_library(Env& e, std::vector<std::string>& includePaths,
                     const std::vector<std::string>& globals_dirs, CompilePassFlags& compflags,
-                    bool verbose = false) {
+                    bool verbose) {
   CopyMap cm;
   Model* m = e.envi().originalModel != nullptr ? e.envi().originalModel : e.envi().model;
   auto* new_mod = new Model();
