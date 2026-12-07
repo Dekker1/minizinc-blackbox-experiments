@@ -80,7 +80,8 @@ def load_module(experiment: str, name: str):
 
 def kinds(bench) -> dict[str, str]:
     """Model key -> plain, bounds or value, from the HiGHS cells of bench.py."""
-    cells = getattr(bench, "HIGHS_CELLS", {})
+    # Dispersion calls its cells formulations.
+    cells = getattr(bench, "HIGHS_CELLS", None) or getattr(bench, "HIGHS_FORMULATIONS", {})
     # Transitions keys its cells by family first.
     if cells and all(isinstance(v, dict) for v in cells.values()):
         merged: dict[str, set[str]] = {}
@@ -88,6 +89,8 @@ def kinds(bench) -> dict[str, str]:
             for config, models in family.items():
                 merged.setdefault(config, set()).update(models)
         cells = merged
+    # Packing lists (instance, model) pairs.
+    cells = {c: {m[1] if isinstance(m, tuple) else m for m in ms} for c, ms in cells.items()}
     out = {m: "plain" for m in cells.get("highs", [])}
     out |= {m: "bounds" for m in cells.get("highs-noreason", [])}
     out |= {m: "value" for m in cells.get("highs-allreason", [])}
