@@ -382,6 +382,22 @@ def test_final_grid_is_locked():
         assert m.lp and not m.root_cut and m.variants
 
 
+def test_highs_final_grid_runs_the_locked_highs_variants_at_300_s():
+    grid = bench.final_highs_grid()
+    assert list(grid) == ["highs"]  # the run set the analyses read for HiGHS
+    spec = grid["highs"]
+    assert spec.timeout_s == 300
+    assert set(bench.HIGHS_FINAL_INSTANCES) <= set(bench.select(bench.DEFAULT_SETS))
+    expected: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in bench.HIGHS_FINAL:
+        assert key in bench.HIGHS_CELLS[setting]
+        expected.setdefault(setting, []).extend((n, key) for n in bench.HIGHS_FINAL_INSTANCES)
+    assert spec.cells == expected
+    # The main grid leaves HiGHS out.
+    for spec in bench.final_grid(bench.select(bench.DEFAULT_SETS)).values():
+        assert not any(s.startswith("highs") for s in spec.cells)
+
+
 def test_parse_stats():
     line = (
         "x\nlp_bb calls=12 lp_solves=10 iterations=40 failures=2 farkas=1 tightened=3 "

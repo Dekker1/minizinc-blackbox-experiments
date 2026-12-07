@@ -2,6 +2,7 @@
 """Run the LP-relaxation experiment, locally or on SLURM.
 
     uv run python lp-relaxation/bench.py final --name final --slurm
+    uv run python lp-relaxation/bench.py final-highs --name final-highs --slurm
     uv run python lp-relaxation/bench.py highs --name prelim --slurm
     uv run python lp-relaxation/bench.py main --name prelim --sets cb1 --settings gecode
     uv run python lp-relaxation/bench.py final --name try --dry-run
@@ -23,6 +24,11 @@ its variant (MODELS); a configuration is a solver with fixed or free search
   --time-limit do not apply to it.
 - `highs`, a preliminary run set of HiGHS alone: the HiGHS configurations
   on the models in HIGHS_CELLS, which are those of `main`, at 180 s.
+- `final-highs`, the optional HiGHS part of the final grid, a job set of
+  its own under its own run name: the run set `highs`, so that analysis.py
+  and highs-blackbox/analysis.py read it, with the locked HiGHS variants of
+  HIGHS_FINAL on the instances of HIGHS_FINAL_INSTANCES, at 300 s. --models
+  and --time-limit do not apply to it.
 
 HiGHS ignores search annotations, so it has one configuration, `highs`,
 which runs only in the run set `highs`, and is not in the final grid.
@@ -206,6 +212,33 @@ def final_grid(grid: list[dict]) -> dict[str, dict[str, list[tuple[dict, str]]]]
     }
 
 
+# The HiGHS final grid's locked variants, as (setting, model key): a token
+# pair, without the ablation without explanations. From the preliminary highs
+# run set (60 s, cb1 and gap9 to gap12, on a machine shared with other runs,
+# highs-blackbox/README.md), by the analysis's rule. Plain: plain proves all
+# 50 (mean PAR2 5.6 s). Blackbox: lp-noroot proves 47 and lp 46. On the 47
+# that both prove, plain is 5.5 times faster (time ratio 0.18) with about half
+# the nodes. plain against lp-noroot is also the like-for-like pair.
+HIGHS_FINAL = [("highs", "plain"), ("highs", "lp-noroot")]
+
+# Final-grid instances, two per problem, from easy to out of reach for HiGHS
+# (local times at 60 s, plain against lp-noroot): gap9-1, easy for both (1.7 s
+# against 8.4 s); cb1-01, where the blackbox was slowest among the final
+# grid's cb1 instances (9.3 s against 49.4 s); gap12-1, where it was slowest
+# of all and furthest behind plain (1.8 s against 53.3 s); and cb9-01, a
+# 500-item, 30-constraint Chu and Beasley instance, the largest kind, with no
+# local run.
+HIGHS_FINAL_INSTANCES = ["gap9-1", "cb1-01", "gap12-1", "cb9-01"]
+
+
+def final_highs_grid(grid: list[dict]) -> dict[str, dict[str, list[tuple[dict, str]]]]:
+    """The HiGHS final grid: run set -> configuration -> (instance, model key) cells."""
+    cells: dict[str, list[tuple[dict, str]]] = {}
+    for setting, key in HIGHS_FINAL:
+        cells.setdefault(setting, []).extend((q, key) for q in grid)
+    return {"highs": cells}
+
+
 # (instance, model key, configuration): what is known about the crash. A
 # known crash is never skipped: it runs, and the cross-check prints whether
 # it crashed again.
@@ -319,7 +352,7 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("run_set", choices=[*sorted(RUN_SETS), "final"])
+    p.add_argument("run_set", choices=[*sorted(RUN_SETS), "final", "final-highs"])
     p.add_argument("--sets", nargs="+", help="instance sets (default: all), e.g. cb1 gap1 gapa")
     p.add_argument("--instances", nargs="+", help="only these instances, e.g. cb1-01")
     p.add_argument("--settings", nargs="+", choices=sorted(SETTINGS), help="default: the run set's")
@@ -331,6 +364,8 @@ def main() -> None:
     grid, left_out = grid_instances(args.sets)
     if args.run_set == "final":
         grid = [q for q in grid if in_final(q)]
+    if args.run_set == "final-highs":
+        grid = [q for q in grid if in_final(q) and q["name"] in HIGHS_FINAL_INSTANCES]
     if args.instances:
         grid = [q for q in grid if q["name"] in args.instances]
     missing = [q["name"] for q in grid if not published.path_of(q["name"]).exists()]
@@ -343,6 +378,11 @@ def main() -> None:
         if args.models or args.time_limit:
             p.error("the final grid's models and limit are fixed (FINAL_MODELS)")
         sets = final_grid(grid)
+        timeout_s = FINAL_TIMEOUT_S
+    elif args.run_set == "final-highs":
+        if args.models or args.time_limit:
+            p.error("the HiGHS final grid's models and limit are fixed (HIGHS_FINAL)")
+        sets = final_highs_grid(grid)
         timeout_s = FINAL_TIMEOUT_S
     else:
         sets = {

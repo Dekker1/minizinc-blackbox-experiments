@@ -5,6 +5,7 @@
     uv run python relu/bench.py long --name try --dry-run
     uv run python relu/bench.py gaps --name prelim --jobs 4
     uv run python relu/bench.py final --name final --slurm
+    uv run python relu/bench.py final-highs --name final-highs --slurm
 
 Three preliminary run sets, each with one time limit:
 
@@ -15,6 +16,11 @@ Three preliminary run sets, each with one time limit:
 `final` runs the final grid instead: one run set, also named main so that
 analysis.py reads it, with the 15 instances and, per configuration, only the
 locked plain and blackbox variants of FINAL_MODELS, at 300 s.
+
+`final-highs` is the optional HiGHS part of the final grid, a job set of its
+own under its own run name: the run set `highs`, so that analysis.py and
+highs-blackbox/analysis.py read it, with the locked HiGHS variants of
+HIGHS_FINAL on the instances of HIGHS_FINAL_INSTANCES, at 300 s.
 
 A configuration is a solver with the step search (models/search-step.mzn),
 fixed (`-step`) or as Chuffed's, Huub's and CP-SAT's free search (`-free`,
@@ -238,6 +244,34 @@ def final_run_sets() -> dict[str, RunSet]:
     return {"main": RunSet(cells, FINAL_TIMEOUT_S)}
 
 
+# The HiGHS final grid's locked variants, chosen from the preliminary highs
+# run set (50 s, highs-blackbox/README.md) by the same rule, as (setting,
+# model key). Plain: dec-bigm and dec-max prove 3 each; dec-bigm has the lower
+# PAR2 (83.3 s against 84.3 s). Blackbox with explanations: bb-linear-back,
+# bb-linear and bb-interval prove 3 each; bb-linear-back has the lowest PAR2
+# (81.1 s, then 82.7 s). value has a lower PAR2 still (80.6 s), but under
+# `highs` a value blackbox runs without explanations. The ablation runs
+# bb-linear-back without explanations, which proved 5 there: the one blackbox
+# where explanations cost proofs.
+HIGHS_FINAL = [("highs", "dec-bigm"), ("highs", "bb-linear-back"),
+               ("highs-noreason", "bb-linear-back")]  # fmt: skip
+
+# The instances HiGHS proved in the preliminary run (h8x2-p3a, h16x2-p3b,
+# h16x3-p3a), those that only some of its variants proved (h8x2-p4a, h8x2-c5b,
+# h16x2-c4b, h16x2-p4b), and three that none came close to, one per size.
+HIGHS_FINAL_INSTANCES = ["h8x2-p3a", "h8x2-p4a", "h8x2-c5b", "h8x2-c6a", "h16x2-p3b",
+                         "h16x2-p4b", "h16x2-c4b", "h32x2-c5a", "h16x3-p3a",
+                         "h32x3-c7a"]  # fmt: skip
+
+
+def final_highs_run_sets() -> dict[str, RunSet]:
+    """The HiGHS final grid: its instances with the locked HiGHS variants, at 300 s."""
+    cells: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in HIGHS_FINAL:
+        cells.setdefault(setting, []).extend((i, key) for i in HIGHS_FINAL_INSTANCES)
+    return {"highs": RunSet(cells, FINAL_TIMEOUT_S)}
+
+
 def data_files(name: str, root: Path = HERE) -> list[Path]:
     """The network and the instance of an instance name <net>-<spec>."""
     net, spec = name.split("-")
@@ -311,7 +345,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final", "final-highs"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
@@ -324,6 +358,8 @@ def main() -> None:
         todo = bench.gaps(sets, done)
     elif args.run_set == "final":
         todo = final_run_sets()
+    elif args.run_set == "final-highs":
+        todo = final_highs_run_sets()
     else:
         todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
 

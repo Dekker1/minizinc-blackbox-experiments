@@ -344,6 +344,26 @@ def test_final_grid_is_the_locked_variants_at_300_s():
     assert bench.run_sets()[bench.RUN_SET].timeout_s == 180
 
 
+def test_highs_final_grid_runs_the_locked_highs_formulations_at_300_s():
+    sets = bench.final_highs_run_sets()
+    assert list(sets) == [bench.HIGHS_RUN_SET]  # the run set highs-blackbox/extract.py reads
+    spec = sets[bench.HIGHS_RUN_SET]
+    assert spec.timeout_s == bench.FINAL_TIMEOUT_S == 300
+    assert set(bench.HIGHS_FINAL_INSTANCES) <= set(published.stems())
+    assert len(set(bench.HIGHS_FINAL_INSTANCES)) == len(bench.HIGHS_FINAL_INSTANCES)
+    expected: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in bench.HIGHS_FINAL:
+        assert setting == "highs" and key in bench.HIGHS_FORMULATIONS[setting]
+        expected.setdefault(setting, []).extend((i, key) for i in bench.HIGHS_FINAL_INSTANCES)
+    assert spec.cells == expected
+    [(_, plain), (_, blackbox)] = bench.HIGHS_FINAL
+    assert not bench.MODELS[plain][1] and bench.MODELS[blackbox][1]
+    assert sum(len(rows) for rows in spec.cells.values()) <= 16
+    # The main grid leaves HiGHS out.
+    for spec in bench.final_run_sets().values():
+        assert not any(s.startswith("highs") for s in spec.cells)
+
+
 def test_gaps_against_the_study_are_chuffed_fixed():
     if not study.RECORDS.exists():
         pytest.skip("run study.py first")

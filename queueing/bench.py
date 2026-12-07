@@ -2,6 +2,7 @@
 """Run the queueing-control experiment, locally or on SLURM.
 
     uv run python queueing/bench.py final --name final --slurm
+    uv run python queueing/bench.py final-highs --name final-highs --slurm
     nice -n 10 uv run python queueing/bench.py prelim --name prelim
     uv run python queueing/bench.py final --name try --dry-run
 
@@ -14,6 +15,12 @@ Run sets:
   capacity S (20 instances, the prototype's), 60 s each;
 - `highs`: a preliminary run set of HiGHS alone, every paper-style instance
   x the HiGHS cells in HIGHS_CELLS, 180 s each.
+
+`final-highs` is the optional HiGHS part of the final grid, a job set of its
+own under its own run name: the run set `highs`, so that analysis.py and
+highs-blackbox/analysis.py read it, with the locked HiGHS variants of
+HIGHS_FINAL on the instances of HIGHS_FINAL_INSTANCES, at the final grid's
+300 s.
 
 A model key names a formulation of the policy value (MODELS); a
 configuration is a solver with the model's search (the paper's: switching
@@ -163,6 +170,24 @@ FINAL_MODELS = {
 ABLATIONS = ["bb-dense"]
 FINAL_FORMULATIONS = {s: [*FINAL_MODELS[s], *ABLATIONS] for s in GRID_SETTINGS}
 
+# The HiGHS final grid's locked variants, as (setting, model key), without
+# the ablation without explanations. There is no preliminary HiGHS run on
+# the paper instances; the evidence is the cross-check on instances/small
+# (S = 6 to 12, 20 s), where HiGHS proves every instance with the table and
+# both blackboxes, each in about 1 s at one node. Plain: the table, the only
+# plain formulation HiGHS can run (flow and PSums need quadratic float
+# constraints). Blackbox: bb, the exact blueprint, which every configuration
+# of the final grid locks; the cross-check does not separate the blueprints.
+HIGHS_FINAL = [("highs", "table"), ("highs", "bb")]
+
+# Final-grid instances at the smallest capacities only: for HiGHS the table
+# spends most of the limit compiling. Every one is under TABLE_MAX_POLICIES,
+# so the table runs on each. They span 10 policies (q-s010-5), the 120 and
+# 210 of S = 10, and the 15504 to 167960 of every S = 20 instance, where the
+# table is largest (it compiled in 23 s at 1.7e5 policies in the prototype).
+HIGHS_FINAL_INSTANCES = ["q-s010-1", "q-s010-3", "q-s010-5", "q-s020-1", "q-s020-2",
+                         "q-s020-3", "q-s020-4", "q-s020-5"]  # fmt: skip
+
 
 def formulations(run_set: str) -> dict[str, list[str]]:
     """The model keys each configuration runs in `run_set`."""
@@ -193,6 +218,14 @@ def cells(run_set: str, policies: dict[str, int] | None = None) -> Cells:
         s: [(i, m) for i in stems(run_set) for m in ms if runs_on(i, m, pol[i])]
         for s, ms in formulations(run_set).items()
     }
+
+
+def final_highs_run_sets() -> dict[str, RunSet]:
+    """The HiGHS final grid: its instances with the locked HiGHS variants, at 300 s."""
+    cells: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in HIGHS_FINAL:
+        cells.setdefault(setting, []).extend((i, key) for i in HIGHS_FINAL_INSTANCES)
+    return {"highs": RunSet(cells, TIMEOUT_S[FINAL[0]])}
 
 
 def run_sets(policies: dict[str, int] | None = None) -> dict[str, RunSet]:
@@ -276,17 +309,27 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("run_set", choices=["final", *TIMEOUT_S], help="final runs FINAL")
+    p.add_argument(
+        "run_set",
+        choices=["final", "final-highs", *TIMEOUT_S],
+        help="final runs FINAL; final-highs the HiGHS final grid (HIGHS_FINAL)",
+    )
     bench.add_run_arguments(p)
     p.add_argument("--settings", nargs="*", choices=list(SETTINGS), help="only these")
     p.add_argument("--timeout", type=int, help="override the run set's limit (seconds)")
     args = p.parse_args()
 
-    names = FINAL if args.run_set == "final" else [args.run_set]
-    missing = [s for name in names for s in stems(name) if not Path(data_file(s)).exists()]
+    if args.run_set == "final-highs":
+        sets = final_highs_run_sets()
+        names = list(sets)
+        wanted = HIGHS_FINAL_INSTANCES
+    else:
+        sets = run_sets()
+        names = FINAL if args.run_set == "final" else [args.run_set]
+        wanted = [s for name in names for s in stems(name)]
+    missing = [s for s in wanted if not Path(data_file(s)).exists()]
     if missing:
         raise SystemExit(f"{len(missing)} instances missing: run instances/generate.py prepare")
-    sets = run_sets()
     for name in names:
         todo = sets[name].cells
         if args.settings:

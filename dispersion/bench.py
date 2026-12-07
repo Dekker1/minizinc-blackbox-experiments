@@ -6,6 +6,7 @@
     uv run python dispersion/bench.py gaps --name prelim --jobs 4
     uv run python dispersion/bench.py all --name try --dry-run
     uv run python dispersion/bench.py final --name final --slurm
+    uv run python dispersion/bench.py final-highs --name final-highs --slurm
     uv run python dispersion/bench.py highs --name try --dry-run
 
 Two run sets on the 50 published instances that instances/published.py
@@ -32,7 +33,7 @@ For HiGHS, MiniZinc linearises each pair's table with one binary per
 tuple, and on the smallest published instance the compiler passes 6 GB
 within two minutes, before the solver starts. The wrapper does not see
 that memory: on SLURM the job's memory request ends such a run, locally
-only the time limit does. HiGHS is not in the final grid.
+only the time limit does. HiGHS is not in `final`; `final-highs` runs it.
 
 The headline measure is the solver's peak memory, which common/wrapper.py
 records exactly; a solver above MEM_CAP_MB is killed and the run counts as a
@@ -45,6 +46,11 @@ runs first): Chuffed with the model's search, and all of `highs`.
 `final` is the final grid: the same `pub` run set at FINAL_TIMEOUT_S, with
 each configuration's locked plain and blackbox formulations (FINAL_MODELS)
 and, in Gecode, the native propagator as a reference (FINAL_REFERENCE).
+
+`final-highs` is the optional HiGHS part of the final grid, a job set of its
+own under its own run name: the run set `highs`, so that
+highs-blackbox/extract.py finds it, with the locked HiGHS formulations of
+HIGHS_FINAL on the instances of HIGHS_FINAL_INSTANCES, at FINAL_TIMEOUT_S.
 
 Raw results go to dispersion/results/<name>/<run set>/<configuration>/.
 analysis.py reads them, with the imported runs. With --slurm, set
@@ -172,6 +178,45 @@ def final_run_sets() -> dict[str, bench.RunSet]:
     return {RUN_SET: bench.RunSet(cells, FINAL_TIMEOUT_S)}
 
 
+# The HiGHS final grid's locked formulations, as (setting, model key), both
+# with the blackbox explanations on. Plain: tuple, the only plain
+# formulation HiGHS can run (native is Gecode's own constraint). In the
+# preliminary highs run set (180 s, partial), no tuple run got past
+# compilation. Blackbox: bb, not the bbpair the CP final grid locks. On
+# bins-n500-p50-i0 and i1 (k0), bb finds a selection and bbpair, whose
+# compilation alone takes 43 to 52 s, finds none; in the cross-check both
+# prove every small instance, bb in less total time. bb's solver peak on
+# those two instances is 1.2 to 1.5 GB against bbpair's 0.46 GB.
+HIGHS_FINAL = [("highs", "tuple"), ("highs", "bb")]
+
+# The smallest published instances: the four smallest grid instances
+# (150 to 400 sites), which the preliminary run has not reached, and one
+# instance with 500 sites from each of grid-55, gkd, mdgb and bins. In 180 s,
+# bb finds a selection on bins-n500-p50-i0-k0 and none on
+# mdgb-b15-n500-p50-i1-k0. For the tuple model, MiniZinc's own memory while
+# compiling is not measured by the harness; locally it passed 6 GB within two
+# minutes (see the module docstring), so on SLURM the job's memory request
+# may end those runs first.
+HIGHS_FINAL_INSTANCES = [
+    "grid-20-n150-p50-i0-k0",
+    "grid-20-n150-p50-i1-k0",
+    "grid-20-n300-p100-i0-k0",
+    "grid-40-n400-p100-i0-k0",
+    "grid-55-n500-p70-i0-k0",
+    "gkd-d1-n500-p50-i1-k0",
+    "mdgb-b15-n500-p50-i1-k0",
+    "bins-n500-p50-i0-k0",
+]
+
+
+def final_highs_run_sets() -> dict[str, bench.RunSet]:
+    """The HiGHS final grid: its instances with the locked HiGHS formulations."""
+    cells: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in HIGHS_FINAL:
+        cells.setdefault(setting, []).extend((i, key) for i in HIGHS_FINAL_INSTANCES)
+    return {HIGHS_RUN_SET: bench.RunSet(cells, FINAL_TIMEOUT_S)}
+
+
 def model_file(key: str) -> Path:
     return MODELS_DIR / MODELS[key][0]
 
@@ -250,7 +295,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final", "final-highs"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
@@ -259,6 +304,8 @@ def main() -> None:
         raise SystemExit(f"{len(missing)} instances missing: run instances/published.py prepare")
     if args.run_set == "final":
         todo = final_run_sets()
+    elif args.run_set == "final-highs":
+        todo = final_highs_run_sets()
     elif args.run_set in sets:
         todo = {args.run_set: sets[args.run_set]}
     else:

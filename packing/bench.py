@@ -2,6 +2,7 @@
 """Run the square-packing experiment, locally or on SLURM.
 
     uv run python packing/bench.py final --name final --slurm
+    uv run python packing/bench.py final-highs --name final-highs --slurm
     uv run python packing/bench.py all --name prelim --jobs 4
     uv run python packing/bench.py long --name try --dry-run
     uv run python packing/bench.py gaps --name prelim --jobs 4
@@ -18,6 +19,11 @@ family) on its MAIN instances (FINAL_INSTANCES), partridge included. It is
 written as run set `main`, so analysis.py reads it unchanged; analyse it with
 `analysis.py --name <name> --no-import`.
 
+`final-highs` is the optional HiGHS part of the final grid, a job set of its
+own under its own run name: the run set `highs`, so that
+highs-blackbox/extract.py finds it, with the locked HiGHS models of
+HIGHS_FINAL on the instances of HIGHS_FINAL_INSTANCES, at 300 s.
+
 There are three families: consecutive squares in the smallest square (`sq`),
 consecutive squares in a fixed rectangle (`rect`, a decision problem) and
 minimizing partridge packing (`partridge`). The family fixes the search
@@ -31,7 +37,7 @@ with the family's search file; `highs-noreason` is its ablation of the
 blackbox explanations (MZN_MIP_BLACKBOX_REASONS, see
 highs-blackbox/README.md). Every blackbox here is a bounds blackbox, which
 HiGHS explains by default, so there is no ablation that adds explanations.
-HiGHS is not in the final grid.
+HiGHS is not in `final`; `final-highs` runs it.
 
 Each solver runs the instances matched to its strength: the comparison is
 only within a solver, and Chuffed, Huub and CP-SAT prove in a second what
@@ -329,6 +335,46 @@ def final_run_sets() -> dict[str, RunSet]:
     return {"main": RunSet(FINAL, FINAL_TIMEOUT_S)}
 
 
+# The HiGHS final grid's locked models, as (setting, model key), both with
+# the blackbox explanations on. The evidence is thin: in the preliminary
+# highs run set (60 s, squares only so far), every model but lb-disj proves
+# sq-n10..15 and none proves sq-n16..18, and the mean PAR2 of the plain and
+# the blackbox models lie within 2 s of each other (so-interval 44.4 s,
+# so-split 44.7 s; bb-colmajor-waste 44.3 s, so-split-strip 45.6 s). In the
+# cross-check every model proves every small instance, and so-split,
+# so-split-strip and bb-colmajor-waste decide every box.
+# So HiGHS runs the pair the CP final grid locks on sq and rect.
+HIGHS_FINAL = [("highs", "so-split"), ("highs", "so-split-strip")]
+
+# A subset of HIGHS_INSTANCES, not of the final grid's instances: HiGHS
+# proves no square from N = 16 on in 60 s, and the final grid's squares start
+# at N = 18 (Gecode) and 20 (the learning solvers), so on the final grid's
+# instances it would prove nothing. The squares run from sq-n12, proved in
+# seconds, to sq-n18 and sq-n20, which the final grid shares; the
+# rectangles are the optimal box and its most square infeasible candidate
+# for N = 15, 16 and 18 (N = 18 is also in the final grid); partridge runs
+# N = 5, 6 and 8, the last also in the final grid. HiGHS has no preliminary
+# results on the rectangles or on partridge yet.
+HIGHS_FINAL_INSTANCES = [
+    *(SQ[n] for n in (12, 14, 15, 16, 18, 20)),
+    "rect-n15-55x23",
+    "rect-n15-36x35",
+    "rect-n16-54x28",
+    "rect-n16-42x36",
+    "rect-n18-69x31",
+    "rect-n18-52x41",
+    *(f"partridge-n{n}" for n in (5, 6, 8)),
+]
+
+
+def final_highs_run_sets() -> dict[str, RunSet]:
+    """The HiGHS final grid: its instances with the locked HiGHS models, at 300 s."""
+    cells: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in HIGHS_FINAL:
+        cells.setdefault(setting, []).extend((i, key) for i in HIGHS_FINAL_INSTANCES)
+    return {"highs": RunSet(cells, FINAL_TIMEOUT_S)}
+
+
 def data_file(name: str, root: Path = INSTANCES_DIR) -> Path:
     """The .dzn file of an instance name."""
     return root / f"{name}.dzn"
@@ -413,12 +459,14 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final", "final-highs"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
     if args.run_set == "final":
         todo = final_run_sets()
+    elif args.run_set == "final-highs":
+        todo = final_highs_run_sets()
     elif args.run_set == "gaps":
         from packing import study
 

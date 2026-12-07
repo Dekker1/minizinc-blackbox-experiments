@@ -245,7 +245,8 @@ def test_validator_rejects_a_solution_for_another_network():
 
 
 def test_run_sets_name_existing_instances_and_models():
-    for spec in [*bench.run_sets().values(), *bench.final_run_sets().values()]:
+    final = [*bench.final_run_sets().values(), *bench.final_highs_run_sets().values()]
+    for spec in [*bench.run_sets().values(), *final]:
         for setting, rows in spec.cells.items():
             assert setting in bench.SETTINGS
             for name, model in rows:
@@ -273,6 +274,22 @@ def test_final_grid_runs_only_the_locked_variants_at_300_s():
     for setting, rows in spec.cells.items():
         cross = [(i, m) for i in bench.MAIN_INSTANCES for m in expected[setting]]
         assert sorted(rows) == sorted(cross)
+
+
+def test_highs_final_grid_runs_the_locked_highs_variants_at_300_s():
+    sets = bench.final_highs_run_sets()
+    assert list(sets) == ["highs"]  # the run set the analyses read for HiGHS
+    spec = sets["highs"]
+    assert spec.timeout_s == 300
+    assert set(bench.HIGHS_FINAL_INSTANCES) <= set(bench.MAIN_INSTANCES)
+    expected: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in bench.HIGHS_FINAL:
+        assert key in bench.HIGHS_CELLS[setting]
+        expected.setdefault(setting, []).extend((i, key) for i in bench.HIGHS_FINAL_INSTANCES)
+    assert spec.cells == expected
+    # The main grid leaves HiGHS out.
+    for spec in bench.final_run_sets().values():
+        assert not any(s.startswith("highs") for s in spec.cells)
 
 
 def test_final_grid_covers_every_solver_and_search():

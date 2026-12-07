@@ -7,6 +7,7 @@
     uv run python energy/bench.py gaps --name prelim --jobs 4
     uv run python energy/bench.py all --name prelim --only huub-pos huub-free --family pack
     uv run python energy/bench.py final --name final --slurm
+    uv run python energy/bench.py final-highs --name final-highs --slurm
 
 The preliminary grid has three run sets, each with one time limit:
 
@@ -18,6 +19,11 @@ The preliminary grid has three run sets, each with one time limit:
 instances, each configuration's locked plain and blackbox models
 (FINAL_MODELS) and the weak-energy ablation (FINAL_ABLATIONS), at 300 s.
 `all` and `gaps` are the preliminary grid only.
+
+`final-highs` is the optional HiGHS part of the final grid, a job set of its
+own under its own run name: the run set `highs`, so that
+highs-blackbox/extract.py finds it, with the locked HiGHS models of
+HIGHS_FINAL on the instances of HIGHS_FINAL_INSTANCES, at 300 s.
 
 There are two problem families: free rectangle packing (`pack`, instances/)
 and scheduling with fixed work content (`sched`, instances/sched/). A model
@@ -31,7 +37,7 @@ which gets the `pos` file and runs every model; `highs-noreason` is its
 ablation of the blackbox explanations (MZN_MIP_BLACKBOX_REASONS, see
 highs-blackbox/README.md). Every blackbox here is a bounds blackbox, which
 HiGHS explains by default, so there is no ablation that adds explanations.
-HiGHS is not in the final grid.
+HiGHS is not in `final`; `final-highs` runs it.
 
 mzn-bench crosses every instance row with every configuration, and the
 search file depends on the family, so a run set is one mzn-bench run per
@@ -272,6 +278,45 @@ def final_run_sets() -> dict[str, RunSet]:
     return {"main": RunSet(cells, FINAL_LIMIT_S)}
 
 
+# The HiGHS final grid's locked models, as (setting, model key), both with
+# the blackbox explanations on. The preliminary highs run set (60 s) proves
+# no instance with any model, so the evidence is the incumbents and the
+# cross-check. Plain: table finds a packing or schedule on 14 of the 17
+# instances, altvars on 9 and altopt on 2, and on each of the 14 table's is
+# the best of the plain models. It is also what most configurations of the CP
+# final grid lock. Blackbox: table-bb finds a better packing than table on
+# free-12..14 and a packing on rand-n24-s1..3, where table finds none, and a
+# schedule on 5 of the 6 scheduling instances, altvars-bb on 3. In the
+# cross-check, both models prove every small instance, table-bb faster than
+# table on most of them. The third entry is the explanation ablation:
+# without explanations, table-bb finds a packing or schedule on 7 of the 17
+# instances against 16 with them, and where both find one, explanations give
+# a better one on 3 and the same on the other 4.
+HIGHS_FINAL = [("highs", "table"), ("highs", "table-bb"), ("highs-noreason", "table-bb")]
+
+# A subset of the final grid's instances. In 60 s, HiGHS gets the same
+# packing from both models on free-9..11, a better one from the blackbox on
+# free-12..14 and free-16, and a packing only from the blackbox on
+# rand-n24-s1. On scheduling, both models find schedules on j3013_1, j3029_1
+# and j3045_1, and only the plain model on j3045_2.
+HIGHS_FINAL_INSTANCES = [
+    *(f"free-{n}" for n in (9, 10, 11, 12, 13, 14, 16)),
+    "rand-n24-s1",
+    "j3013_1-f2",
+    "j3029_1-f2",
+    "j3045_1-f2",
+    "j3045_2-f2",
+]
+
+
+def final_highs_run_sets() -> dict[str, RunSet]:
+    """The HiGHS final grid: its instances with the locked HiGHS models, at 300 s."""
+    cells: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in HIGHS_FINAL:
+        cells.setdefault(setting, []).extend((i, key) for i in HIGHS_FINAL_INSTANCES)
+    return {"highs": RunSet(cells, FINAL_LIMIT_S)}
+
+
 def data_file(name: str, root: Path = HERE) -> Path:
     """The .dzn file of an instance name."""
     sub = "instances/sched" if family(name) == "sched" else "instances"
@@ -378,7 +423,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final", "final-highs"])
     bench.add_run_arguments(p)
     p.add_argument(
         "--only",
@@ -399,6 +444,8 @@ def main() -> None:
         todo = bench.gaps(sets, done)
     elif args.run_set == "final":
         todo = final_run_sets()
+    elif args.run_set == "final-highs":
+        todo = final_highs_run_sets()
     else:
         todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
     todo = restrict(todo, args.only, args.family)

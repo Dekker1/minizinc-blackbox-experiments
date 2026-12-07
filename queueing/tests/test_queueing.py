@@ -709,6 +709,25 @@ def test_final_grid():
             assert all(policies[i] <= bench.TABLE_MAX_POLICIES for i, m in rows if m == "table")
 
 
+def test_highs_final_grid_runs_the_locked_highs_variants_at_300_s():
+    sets = bench.final_highs_run_sets()
+    assert list(sets) == ["highs"]  # the run set the analyses read for HiGHS
+    spec = sets["highs"]
+    assert spec.timeout_s == 300
+    assert set(bench.HIGHS_FINAL_INSTANCES) <= set(bench.stems(bench.FINAL[0]))
+    policies = generate.paper_policies()
+    expected: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in bench.HIGHS_FINAL:
+        assert key in bench.HIGHS_CELLS[setting]
+        # The table filter leaves every cell in.
+        assert all(bench.runs_on(i, key, policies[i]) for i in bench.HIGHS_FINAL_INSTANCES)
+        expected.setdefault(setting, []).extend((i, key) for i in bench.HIGHS_FINAL_INSTANCES)
+    assert spec.cells == expected
+    # The main grid leaves HiGHS out.
+    for name in bench.FINAL:
+        assert not any(s.startswith("highs") for s in bench.run_sets()[name].cells)
+
+
 def test_analysis_unsat_claim_is_not_proved():
     # The collector counts an unsatisfiability claim as solved; here it is wrong.
     t = synthetic()

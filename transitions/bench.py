@@ -7,6 +7,7 @@
     uv run python transitions/bench.py highs-sine --name try --dry-run
     uv run python transitions/bench.py gaps --name prelim --jobs 4
     uv run python transitions/bench.py final --name final --slurm
+    uv run python transitions/bench.py final-highs --name final-highs --slurm
 
 The run sets below each have one time limit; `all` runs them one after another.
 The first five are each one mzn-bench run (instances x configurations).
@@ -64,6 +65,15 @@ ablation keeps bb-pwl-coarse, against the locked bb-pwl. There is no long
 run set: at 300 s it would repeat the others. The configurations of a run
 set no longer share their rows, so ari18r runs as one mzn-bench run per
 configuration, in results/<name>/ari18r/<configuration>/.
+
+`final-highs` is HiGHS's final grid (HIGHS_FINAL below), part of an optional
+HiGHS job set launched after the main grid. It runs the HiGHS run sets
+highs-ari18r, highs-ari15 and highs-sine under the same names, so that
+analysis.py and highs-blackbox/analysis.py read it as they read the
+preliminary ones, every run at 300 s. `highs` runs the locked plain and
+blackbox model of each family, and `highs-noreason` the locked blackbox
+model, the explanation ablation. It runs on a subset of the final grid's
+instances (HIGHS_FINAL_INSTANCES) that spans what HiGHS reaches.
 
 Raw results go to transitions/results/<name>/<run set>/. analysis.py reads
 them, with the imported runs (leave those out with --no-import for `final`).
@@ -257,6 +267,49 @@ FINAL_MODELS: dict[str, dict[str, tuple[str, str]]] = {
 }
 
 
+# HiGHS's final grid: per family, the locked (plain, blackbox) model keys under `highs`;
+# `highs-noreason` runs the blackbox. Chosen from the preliminary HiGHS run sets (60 s,
+# ari15 20 s, on one machine shared with other runs), in which no HiGHS configuration
+# proves any instance. Plain table and pwl each find a tour on 1 of the 22 instances;
+# bb-pwl finds a tour on 15 with explanations and 12 without, and with explanations ends
+# with the better tour on most instances where both find one. The ablation stays in the
+# grid because the explanations changed the result.
+HIGHS_FINAL: dict[str, tuple[str, str]] = {
+    # IGP-18: neither plain model finds a tour. The tie is broken for pwl, the conventional
+    # MIP formulation of a piecewise-linear function. bb-pwl is the only blackbox.
+    "ari18r": ("pwl", "bb-pwl"),
+    # IGP-15: table and pwl each find a tour on one instance and prove none (a tie),
+    # broken for pwl as on IGP-18. bb-pwl is the only blackbox.
+    "ari15": ("pwl", "bb-pwl"),
+    # Sine: neither plain model finds a tour; pwl as on IGP. bb-sine and bb-pwl end with
+    # identical tours (1113, 1101, 10725), so bb-sine, as the final grid locks on sine.
+    "sine": ("pwl", "bb-sine"),
+}
+
+# The instances of HiGHS's final grid, a subset of the final grid's that spans what HiGHS
+# reaches in the preliminary runs.
+HIGHS_FINAL_INSTANCES: dict[str, list[str]] = {
+    "ari18r": [
+        # Both S1 instances, where bb-pwl finds its shortest tours (928 and 671 with
+        # explanations, 905 and 681 without).
+        "ari18r-15_70_A_50_C1-S1",
+        "ari18r-15_98_A_50_B1-S1",
+        # S10 with a tour: where explanations shorten bb-pwl's tour most (4944 against 5772
+        # without), and a wide-window instance where only bb-pwl with explanations finds one.
+        "ari18r-15_70_A_50_A1-S10",
+        "ari18r-15_70_A_0_A1-S10",
+        # S10 without a tour from any HiGHS configuration: the 20-customer counterpart of
+        # ari18r-15_70_A_50_A1-S10.
+        "ari18r-20_70_A_50_A1-S10",
+    ],
+    # The two instances where a plain model finds a tour (table on the first, pwl on the
+    # second); bb-pwl finds a tour on both and on no other.
+    "ari15": ["ari15-40_70_A_A1-S1", "ari15-40_98_B_A1-S1"],
+    # All of them: every blackbox configuration finds a tour on each.
+    "sine": ["sine-n16-T2000-s1", "sine-n18-T2000-s1", "sine-n18-T20000-s1"],
+}
+
+
 def grid(instances: list[str], models: list[str], settings: list[str]) -> bench.Cells:
     """Every instance with every model, for each setting."""
     rows = [(i, m) for i in instances for m in models]
@@ -340,6 +393,19 @@ def final_run_sets() -> dict[str, RunSet]:
     return {name: RunSet(c, FINAL_LIMIT_S) for name, c in cells.items()}
 
 
+def highs_final_run_sets() -> dict[str, RunSet]:
+    """HiGHS's final grid: the HiGHS run sets, locked, on HIGHS_FINAL_INSTANCES and at 300 s."""
+    out = {}
+    for family, (plain, bb) in HIGHS_FINAL.items():
+        instances = HIGHS_FINAL_INSTANCES[family]
+        cells = {
+            "highs": [(i, m) for i in instances for m in (plain, bb)],
+            "highs-noreason": [(i, bb) for i in instances],
+        }
+        out[f"highs-{family}"] = RunSet(cells, FINAL_LIMIT_S)
+    return out
+
+
 def instance_dir(name: str) -> Path:
     return GENERATED / name.split("-")[0]
 
@@ -416,7 +482,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final", "final-highs"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
@@ -429,6 +495,8 @@ def main() -> None:
         todo, split = bench.gaps(sets, done), True
     elif args.run_set == "final":
         todo, split = final_run_sets(), False
+    elif args.run_set == "final-highs":
+        todo, split = highs_final_run_sets(), False
     else:
         todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
         split = False

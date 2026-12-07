@@ -9,8 +9,10 @@
 - the installed blackbox libraries, the ones the models load, prune exactly
   as the relation allows on random boxes;
 - the validator accepts the optimal tour and rejects broken ones;
-- the run sets name built instances and known models, and the final grid
-  runs each configuration's locked plain and blackbox models at 300 s;
+- the run sets name built instances and known models, the final grid
+  runs each configuration's locked plain and blackbox models at 300 s and
+  leaves HiGHS out, and HiGHS's final grid runs its locked models on its
+  instance subset at 300 s;
 - the analysis flags conflicting optima, lists memouts, picks the best
   variant as documented, pairs the 300 s runs with the 60 s runs that
   stand in for them, and tabulates configurations with one plain model;
@@ -37,6 +39,7 @@ import pandas as pd
 import pytest
 
 from common import bench as common_bench
+from common import solvers
 from common import study as common_study
 from transitions import analysis, bench, crosscheck, make_instances, study, tdlib, validate
 
@@ -320,6 +323,37 @@ def test_final_grid_runs_the_locked_models_at_300_s():
     runs = bench.mzn_runs("ari18r", final["ari18r"])
     assert list(runs) == [f"ari18r/{s}" for s in bench.MAIN]
     assert list(bench.mzn_runs("sine", final["sine"])) == ["sine"]
+
+
+def test_final_grid_leaves_highs_out():
+    final = bench.final_run_sets()
+    assert not any(name.startswith("highs") for name in final)
+    settings = {s for spec in final.values() for s in spec.cells}
+    assert not any(bench.SETTINGS[s].solver == solvers.HIGHS for s in settings)
+
+
+def test_highs_final_grid_runs_the_locked_models_on_its_instances_at_300_s():
+    final, highs = bench.final_run_sets(), bench.highs_final_run_sets()
+    prelim = bench.run_sets()
+    assert list(highs) == ["highs-ari18r", "highs-ari15", "highs-sine"]
+    for family, (plain, bb) in bench.HIGHS_FINAL.items():
+        spec = highs[f"highs-{family}"]
+        assert spec.timeout_s == 300
+        # The run sets the preliminary HiGHS runs use, so the same loaders read them.
+        assert set(spec.cells) == set(prelim[f"highs-{family}"].cells)
+        instances = bench.HIGHS_FINAL_INSTANCES[family]
+        assert set(instances) <= _instances(final[family])
+        assert spec.cells == {
+            "highs": [(i, m) for i in instances for m in (plain, bb)],
+            "highs-noreason": [(i, bb) for i in instances],
+        }
+        assert not bench.MODELS[plain].blackbox and plain in analysis.PLAIN
+        assert bench.MODELS[bb].blackbox and bb in analysis.BLACKBOX
+        assert all(bench.SETTINGS[s].solver == solvers.HIGHS for s in spec.cells)
+    assert bench.HIGHS_FINAL_INSTANCES["sine"] == bench.suite_instances("sine")
+    assert len(bench.HIGHS_FINAL_INSTANCES["ari18r"]) == 5
+    assert len(bench.HIGHS_FINAL_INSTANCES["ari15"]) == 2
+    assert sum(len(rows) for spec in highs.values() for rows in spec.cells.values()) <= 30
 
 
 # ---------------------------------------------------------------------------

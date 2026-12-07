@@ -511,6 +511,29 @@ def test_final_grid_leaves_the_preliminary_grid_alone():
     assert (sets["main"].timeout_s, sets["long"].timeout_s) == (60, 300)
 
 
+def test_highs_final_grid_runs_the_locked_highs_models_at_300_s():
+    sets = bench.final_highs_run_sets()
+    assert list(sets) == ["highs"]  # the run set highs-blackbox/extract.py reads
+    spec = sets["highs"]
+    assert spec.timeout_s == bench.FINAL_LIMIT_S == 300
+    every = [i for f in bench.FAMILIES for i in bench.MAIN_INSTANCES[f]]
+    assert set(bench.HIGHS_FINAL_INSTANCES) <= set(every)
+    assert len(set(bench.HIGHS_FINAL_INSTANCES)) == len(bench.HIGHS_FINAL_INSTANCES)
+    assert {bench.family(i) for i in bench.HIGHS_FINAL_INSTANCES} == set(bench.FAMILIES)
+    expected: dict[str, list[tuple[str, str]]] = {}
+    for setting, key in bench.HIGHS_FINAL:
+        assert key in bench.HIGHS_CELLS[setting]
+        expected.setdefault(setting, []).extend((i, key) for i in bench.HIGHS_FINAL_INSTANCES)
+    assert spec.cells == expected
+    [(s1, plain), (s2, blackbox), (s3, ablated)] = bench.HIGHS_FINAL
+    assert (s1, s2, s3) == ("highs", "highs", "highs-noreason")
+    assert plain in bench.PLAIN and blackbox in bench.BLACKBOX and ablated == blackbox
+    assert sum(len(rows) for rows in spec.cells.values()) <= 36
+    # The main grid leaves HiGHS out.
+    for spec in bench.final_run_sets().values():
+        assert not any(s.startswith("highs") for s in spec.cells)
+
+
 def test_long_is_empty_without_a_long_run_set():
     t = _runs([("free-12", "table", "gecode-pos", "OPTIMAL_SOLUTION", 60, True, 30.0)])
     t["run_set"] = ["main"]

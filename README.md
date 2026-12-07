@@ -340,6 +340,28 @@ uv run python planning-scheduling/analysis.py --name final --report planning-sch
 Queueing, the LP relaxation, and planning and scheduling import no study
 runs, so their analyses do not take `--no-import`.
 
+HiGHS is a job set of its own, launched after the main grid so that it can
+be dropped without touching it. In each experiment, `final-highs` runs the
+best plain HiGHS model against the best blackbox model with explanations on,
+both locked from the preliminary HiGHS runs, on a subset of the final
+instances that spans easy to out of reach. ReLU, energy and the transitions
+also run the blackbox without explanations, the experiments where
+explanations changed the preliminary result. `HIGHS_FINAL` and `HIGHS_FINAL_INSTANCES` in
+each `bench.py` hold the choices and their evidence, and
+`highs-blackbox/README.md` describes the comparison:
+
+```sh
+uv run python transitions/bench.py final-highs --name final-highs --slurm
+uv run python relu/bench.py final-highs --name final-highs --slurm
+uv run python energy/bench.py final-highs --name final-highs --slurm
+uv run python packing/bench.py final-highs --name final-highs --slurm
+uv run python dispersion/bench.py final-highs --name final-highs --slurm
+uv run python queueing/bench.py final-highs --name final-highs --slurm
+uv run python lp-relaxation/bench.py final-highs --name final-highs --slurm
+uv run python planning-scheduling/bench.py final-highs --name final-highs --slurm
+uv run python highs-blackbox/analysis.py --name final-highs --report highs-blackbox/report/final
+```
+
 ### Wind farm
 
 ```sh

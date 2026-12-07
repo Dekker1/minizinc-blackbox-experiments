@@ -2,6 +2,7 @@
 """Run the planning and scheduling experiment, locally or on SLURM.
 
     uv run python planning-scheduling/bench.py final --name final --slurm
+    uv run python planning-scheduling/bench.py final-highs --name final-highs --slurm
     uv run python planning-scheduling/bench.py highs --name prelim --slurm
     uv run python planning-scheduling/bench.py main --name try --sets main --settings chuffed
     uv run python planning-scheduling/bench.py main --name try --dry-run
@@ -26,6 +27,12 @@ The three preliminary run sets:
 only the plain and the blackbox model locked per configuration
 (FINAL_MODELS), and `ablation` against the locked blackbox, laid out as
 the preliminary run sets so that analysis.py reads them unchanged.
+
+`final-highs` is the optional HiGHS part of the final grid, a job set of its
+own under its own run name: the run set `highs`, so that analysis.py and
+highs-blackbox/analysis.py read it, with the locked HiGHS variants of
+HIGHS_FINAL on the instances of HIGHS_FINAL_INSTANCES, at FINAL_TIMEOUT_S.
+It takes no --sets, --instances, --models or --time-limit.
 
 The blackbox model has the plain model's search annotations; free search
 lets the solver ignore them. Every configuration gets the random seed SEED
@@ -200,6 +207,22 @@ FINAL_MODELS = {
 # the configurations whose locked blackbox is `lp`.
 FINAL_ABLATION = RUN_SETS["ablation"]
 
+# The HiGHS final grid's locked variants, as (setting, model key), without
+# the ablation without explanations. From the preliminary highs run set (180
+# s, the 20 default instances, highs-blackbox/README.md), by the analysis's
+# rule. Plain: plain proves de24j3m1 and df26j3m1, rootcut only de24j3m1.
+# Blackbox: lp proves de24j3m1, lp-rootcut nothing. Against plain, lp ends
+# with the better schedule on 13 instances and plain on 5, with 2 ties.
+HIGHS_FINAL = [("highs", "plain"), ("highs", "lp")]
+
+# Final-grid instances from proved to the largest, with HiGHS's local results
+# at 180 s (plain against lp): de24j3m1, proved by both (157 s against 159
+# s); df26j3m1, proved by plain only (179 s; lp ends at 658 against 626);
+# c24j3m1, where plain finds no schedule and lp one of 620; e30j6m1, unproved
+# and close (627 against 634); e45j9m1, where lp is well ahead (1067 against
+# 1140); and e50j10m1, the largest (1160 against 1225).
+HIGHS_FINAL_INSTANCES = ["de24j3m1", "df26j3m1", "c24j3m1", "e30j6m1", "e45j9m1", "e50j10m1"]
+
 # (instance, model key, configuration): what is known about the crash. A
 # known crash is never skipped: it runs, and the cross-check prints whether
 # it crashed again.
@@ -228,6 +251,14 @@ def final_grid(names: list[str]) -> dict[str, bench.RunSet]:
             FINAL_TIMEOUT_S,
         ),
     }
+
+
+def final_highs_grid() -> dict[str, bench.RunSet]:
+    """The HiGHS final grid: its instances with the locked HiGHS variants, at 300 s."""
+    cells: bench.Cells = {}
+    for setting, key in HIGHS_FINAL:
+        cells.setdefault(setting, []).extend((n, key) for n in HIGHS_FINAL_INSTANCES)
+    return {"highs": bench.RunSet(cells, FINAL_TIMEOUT_S)}
 
 
 def model_files(key: str) -> str:
@@ -319,7 +350,9 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     p.add_argument(
-        "run_set", choices=[*sorted(RUN_SETS), "final"], help="final: the final grid (FINAL_MODELS)"
+        "run_set",
+        choices=[*sorted(RUN_SETS), "final", "final-highs"],
+        help="final: the final grid (FINAL_MODELS); final-highs: HiGHS's (HIGHS_FINAL)",
     )
     p.add_argument(
         "--sets", nargs="+", choices=sorted(SETS), help="default: " + " ".join(DEFAULT_SETS)
@@ -333,16 +366,23 @@ def main() -> None:
 
     sets = args.sets if args.sets is not None else ([] if args.instances else DEFAULT_SETS)
     names = select(sets, args.instances)
+    if args.run_set == "final-highs":
+        if args.sets or args.instances:
+            raise SystemExit("final-highs runs its own instances: no --sets or --instances")
+        names = HIGHS_FINAL_INSTANCES
     missing = [n for n in names if not hooker.path_of(n).exists()]
     if missing:
         raise SystemExit(f"{len(missing)} instances missing: run instances/hooker.py prepare")
-    if args.run_set == "final":
+    if args.run_set in ("final", "final-highs"):
         if args.models or args.time_limit:
-            raise SystemExit("final runs the locked models at 300 s: no --models or --time-limit")
-        unknown = set(args.settings or []) - set(FINAL_MODELS)
+            raise SystemExit(
+                f"{args.run_set} runs the locked models at 300 s: no --models or --time-limit"
+            )
+        grid = final_grid(names) if args.run_set == "final" else final_highs_grid()
+        unknown = set(args.settings or []) - {s for spec in grid.values() for s in spec.cells}
         if unknown:
-            raise SystemExit(f"not in the final grid: {' '.join(sorted(unknown))}")
-        for name, spec in final_grid(names).items():
+            raise SystemExit(f"not in the {args.run_set} grid: {' '.join(sorted(unknown))}")
+        for name, spec in grid.items():
             todo = {s: rows for s, rows in spec.cells.items() if s in (args.settings or spec.cells)}
             if todo:
                 run(

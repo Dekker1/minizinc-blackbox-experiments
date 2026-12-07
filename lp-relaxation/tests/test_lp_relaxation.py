@@ -351,6 +351,37 @@ def test_final_grid_refuses_other_models_and_limits(monkeypatch, extra):
         final_calls(monkeypatch, *extra)
 
 
+def test_highs_final_grid_runs_the_locked_highs_variants_at_300_s(monkeypatch):
+    grid = [
+        {"name": "gap9-1", "set": "gap9", "problem": "gap", "maximise": True},
+        {"name": "cb1-01", "set": "cb1", "problem": "mkp"},
+        {"name": "cb1-02", "set": "cb1", "problem": "mkp"},
+    ]
+    calls = []
+    monkeypatch.setattr(bench, "grid_instances", lambda sets=None: (grid, []))
+    monkeypatch.setattr(bench, "run", lambda todo, out_dir, **kw: calls.append(kw | {"todo": todo}))
+    monkeypatch.setattr("sys.argv", ["bench.py", "final-highs", "--name", "zz-test"])
+    bench.main()
+    assert [(c["run_set"], c["timeout_s"]) for c in calls] == [("highs", 300)]
+    expected: dict[str, list[tuple[dict, str]]] = {}
+    for setting, key in bench.HIGHS_FINAL:
+        assert key in bench.HIGHS_CELLS[setting]
+        # cb1-02 is outside the HiGHS final grid's instances.
+        expected.setdefault(setting, []).extend((q, key) for q in grid[:2])
+    assert calls[0]["todo"] == expected
+    # The main grid leaves HiGHS out.
+    assert not any(s.startswith("highs") for s in bench.final_grid(SMALL_GRID)["main"])
+
+
+@pytest.mark.skipif(
+    not (published.RAW / "mknap2.txt").exists(),
+    reason="no OR-Library downloads: run instances/published.py prepare",
+)
+def test_highs_final_instances_are_in_the_final_grid():
+    final = {q["name"] for q in bench.grid_instances()[0] if bench.in_final(q)}
+    assert set(bench.HIGHS_FINAL_INSTANCES) <= final
+
+
 def test_the_ablation_is_retired():
     assert list(bench.RUN_SETS) == ["main", "highs"]
     assert "ablation" not in analysis.SUMMARY_HEADINGS
