@@ -591,11 +591,13 @@ def test_crosscheck_control_counts_invalid_solutions_and_errors_as_wrong_answers
             ("a", "bb-pwl-incomplete", "huub-free", "error", "ERROR", None, None, True),
             ("a", "bb-pwl-incomplete", "cpsat-free", "solved", opt, 9, 5, True),
             ("a", "bb-pwl-incomplete", "huub-fixed", "solved", opt, 10, 5, True),
+            ("a", "bb-pwl-incomplete", "highs", "solved", opt, 11, 5, True),
         ]
     )
     assert crosscheck.wrong_answers(control, {"a": 10}) == [
         "a/bb-pwl-incomplete/chuffed-fixed: invalid solution",
         "a/bb-pwl-incomplete/huub-free: error",
         "a/bb-pwl-incomplete/cpsat-free: optimum 9.0, expected 10",
+        "a/bb-pwl-incomplete/highs: optimum 11.0, expected 10",
     ]
     assert crosscheck.check(control.iloc[:0], control, {"a": 10}) == []

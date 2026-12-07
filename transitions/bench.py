@@ -4,10 +4,11 @@
     uv run python transitions/bench.py all --name prelim --jobs 4
     uv run python transitions/bench.py ari18r --name try --slurm
     uv run python transitions/bench.py sine --name try --dry-run
+    uv run python transitions/bench.py highs-sine --name try --dry-run
     uv run python transitions/bench.py gaps --name prelim --jobs 4
     uv run python transitions/bench.py final --name final --slurm
 
-Six run sets, each with one time limit; `all` runs them one after another.
+The run sets below each have one time limit; `all` runs them one after another.
 The first five are each one mzn-bench run (instances x configurations).
 
     ari18r   13 instances x {table, pwl, bb-pwl}            x MAIN    60 s
@@ -16,7 +17,10 @@ The first five are each one mzn-bench run (instances x configurations).
     lns       the 2 ari18r instances with wide windows
                           x {table, pwl, bb-pwl}            x gecode-lns  60 s
     coarse    4 ari18r instances x {bb-pwl-coarse}          x LCG     60 s
-        long      (instance, model) cells over four settings             300 s
+    long      (instance, model) cells over four settings             300 s
+    highs-ari18r  the ari18r instances x the HiGHS cells (HIGHS_CELLS)  60 s
+    highs-ari15   the ari15 instances x the HiGHS cells                 20 s
+    highs-sine    the sine instances x the HiGHS cells                  60 s
 
 The long run set is the showcase study's second pass (LONG below): the
 like-for-like pairs gecode-fixed table and pwl against bb-pwl, chuffed-fixed
@@ -32,6 +36,15 @@ MAIN is every solver with the model's fixed search, and the three LCG solvers
 MAIN, the solvers that use the reason blueprint. Gecode has no free search;
 on the wide-window instances, where depth-first search is far from the
 optimum, it also runs large neighbourhood search (search-lns.mzn).
+
+HiGHS ignores search annotations, so it has one configuration, `highs`,
+which runs every model of a family in a run set of its own, at the limit of
+that family's main run set. Both blackboxes are bounds blackboxes, which
+HiGHS explains from the reason blueprint; `highs-noreason` runs them without
+the explanations (MZN_MIP_BLACKBOX_REASONS, see highs-blackbox/README.md).
+The two configurations run different models, so each HiGHS run set runs as
+one mzn-bench run per configuration, in results/<name>/<run set>/<setting>/.
+The HiGHS run sets are preliminary: the final grid leaves them out.
 
 An instance row of a run set is one instance with one model: mzn-bench's
 `model` column holds the model files (with the reason blueprint for a
@@ -118,6 +131,7 @@ class Setting:
     search: str  # file in models/
     free: bool = False
     flags: dict = field(default_factory=dict)
+    env: dict = field(default_factory=dict)
 
 
 SETTINGS = {
@@ -129,12 +143,25 @@ SETTINGS = {
     "huub-free": Setting(solvers.HUUB, "search-fixed.mzn", free=True),
     "cpsat-fixed": Setting(solvers.CPSAT, "search-fixed.mzn"),
     "cpsat-free": Setting(solvers.CPSAT, "search-fixed.mzn", free=True),
+    "highs": Setting(solvers.HIGHS, "search-fixed.mzn"),
+    "highs-noreason": Setting(
+        solvers.HIGHS, "search-fixed.mzn", env={"MZN_MIP_BLACKBOX_REASONS": "none"}
+    ),
 }
 
 LCG = ["chuffed-fixed", "chuffed-free", "huub-fixed", "huub-free", "cpsat-fixed", "cpsat-free"]
 MAIN = ["gecode-fixed", *LCG]
 IGP_MODELS = ["table", "pwl", "bb-pwl"]
 SINE_MODELS = ["table", "pwl", "bb-sine", "bb-pwl"]
+
+# The models HiGHS runs, per family. `highs` runs every plain model, since
+# which one a MIP solver does best on is its own question, and every
+# blackbox model; `highs-noreason` runs the blackbox models without
+# explanations. The search file is ignored.
+HIGHS_CELLS = {
+    "igp": {"highs": IGP_MODELS, "highs-noreason": ["bb-pwl"]},
+    "sine": {"highs": SINE_MODELS, "highs-noreason": ["bb-sine", "bb-pwl"]},
+}
 
 # The long run set: the study's second pass (study/common/make_pass2.py), the
 # (instance, model) cells it reran at 300 s, per setting.
@@ -271,6 +298,11 @@ def wide_instances() -> list[str]:
     return [name for name in suite_instances("ari18r") if name.split("-")[1].split("_")[3] == "0"]
 
 
+def highs_grid(instances: list[str], kind: str) -> bench.Cells:
+    """The HiGHS cells of a family: every instance with each setting's models."""
+    return {s: [(i, m) for i in instances for m in ms] for s, ms in HIGHS_CELLS[kind].items()}
+
+
 def run_sets() -> dict[str, RunSet]:
     sel = json.loads(SELECTION.read_text())
     ari18r = suite_instances("ari18r")
@@ -282,6 +314,9 @@ def run_sets() -> dict[str, RunSet]:
         "lns": RunSet(grid(wide, IGP_MODELS, ["gecode-lns"]), 60),
         "coarse": RunSet(grid(sel["coarse"], ["bb-pwl-coarse"], LCG), 60),
         "long": RunSet(LONG, 300),
+        "highs-ari18r": RunSet(highs_grid(ari18r, "igp"), 60),
+        "highs-ari15": RunSet(highs_grid(suite_instances("ari15"), "igp"), 20),
+        "highs-sine": RunSet(highs_grid(suite_instances("sine"), "sine"), 60),
     }
 
 
@@ -291,7 +326,7 @@ def locked(instances: list[str], family: str, settings: list[str]) -> bench.Cell
 
 
 def final_run_sets() -> dict[str, RunSet]:
-    """The final grid: the run sets of run_sets() without long, locked and at 300 s."""
+    """The final grid: the run sets of run_sets() without long or HiGHS, locked and at 300 s."""
     sel = json.loads(SELECTION.read_text())
     # The coarse ablation is against bb-pwl, so it runs where bb-pwl is locked.
     coarse = [s for s in LCG if FINAL_MODELS["ari18r"][s][1] == "bb-pwl"]
@@ -339,7 +374,7 @@ def configurations(names: list[str], run_dir: Path) -> list[Configuration]:
         out.append(
             Configuration(
                 name=name,
-                solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB),
+                solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=s.env),
                 free_search=s.free,
                 other_flags=dict(s.flags),
                 extra_model_files=[MODELS_DIR / s.search],

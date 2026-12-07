@@ -6,11 +6,15 @@
 The test instances (instances/selection.json, "test") are rebuilt into
 transitions/results/crosscheck/instances/ and run through bench.py's
 configurations, common/bench.py and the collector, exactly as a campaign
-run set is. Three run sets:
+run set is. Its run sets:
 
-    igp      4 IGP instances x {table, pwl, bb-pwl, bb-pwl-coarse}       x MAIN
-    sine     3 sine instances x the same plus {bb-sine, bb-sine-coarse}  x MAIN
-    control  every test instance x {bb-pwl with an incomplete blueprint} x LCG
+    igp             4 IGP instances x {table, pwl, bb-pwl, bb-pwl-coarse}  x MAIN
+    sine            3 sine instances x the same plus {bb-sine, bb-sine-coarse}
+                                                                   x MAIN
+    highs           the igp and sine rows                          x highs
+    highs-noreason  the igp and sine rows of the blackbox models   x highs-noreason
+    control         every test instance x {bb-pwl with an incomplete blueprint}
+                                                                   x LCG and highs
 
 The checks:
 
@@ -25,10 +29,10 @@ The checks:
 - Gecode with the fixed search explores the same number of nodes with every
   model that solves an instance: the models propagate to the same fixpoint;
 - the control: with the incomplete blueprint (tests/reason-incomplete.mzn),
-  Chuffed, Huub and CP-SAT each give at least one wrong answer (an invalid
-  solution, a wrong optimum, unsatisfiable, or an error), so they do build
-  their explanations from the blueprint, and the coarse ablation measures
-  something.
+  Chuffed, Huub, CP-SAT and HiGHS each give at least one wrong answer (an
+  invalid solution, a wrong optimum, unsatisfiable, or an error), so they do
+  build their explanations from the blueprint, and the coarse ablation
+  measures something.
 
 The results go to transitions/results/crosscheck/, replaced on each run.
 """
@@ -62,7 +66,7 @@ KNOWN = {
 CONTROL = bench.Model(
     ("models/td-bb-pwl.mzn", "tests/reason-incomplete.mzn"), "-pwl.dzn", blackbox=True
 )
-MUST_FAIL_CONTROL = ("chuffed", "huub", "cpsat")
+MUST_FAIL_CONTROL = ("chuffed", "huub", "cpsat", "highs")
 
 
 def brute_force(inst: tdlib.Instance) -> int | None:
@@ -79,10 +83,22 @@ def run_sets(names: list[str]) -> dict[str, bench.RunSet]:
     sine = [n for n in names if n.startswith("sine")]
     exact = ["table", "pwl", "bb-pwl", "bb-pwl-coarse"]
     sine_models = [*exact, "bb-sine", "bb-sine-coarse"]
+
+    def rows(keep) -> list[tuple[str, str]]:
+        """The igp and sine rows of the models that `keep` accepts."""
+        grid = [(i, m) for i in igp for m in exact] + [(i, m) for i in sine for m in sine_models]
+        return [(i, m) for i, m in grid if keep(m)]
+
     return {
         "igp": bench.RunSet(bench.grid(igp, exact, bench.MAIN), TIMEOUT_S),
         "sine": bench.RunSet(bench.grid(sine, sine_models, bench.MAIN), TIMEOUT_S),
-        "control": bench.RunSet(bench.grid(names, ["bb-pwl-incomplete"], bench.LCG), TIMEOUT_S),
+        "highs": bench.RunSet({"highs": rows(lambda _m: True)}, TIMEOUT_S),
+        "highs-noreason": bench.RunSet(
+            {"highs-noreason": rows(lambda m: bench.MODELS[m].blackbox)}, TIMEOUT_S
+        ),
+        "control": bench.RunSet(
+            bench.grid(names, ["bb-pwl-incomplete"], [*bench.LCG, "highs"]), TIMEOUT_S
+        ),
     }
 
 
@@ -167,7 +183,8 @@ def main() -> None:
         t.to_csv(run_dir / "collected.csv", index=False)
         tables[name] = t
 
-    table = pd.concat([tables["igp"], tables["sine"]], ignore_index=True)
+    campaign = ["igp", "sine", "highs", "highs-noreason"]
+    table = pd.concat([tables[name] for name in campaign], ignore_index=True)
     cols = ["problem", "model_key", "configuration", "outcome", "objective", "effort", "time_s"]
     print(table[cols].to_string(index=False))
     print("\ncontrol, incomplete blueprint:")

@@ -5,16 +5,25 @@
     uv run python bench.py windfarm mzn --slurm          # MiniZinc, on SLURM
     uv run python bench.py windfarm baselines            # baselines, locally
     uv run python bench.py windfarm baselines --slurm    # baselines, on SLURM
+    uv run python bench.py windfarm highs                # HiGHS, locally
 
-`mzn` and `baselines` are separate subcommands on purpose: `mzn_bench.schedule`
-replaces the current process with `sbatch` (os.execvpe), so nothing after it in
-the same process would ever run.
+`mzn`, `highs` and `baselines` are separate subcommands on purpose:
+`mzn_bench.schedule` replaces the current process with `sbatch` (os.execvpe), so
+nothing after it in the same process would ever run.
+
+`highs` runs HiGHS on the same model and instances, at the same limit, as a run
+of its own. HiGHS ignores search annotations, so it has one configuration,
+`mzn-highs`. The objective is a value blackbox, which HiGHS does not explain to
+its conflict analysis by default; `mzn-highs-allreason` is the ablation that
+does (MZN_MIP_BLACKBOX_REASONS, see highs-blackbox/README.md). There is no plain
+model to run: the wake model exists only as the blackbox.
 
 Locally, mzn-bench runs the instances sequentially in-process whenever both
 `nodelist` and `partition` are None -- no SLURM needed, same code path.
 
-Raw results go to results/<benchmark>/; nothing here aggregates or plots. That
-is `analysis/`'s job, run separately once the data exists.
+Raw results go to results/<benchmark>/, and HiGHS's to results/<benchmark>-highs/;
+nothing here aggregates or plots. That is `analysis/`'s job, run separately once
+the data exists.
 """
 
 from __future__ import annotations
@@ -30,6 +39,7 @@ from pathlib import Path
 import minizinc
 from mzn_bench import Configuration, schedule
 
+from common import solvers
 from harness import read_instances, write_instances
 
 ROOT = Path(__file__).parent
@@ -116,6 +126,34 @@ def mzn_configurations(benchmark: str) -> list[Configuration]:
             solver=solver("org.chuffed.chuffed"),
             extra_data=dict(common),
         ),
+    ]
+
+
+# The HiGHS configurations, by name, with the environment each gives the solver.
+HIGHS_CONFIGURATIONS = {
+    "mzn-highs": {},
+    "mzn-highs-allreason": {"MZN_MIP_BLACKBOX_REASONS": "all"},
+}
+
+
+def highs_configurations(benchmark: str, run_dir: Path) -> list[Configuration]:
+    """HiGHS on the model of mzn_configurations, through the measuring wrapper.
+
+    The wrapper's shim is what sets each configuration's environment, so the
+    solver configs it writes go to `run_dir`. The model's parameters are those
+    of `mzn-gecode-bab`; HiGHS ignores the search annotation they select.
+    """
+    params = {
+        "search_mode": SEARCH_BAB,
+        "lns_percentage": LNS_PERCENTAGE.get(benchmark, LNS_DEFAULT),
+    }
+    return [
+        Configuration(
+            name=name,
+            solver=solvers.wrapped_solver(solvers.HIGHS, name, run_dir, env=env),
+            extra_data=dict(params),
+        )
+        for name, env in HIGHS_CONFIGURATIONS.items()
     ]
 
 
@@ -212,7 +250,12 @@ def preflight(benchmark: str, instances: Path) -> None:
 def run_mzn(args: argparse.Namespace) -> None:
     check_slurm_placement(args.slurm)
     preflight(args.benchmark, instances_csv(args.benchmark, args.instances))
-    out = ROOT / "results" / args.benchmark
+    highs = args.part == "highs"
+    name = f"{args.benchmark}-highs" if highs else args.benchmark
+    out = ROOT / "results" / name
+    configurations = (
+        highs_configurations(args.benchmark, out) if highs else mzn_configurations(args.benchmark)
+    )
     staged = stage_instances(instances_csv(args.benchmark, args.instances), out)
     # The blackbox runs in a subprocess of the solver, so its evaluation counts
     # cannot reach mzn-bench. It drops them here instead, labelled by task id,
@@ -222,9 +265,9 @@ def run_mzn(args: argparse.Namespace) -> None:
     schedule(
         instances=staged,
         timeout=timedelta(seconds=args.timeout),
-        configurations=mzn_configurations(args.benchmark),
+        configurations=configurations,
         output_dir=out,
-        job_name=f"bb-{args.benchmark}",
+        job_name=f"bb-{name}",
         memory=args.memory,
         cpus_per_task=args.cpus,
         nodelist=SLURM_NODELIST.split(",") if (args.slurm and SLURM_NODELIST) else None,
@@ -305,7 +348,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("benchmark", choices=["windfarm"])
-    p.add_argument("part", choices=["mzn", "baselines"])
+    p.add_argument("part", choices=["mzn", "highs", "baselines"])
     p.add_argument("--slurm", action="store_true")
     p.add_argument("--instances", type=Path, default=None,
                    help="override instances.csv, e.g. to run a subset")
@@ -316,7 +359,7 @@ def main() -> None:
                    help="repeats per baseline method; stochastic search needs several")
     args = p.parse_args()
 
-    (run_mzn if args.part == "mzn" else run_baselines)(args)
+    (run_baselines if args.part == "baselines" else run_mzn)(args)
 
 
 if __name__ == "__main__":

@@ -29,25 +29,31 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from bench import mzn_configurations
+from bench import HIGHS_CONFIGURATIONS, highs_configurations, mzn_configurations
 from harness import read_instances
 
 BENCHMARKS = ["windfarm"]
 
 
+def configurations(benchmark: str, run_dir: Path) -> list:
+    """Every MiniZinc configuration; the HiGHS ones write their solver configs to run_dir."""
+    return [*mzn_configurations(benchmark), *highs_configurations(benchmark, run_dir)]
+
+
 def pairs():
     for benchmark in BENCHMARKS:
-        for config in mzn_configurations(benchmark):
-            yield benchmark, config
+        for name in [c.name for c in mzn_configurations(benchmark)] + list(HIGHS_CONFIGURATIONS):
+            yield benchmark, name
 
 
 @pytest.mark.skipif(shutil.which("minizinc") is None, reason="minizinc not on PATH")
 @pytest.mark.parametrize(
-    ("benchmark", "config"),
-    [(b, c) for b, c in pairs()],
-    ids=[f"{b}-{c.name}" for b, c in pairs()],
+    ("benchmark", "name"),
+    list(pairs()),
+    ids=[f"{b}-{n}" for b, n in pairs()],
 )
-def test_configuration_compiles(benchmark: str, config, tmp_path: Path) -> None:
+def test_configuration_compiles(benchmark: str, name: str, tmp_path: Path) -> None:
+    config = {c.name: c for c in configurations(benchmark, tmp_path)}[name]
     instances_csv = ROOT / "models" / benchmark / "instances.csv"
     if not instances_csv.exists():
         pytest.skip(f"run `uv run python gen_data.py {benchmark}` first")
@@ -71,7 +77,7 @@ def test_configuration_compiles(benchmark: str, config, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("benchmark", BENCHMARKS)
-def test_model_declares_every_supplied_parameter(benchmark: str) -> None:
+def test_model_declares_every_supplied_parameter(benchmark: str, tmp_path: Path) -> None:
     """Catch a surplus parameter without needing a solver.
 
     Cheaper than compiling and it localises the error better: if bench.py sends
@@ -82,7 +88,7 @@ def test_model_declares_every_supplied_parameter(benchmark: str) -> None:
         pytest.skip(f"{model_path} missing")
     text = model_path.read_text()
 
-    for config in mzn_configurations(benchmark):
+    for config in configurations(benchmark, tmp_path):
         for name in config.extra_data:
             assert f"{name};" in text or f"{name} " in text, (
                 f"{benchmark} / {config.name} supplies '{name}', which "

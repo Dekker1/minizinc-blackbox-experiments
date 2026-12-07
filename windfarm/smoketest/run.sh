@@ -78,6 +78,12 @@ for s in gecode chuffed; do
     minizinc --solver $s objective.mzn
 done
 
+# HiGHS takes only blackbox_dll with integer arguments, which is what the
+# benchmarks use, so it runs only the required check.
+echo "highs:"
+check required "dll transport + objective" "obj=-91" \
+  minizinc --solver org.minizinc.mip.highs.blackbox-poc dll.mzn
+
 echo
 echo "$pass passed, $required_fail required failed, $reported_fail reported failed"
 if [[ $required_fail -gt 0 ]]; then
