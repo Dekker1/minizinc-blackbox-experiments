@@ -10,12 +10,14 @@ collector, exactly as a campaign run set does:
   (three feasible, three infeasible), with every model in every
   configuration. The square and partridge instances run with both
   searches, side first and branch and bound; on a rectangle the side is
-  fixed and the two are the same.
+  fixed and the two are the same. HiGHS ignores the search, so it runs the
+  family's search only, with every model in `highs` and every blackbox
+  model in `highs-noreason`.
 - `boxes`: for N = 4..7, every W x H box with W >= H >= N and an area from
-  the total square area to 1.3 times it, with Gecode and the plain model,
-  the strip blackbox and the order blackbox with the 2D bound. The box set
-  includes 12 x 5, where an early version of the empty-strip rule wrongly
-  ruled out a packing.
+  the total square area to 1.3 times it, with Gecode and HiGHS and the plain
+  model, the strip blackbox and the order blackbox with the 2D bound. The
+  box set includes 12 x 5, where an early version of the empty-strip rule
+  wrongly ruled out a packing.
 
 The checks:
 
@@ -59,6 +61,8 @@ SMALL = [
 ]
 BOX_MODELS = ["so-split", "so-split-strip", "bb-colmajor-waste"]
 OTHER_SEARCH = {"sq": "down", "rect": "down", "partridge": "up"}
+# The models each HiGHS configuration runs, as in bench.HIGHS_CELLS.
+HIGHS_MODELS = {"highs": bench.MODELS, "highs-noreason": list(bench.BLACKBOX)}
 
 
 def boxes() -> dict[str, tuple[list[int], int, int]]:
@@ -127,17 +131,18 @@ def main() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     box_dir = OUT / "box-instances"
     write_boxes(box_dir)
-    small = {s: bench.cross(SMALL, bench.MODELS) for s in bench.SETTINGS}
+    small = {s: bench.cross(SMALL, HIGHS_MODELS.get(s, bench.MODELS)) for s in bench.SETTINGS}
     small_other = {
         s: bench.cross([i for i in SMALL if bench.family(i) != "rect"], bench.MODELS)
         for s in bench.SETTINGS
+        if s not in HIGHS_MODELS
     }
     runs = [
         ("small", small, bench.FAMILY_SEARCH, bench.data_file),
         ("small-other-search", small_other, OTHER_SEARCH, bench.data_file),
         (
             "boxes",
-            {"gecode": bench.cross(list(boxes()), BOX_MODELS)},
+            {s: bench.cross(list(boxes()), BOX_MODELS) for s in ("gecode", "highs")},
             bench.FAMILY_SEARCH,
             lambda name: bench.data_file(name, box_dir),
         ),

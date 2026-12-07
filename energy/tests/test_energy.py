@@ -507,7 +507,7 @@ def test_final_grid_names_existing_models_and_settings():
 
 def test_final_grid_leaves_the_preliminary_grid_alone():
     sets = bench.run_sets()
-    assert set(sets) == {"main", "long"}
+    assert set(sets) == {"main", "long", "highs"}
     assert (sets["main"].timeout_s, sets["long"].timeout_s) == (60, 300)
 
 

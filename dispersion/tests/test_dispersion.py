@@ -316,11 +316,12 @@ def test_gaps():
     }
 
 
-def test_run_sets_are_one_set_at_the_limit():
+def test_run_sets_are_pub_and_highs_at_the_limit():
     sets = bench.run_sets()
-    assert list(sets) == [bench.RUN_SET]
-    assert sets[bench.RUN_SET].timeout_s == bench.TIMEOUT_S
+    assert list(sets) == [bench.RUN_SET, bench.HIGHS_RUN_SET]
+    assert all(spec.timeout_s == bench.TIMEOUT_S for spec in sets.values())
     assert sets[bench.RUN_SET].cells == bench.cells()
+    assert sets[bench.HIGHS_RUN_SET].cells == bench.cells(bench.HIGHS_FORMULATIONS)
 
 
 def test_final_grid_is_the_locked_variants_at_300_s():
@@ -328,7 +329,8 @@ def test_final_grid_is_the_locked_variants_at_300_s():
     assert list(sets) == [bench.RUN_SET]  # the directory analysis.py reads
     spec = sets[bench.RUN_SET]
     assert spec.timeout_s == bench.FINAL_TIMEOUT_S == 300
-    assert set(spec.cells) == set(bench.FINAL_MODELS) == set(bench.SETTINGS)
+    assert set(spec.cells) == set(bench.FINAL_MODELS)
+    assert set(bench.FINAL_MODELS) == set(bench.SETTINGS) - set(bench.HIGHS_FORMULATIONS)
     stems = published.stems()
     for setting, rows in spec.cells.items():
         plain, blackbox = bench.FINAL_MODELS[setting]
@@ -345,8 +347,10 @@ def test_final_grid_is_the_locked_variants_at_300_s():
 def test_gaps_against_the_study_are_chuffed_fixed():
     if not study.RECORDS.exists():
         pytest.skip("run study.py first")
-    gaps = common_bench.gaps(bench.run_sets(), study.done())
-    assert set(gaps) == {bench.RUN_SET}
+    sets = bench.run_sets()
+    gaps = common_bench.gaps(sets, study.done())
+    assert set(gaps) == {bench.RUN_SET, bench.HIGHS_RUN_SET}
+    assert gaps[bench.HIGHS_RUN_SET] == sets[bench.HIGHS_RUN_SET]
     cells = gaps[bench.RUN_SET].cells
     assert set(cells) == {"chuffed"}
     assert len(cells["chuffed"]) == 100

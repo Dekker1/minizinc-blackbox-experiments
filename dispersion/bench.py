@@ -6,15 +6,33 @@
     uv run python dispersion/bench.py gaps --name prelim --jobs 4
     uv run python dispersion/bench.py all --name try --dry-run
     uv run python dispersion/bench.py final --name final --slurm
+    uv run python dispersion/bench.py highs --name try --dry-run
 
-One run set, `pub`: the 50 published instances that instances/published.py
-prepares (run `published.py prepare` first), 180 s each, compilation
-included. A model key names a formulation of the link between min_distance
-and the selected sites (MODELS); a configuration is a solver with fixed or
-free search (SETTINGS). Each configuration runs the formulations it can run
-(CELLS): Gecode all four, the other solvers the tuple set and the pairwise
+Two run sets on the 50 published instances that instances/published.py
+prepares (run `published.py prepare` first), each 180 s a run, compilation
+included:
+
+    pub    every configuration but HiGHS x its formulations in FORMULATIONS
+    highs  the HiGHS configurations x their formulations in HIGHS_FORMULATIONS
+
+A model key names a formulation of the link between min_distance and the
+selected sites (MODELS); a configuration is a solver with fixed or free
+search (SETTINGS). Each configuration runs the formulations it can run:
+Gecode all four, the other solvers the tuple set and the pairwise
 blackbox. A cell's solution search is the model's own (models/pdispersion.mzn)
 unless the configuration uses free search.
+
+HiGHS ignores search annotations, so it has one configuration, `highs`,
+which runs the tuple set and both blackbox formulations; the native model
+is Gecode's own constraint. `highs-noreason` is its ablation of the
+blackbox explanations (MZN_MIP_BLACKBOX_REASONS, see
+highs-blackbox/README.md). Both blackboxes are bounds blackboxes, which
+HiGHS explains by default, so there is no ablation that adds explanations.
+For HiGHS, MiniZinc linearises each pair's table with one binary per
+tuple, and on the smallest published instance the compiler passes 6 GB
+within two minutes, before the solver starts. The wrapper does not see
+that memory: on SLURM the job's memory request ends such a run, locally
+only the time limit does. HiGHS is not in the final grid.
 
 The headline measure is the solver's peak memory, which common/wrapper.py
 records exactly; a solver above MEM_CAP_MB is killed and the run counts as a
@@ -22,7 +40,7 @@ memout. MiniZinc's own memory while compiling is not measured here (see the
 README).
 
 `gaps` runs only the cells the showcase study did not (study.py imports its
-runs first): Chuffed with the model's search.
+runs first): Chuffed with the model's search, and all of `highs`.
 
 `final` is the final grid: the same `pub` run set at FINAL_TIMEOUT_S, with
 each configuration's locked plain and blackbox formulations (FINAL_MODELS)
@@ -38,7 +56,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
@@ -74,6 +92,7 @@ class Setting:
 
     solver: str
     free: bool = False
+    env: dict = field(default_factory=dict)
 
 
 SETTINGS = {
@@ -82,6 +101,8 @@ SETTINGS = {
     "chuffed-free": Setting(solvers.CHUFFED, free=True),
     "huub-free": Setting(solvers.HUUB, free=True),
     "cpsat": Setting(solvers.CPSAT),
+    "highs": Setting(solvers.HIGHS),
+    "highs-noreason": Setting(solvers.HIGHS, env={"MZN_MIP_BLACKBOX_REASONS": "none"}),
 }
 
 # The formulations each configuration runs.
@@ -90,7 +111,16 @@ FORMULATIONS = {
     **{s: ["tuple", "bbpair"] for s in ("chuffed", "chuffed-free", "huub-free", "cpsat")},
 }
 
+# HiGHS runs every formulation a MIP solver can, the tuple set and both
+# blackboxes. It explains both blackboxes by default; the ablation runs them
+# without the explanations.
+HIGHS_FORMULATIONS = {
+    "highs": ["tuple", "bb", "bbpair"],
+    "highs-noreason": ["bb", "bbpair"],
+}
+
 RUN_SET = "pub"
+HIGHS_RUN_SET = "highs"
 
 # The final grid: 300 s per run, compilation included.
 FINAL_TIMEOUT_S = 300
@@ -116,14 +146,17 @@ FINAL_MODELS = {
 FINAL_REFERENCE = {"gecode": ("native",)}
 
 
-def cells() -> bench.Cells:
+def cells(formulations: dict[str, list[str]] = FORMULATIONS) -> bench.Cells:
     """(instance, model key) cells per configuration."""
-    return {s: [(i, m) for i in published.stems() for m in ms] for s, ms in FORMULATIONS.items()}
+    return {s: [(i, m) for i in published.stems() for m in ms] for s, ms in formulations.items()}
 
 
 def run_sets() -> dict[str, bench.RunSet]:
-    """The one run set, `pub`."""
-    return {RUN_SET: bench.RunSet(cells(), TIMEOUT_S)}
+    """The run sets, `pub` and `highs`."""
+    return {
+        RUN_SET: bench.RunSet(cells(), TIMEOUT_S),
+        HIGHS_RUN_SET: bench.RunSet(cells(HIGHS_FORMULATIONS), TIMEOUT_S),
+    }
 
 
 def final_formulations(setting: str) -> list[str]:
@@ -175,7 +208,7 @@ def configuration(name: str, run_dir: Path) -> Configuration:
     s = SETTINGS[name]
     return Configuration(
         name=name,
-        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB),
+        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=s.env),
         free_search=s.free,
     )
 
@@ -216,14 +249,20 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("run_set", choices=["all", "gaps", "final"])
+    sets = run_sets()
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
     missing = [s for s in published.stems() if not (published.directory(s) / f"{s}.json").exists()]
     if missing:
         raise SystemExit(f"{len(missing)} instances missing: run instances/published.py prepare")
-    todo = final_run_sets() if args.run_set == "final" else run_sets()
+    if args.run_set == "final":
+        todo = final_run_sets()
+    elif args.run_set in sets:
+        todo = {args.run_set: sets[args.run_set]}
+    else:
+        todo = sets
     if args.run_set == "gaps":
         from dispersion import study
 

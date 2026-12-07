@@ -8,10 +8,11 @@
     uv run python energy/bench.py all --name prelim --only huub-pos huub-free --family pack
     uv run python energy/bench.py final --name final --slurm
 
-The preliminary grid has two run sets, each with one time limit:
+The preliminary grid has three run sets, each with one time limit:
 
     main   17 instances x every (model, configuration) cell in CELLS   60 s
     long   the study's decisive pairs (LONG) at a longer limit        300 s
+    highs  17 instances x the HiGHS cells in HIGHS_CELLS               60 s
 
 `final` runs the final grid instead: one run set, `main`, with the 17
 instances, each configuration's locked plain and blackbox models
@@ -25,6 +26,12 @@ with one search (SEARCHES): `pos` places rectangles bottom-up or starts tasks
 earliest first with the shapes last, `wdeg` is dom_w_deg with Luby restarts
 (Gecode), and `shapes` fixes every shape first (Gecode). `-free` is
 Chuffed's, Huub's or CP-SAT's free search with the `pos` annotation.
+HiGHS ignores search annotations, so it has one configuration, `highs`,
+which gets the `pos` file and runs every model; `highs-noreason` is its
+ablation of the blackbox explanations (MZN_MIP_BLACKBOX_REASONS, see
+highs-blackbox/README.md). Every blackbox here is a bounds blackbox, which
+HiGHS explains by default, so there is no ablation that adds explanations.
+HiGHS is not in the final grid.
 
 mzn-bench crosses every instance row with every configuration, and the
 search file depends on the family, so a run set is one mzn-bench run per
@@ -105,6 +112,7 @@ class Setting:
     search: str
     free: bool = False
     flags: dict = field(default_factory=dict)
+    env: dict = field(default_factory=dict)
 
 
 SETTINGS = {
@@ -117,6 +125,8 @@ SETTINGS = {
     "huub-free": Setting(solvers.HUUB, "pos", free=True),
     "cpsat-pos": Setting(solvers.CPSAT, "pos"),
     "cpsat-free": Setting(solvers.CPSAT, "pos", free=True),
+    "highs": Setting(solvers.HIGHS, "pos"),
+    "highs-noreason": Setting(solvers.HIGHS, "pos", env={"MZN_MIP_BLACKBOX_REASONS": "none"}),
 }
 
 # The models each configuration runs in `main`, on both families. Each
@@ -134,6 +144,15 @@ CELLS = {
     "huub-free": TABLE,
     "cpsat-pos": TABLE,
     "cpsat-free": TABLE,
+}
+
+# HiGHS runs every plain model, since which one a MIP solver does best on is
+# its own question, and every blackbox model, the weak one included. It
+# explains every blackbox here by default; the ablation runs the blackbox
+# models without the explanations.
+HIGHS_CELLS = {
+    "highs": [*PLAIN, *BLACKBOX, *ABLATION],
+    "highs-noreason": [*BLACKBOX, *ABLATION],
 }
 
 # Free packing from instances nearly every configuration proves to ones
@@ -234,7 +253,12 @@ def family(instance: str) -> str:
 def run_sets() -> dict[str, RunSet]:
     every = [i for f in FAMILIES for i in MAIN_INSTANCES[f]]
     main_cells = {s: [(i, m) for i in every for m in ms] for s, ms in CELLS.items()}
-    return {"main": RunSet(main_cells, 60), "long": RunSet(LONG, 300)}
+    highs_cells = {s: [(i, m) for i in every for m in ms] for s, ms in HIGHS_CELLS.items()}
+    return {
+        "main": RunSet(main_cells, 60),
+        "long": RunSet(LONG, 300),
+        "highs": RunSet(highs_cells, 60),
+    }
 
 
 def final_run_sets() -> dict[str, RunSet]:
@@ -305,7 +329,9 @@ def configuration(name: str, fam: str, run_dir: Path) -> Configuration:
     s = SETTINGS[name]
     return Configuration(
         name=name,
-        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=STATS_ENV),
+        solver=solvers.wrapped_solver(
+            s.solver, name, run_dir, MEM_CAP_MB, env={**STATS_ENV, **s.env}
+        ),
         free_search=s.free,
         other_flags=dict(s.flags),
         extra_model_files=[MODELS_DIR / SEARCHES[s.search][fam]],

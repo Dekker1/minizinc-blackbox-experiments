@@ -11,7 +11,9 @@ whose optimum is above the area bound) and six PSPLIB sub-projects
 their first 10). Every configuration runs every model it can: the table
 model, its blackbox and weak-blackbox versions, and the alternative-shapes
 model with its blackbox (the optional-task form for Gecode, the 0-or-w form
-for the others, which have no optional cumulative).
+for the others, which have no optional cumulative). HiGHS runs the cells
+of its run set: every model in `highs`, every blackbox model in
+`highs-noreason`.
 
 The checks:
 
@@ -66,6 +68,7 @@ def run_sets() -> dict[str, bench.RunSet]:
         solver = setting.split("-")[0]
         models = ["table", "table-bb", "table-bbweak"]
         models += ALTERNATIVE.get(solver, DEFAULT_ALTERNATIVE)
+        models = bench.HIGHS_CELLS.get(setting, models)
         cells[setting] = [(i, m) for i in STUDY_OPTIMA for m in models]
     return {"all": bench.RunSet(cells, TIMEOUT_S)}
 

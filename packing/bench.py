@@ -6,10 +6,11 @@
     uv run python packing/bench.py long --name try --dry-run
     uv run python packing/bench.py gaps --name prelim --jobs 4
 
-Two preliminary run sets, each with one time limit:
+Three preliminary run sets, each with one time limit:
 
     main   each configuration's (instance, model) cells in MAIN     60 s
     long   the decisive pairs and the partridge runs in LONG        300 s
+    highs  HIGHS_INSTANCES x the HiGHS cells in HIGHS_CELLS          60 s
 
 `final` is the final grid, one run set at FINAL_TIMEOUT_S (300 s): each
 configuration runs its locked plain and blackbox models (FINAL_MODELS, per
@@ -24,15 +25,27 @@ minimizing partridge packing (`partridge`). The family fixes the search
 optimal and the rest of the run is the proof; branch and bound from the board
 downwards on `partridge`; and on `rect` the side is fixed, so the two are the
 same. A model key is a file in models/ (MODELS), and a configuration is a
-solver with fixed or free search (SETTINGS).
+solver with fixed or free search (SETTINGS). HiGHS ignores search
+annotations, so it has one configuration, `highs`, which runs every model
+with the family's search file; `highs-noreason` is its ablation of the
+blackbox explanations (MZN_MIP_BLACKBOX_REASONS, see
+highs-blackbox/README.md). Every blackbox here is a bounds blackbox, which
+HiGHS explains by default, so there is no ablation that adds explanations.
+HiGHS is not in the final grid.
 
 Each solver runs the instances matched to its strength: the comparison is
 only within a solver, and Chuffed, Huub and CP-SAT prove in a second what
-takes Gecode a minute. mzn-bench crosses every instance row with every
-configuration, and the search file depends on the family, so a run set is one
-mzn-bench run per family and configuration, in
-results/<name>/<run set>/<family>/<configuration>/, with one row per
-(instance, model) cell.
+takes Gecode a minute. HiGHS is weaker than Gecode here: in a minute it
+proves the squares up to about N = 16, decides some of the rectangles with
+N = 15 to 17 and proves partridge-n5, and on Gecode's larger instances it
+does not finish the root node. Its instances (HIGHS_INSTANCES) are Gecode's
+shifted down, so that each family runs from instances it proves to ones out
+of its reach.
+
+mzn-bench crosses every instance row with every configuration, and the
+search file depends on the family, so a run set is one mzn-bench run per
+family and configuration, in results/<name>/<run set>/<family>/<configuration>/,
+with one row per (instance, model) cell.
 
 `gaps` runs only what the showcase study did not (study.py imports its runs
 first): the missing cells of each run set and configuration.
@@ -45,7 +58,7 @@ from __future__ import annotations
 
 import argparse
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
@@ -86,6 +99,7 @@ class Setting:
 
     solver: str
     free: bool = False
+    env: dict = field(default_factory=dict)
 
 
 SETTINGS = {
@@ -96,6 +110,8 @@ SETTINGS = {
     "huub-free": Setting(solvers.HUUB, free=True),
     "cpsat": Setting(solvers.CPSAT),
     "cpsat-free": Setting(solvers.CPSAT, free=True),
+    "highs": Setting(solvers.HIGHS),
+    "highs-noreason": Setting(solvers.HIGHS, env={"MZN_MIP_BLACKBOX_REASONS": "none"}),
 }
 
 SQ = {n: f"sq-n{n}" for n in range(2, 36)}
@@ -199,13 +215,36 @@ LONG: Cells = {
     "cpsat": [("rect-n20-76x38", "so-split"), ("rect-n20-76x38", "so-split-strip")],
 }
 
+# HiGHS's instances: the squares for N = 10..20, every rectangle for
+# N = 15..18, and partridge for N = 5 up to 8, the first size with a perfect
+# packing. Each family runs from instances HiGHS proves in seconds to ones
+# where it does not finish the root node in the limit.
+HIGHS_INSTANCES = [
+    *(SQ[n] for n in range(10, 21)),
+    *sorted(p.stem for n in range(15, 19) for p in INSTANCES_DIR.glob(f"rect-n{n}-*.dzn")),
+    *(f"partridge-n{n}" for n in range(5, 9)),
+]
+
+# HiGHS runs every plain model, since which one a MIP solver does best on is
+# its own question, and every blackbox model. It explains every blackbox here
+# by default; the ablation runs the blackbox models without the
+# explanations.
+HIGHS_CELLS: Cells = {
+    "highs": cross(HIGHS_INSTANCES, MODELS),
+    "highs-noreason": cross(HIGHS_INSTANCES, list(BLACKBOX)),
+}
+
 
 def family(instance: str) -> str:
     return instance.split("-n")[0]
 
 
 def run_sets() -> dict[str, RunSet]:
-    return {"main": RunSet(MAIN, 60), "long": RunSet(LONG, 300)}
+    return {
+        "main": RunSet(MAIN, 60),
+        "long": RunSet(LONG, 300),
+        "highs": RunSet(HIGHS_CELLS, 60),
+    }
 
 
 # The final grid: 300 s per run, compilation included.
@@ -321,7 +360,7 @@ def configuration(name: str, search: str, run_dir: Path) -> Configuration:
     s = SETTINGS[name]
     return Configuration(
         name=name,
-        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB),
+        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=s.env),
         free_search=s.free,
         extra_model_files=[MODELS_DIR / f"search-{search}.mzn"],
     )

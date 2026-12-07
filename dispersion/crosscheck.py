@@ -5,8 +5,9 @@
 
 The 12 small instances of instances/small (n = 12, 16, 20; euclid and
 uniform; two seeds) run in every configuration of bench.py with every
-formulation it runs, 20 s each, through bench.run, common/bench.py and the
-collector, as a campaign run does.
+formulation it runs (FORMULATIONS and HIGHS_FORMULATIONS), 20 s each,
+through bench.run, common/bench.py and the collector, as a campaign run
+does.
 
 The checks:
 
@@ -83,7 +84,8 @@ def main() -> None:
         optima[stem] = result[0]
 
     shutil.rmtree(OUT, ignore_errors=True)
-    cells = {s: [(i, m) for i in stems for m in ms] for s, ms in bench.FORMULATIONS.items()}
+    formulations = {**bench.FORMULATIONS, **bench.HIGHS_FORMULATIONS}
+    cells = {s: [(i, m) for i in stems for m in ms] for s, ms in formulations.items()}
     bench.run(
         cells,
         OUT,

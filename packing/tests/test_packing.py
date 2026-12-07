@@ -274,7 +274,7 @@ def test_final_grid_runs_every_cell_at_300_s_as_run_set_main():
 
 def test_final_grid_runs_exactly_the_locked_pair_per_configuration_and_family():
     cells = bench.final_run_sets()["main"].cells
-    assert set(cells) == set(bench.SETTINGS) == set(bench.FINAL_MODELS)
+    assert set(cells) == set(bench.SETTINGS) - set(bench.HIGHS_CELLS) == set(bench.FINAL_MODELS)
     for config, rows in cells.items():
         assert len(rows) == len(set(rows)), config
         for fam in bench.FAMILIES:
