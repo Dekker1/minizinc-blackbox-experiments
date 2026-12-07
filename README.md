@@ -383,6 +383,7 @@ uv run python dispersion/bench.py final --name final --slurm
 uv run python queueing/bench.py final --name final --slurm
 uv run python lp-relaxation/bench.py final --name final --slurm
 uv run python planning-scheduling/bench.py final --name final --slurm
+uv run python lp-auto/bench.py --final --name final-auto --slurm
 ```
 
 Each experiment needs its instances prepared first, as in its section below.
@@ -400,10 +401,14 @@ uv run python dispersion/analysis.py --name final --no-import --report dispersio
 uv run python queueing/analysis.py --name final --report queueing/report/final
 uv run python lp-relaxation/analysis.py --name final --report lp-relaxation/report/final
 uv run python planning-scheduling/analysis.py --name final --report planning-scheduling/report/final
+uv run python lp-auto/analysis.py --name final-auto --import final --report lp-auto/report/final
 ```
 
 Queueing, the LP relaxation, and planning and scheduling import no study
-runs, so their analyses do not take `--no-import`.
+runs, so their analyses do not take `--no-import`. The automatic LP
+relaxation runs only its automatic models, and its analysis imports the plain
+and hand-written runs from the final grids of the LP relaxation and of
+planning and scheduling, so those must run first.
 
 HiGHS is a job set of its own, launched after the main grid so that it can
 be dropped without touching it. In each experiment, `final-highs` runs the

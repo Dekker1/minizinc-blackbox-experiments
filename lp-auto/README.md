@@ -167,6 +167,33 @@ and every proved optimum against the published one, and reports the pairs
 above, the best plain key against the best automatic one, the compile cost
 and the LP's cost per call.
 
+### The final grid
+
+`bench.py --final` runs only the automatic side, at 300 s. The plain model
+with the root cut and the hand-written LP are already in the final grids of
+`../lp-relaxation` and `../planning-scheduling`, and `analysis.py --import`
+reads those runs instead of repeating them. The lp-relaxation final grid
+includes the hand-written LP with the root cut (the key `handcut` here), so
+`hand` (the reference for `matched`) runs in this grid too. `FINAL_*` in
+`bench.py` fixes the grid:
+
+- Settings: Gecode, and Chuffed and Huub with free search. In the
+  preliminary runs, free search proved at least as many instances as fixed
+  search under every key.
+- Keys: `autoadapt`, `matched` and `hand` on lp-relaxation, and
+  `relaxadapt` and `matched` on planning and scheduling. `autoadapt` takes
+  0.12 to 0.16 of `auto`'s solve time on GAP types A to D, and is within
+  7 % of it on the knapsack instances. On planning and scheduling, the
+  relaxation library cuts the LP from 20,500 rows to 187 with the same root
+  bound.
+- Instances: twelve from lp-relaxation's final grid (`mknap1-07`, `weing8`,
+  `weish30`, `pb7`, `cb1-01`, `cb5-11`, `cb9-21`, `gap1-1`, `gap8-1`,
+  `gap12-1`, `gapa-1`, `gapd-1`) and six from planning and scheduling's main
+  set (`c24j3m1`, `de24j3m1`, `df26j3m1`, `e35j7m1`, `e40j8m1`,
+  `e50j10m1`). Both sets range from easy to out of reach at 300 s.
+
+That is 144 runs, or at most 12 CPU-hours.
+
 ## The challenge sweep
 
 `challenge/` runs the MiniZinc Challenge archive
@@ -374,6 +401,13 @@ uv run python lp-relaxation/instances/published.py prepare
 uv run python planning-scheduling/instances/hooker.py prepare
 uv run python lp-auto/bench.py --name prelim --time-limit 60 --jobs 4
 uv run python lp-auto/analysis.py --name prelim
+```
+
+The final grid, after the source experiments' final grids (named `final`):
+
+```sh
+uv run python lp-auto/bench.py --final --name final-auto --slurm
+uv run python lp-auto/analysis.py --name final-auto --import final --report lp-auto/report/final
 ```
 
 The sweep:

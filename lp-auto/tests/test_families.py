@@ -77,6 +77,21 @@ def test_auto_keys_differ_only_in_flags():
     }
 
 
+def test_final_grid_is_within_the_source_final_grids():
+    """--final runs instances and settings whose rootcut and hand-written LP runs exist."""
+    lp, ps = bench.lp_bench, bench.ps_bench
+    final_lp = {q["name"] for q in lp.grid_instances()[0] if lp.in_final(q)}
+    assert set(bench.FINAL_INSTANCES["lp-relaxation"]) <= final_lp
+    assert set(bench.FINAL_INSTANCES["planning-scheduling"]) <= set(ps.select(ps.DEFAULT_SETS))
+    for setting in bench.FINAL_SETTINGS:
+        assert set(ps.FINAL_MODELS[setting]) == {"rootcut", "lp"}
+        for keys in lp.FINAL_MODELS[setting].values():
+            assert set(keys) == {"rootcut", "lp"}
+    for keys in bench.FINAL_KEYS.values():
+        assert set(keys) <= set(bench.KEYS)
+        assert "matched" in keys
+
+
 def test_imported_keys():
     """The source experiments' final-grid models map to rootcut, handcut and hand."""
     lp, ps = bench.lp_bench, bench.ps_bench

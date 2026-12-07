@@ -3,6 +3,7 @@
 
     uv run python lp-auto/bench.py --name prelim --sets cb1 gap12 main --time-limit 60
     uv run python lp-auto/bench.py --name try --dry-run
+    uv run python lp-auto/bench.py --final --name final-auto --slurm
 
 The families are those of ../lp-relaxation (multidimensional knapsack and
 generalised assignment, `instances/published.py prepare`) and
@@ -26,6 +27,10 @@ model keys (KEYS):
 - `relax`, `relaxadapt`: `auto` and `autoadapt` with the relaxation library
   (`lp-relax-options relax`), which replaces the linearisation of scheduling
   constraints by energy rows and leaves out diffn and lexicographic orderings.
+
+--final runs the final grid (FINAL_*): only the automatic keys, at 300 s,
+on a subset of the source experiments' final grids, whose rootcut and
+hand-written LP runs analysis.py --import reads.
 
 The flags differ between keys, and mzn-bench sets flags per configuration, so
 each solver setting (SETTINGS) has one configuration per flag set: `<setting>`
@@ -153,6 +158,37 @@ SETTINGS = ["gecode", "chuffed", "chuffed-free", "huub", "huub-free", "cpsat", "
 DEFAULT_SETTINGS = ["gecode", "chuffed", "chuffed-free", "huub", "huub-free"]
 
 
+# The final grid (--final), at FINAL_TIMEOUT_S: only the automatic side. The plain
+# models and the hand-written LP are in the source experiments' own final grids
+# (rootcut and lp in both, FINAL_MODELS there), and analysis.py --import reads those
+# runs instead of repeating them. lp-relaxation's final grid has the hand-written LP
+# with the root cut only, so `hand` (without it) runs here, as matched's reference.
+FINAL_TIMEOUT_S = 300
+# Gecode has fixed search only. Chuffed and Huub take free search, which in the
+# preliminary family runs proved at least as many instances as fixed search under
+# every key (GAP: matched 2 and 3 with free search, 0 with fixed).
+FINAL_SETTINGS = ["gecode", "chuffed-free", "huub-free"]
+# autoadapt over auto: on GAP types A to D its solve time is 0.12 to 0.16 of auto's,
+# and on the knapsack its time is within 7 % of auto's. relaxadapt on
+# planning-scheduling: the relaxation library cuts the LP from 20500 rows to 187 with
+# the same root bound, where auto's LP is 15k to 62k rows and proves 1 of 8.
+FINAL_KEYS = {
+    "lp-relaxation": ["autoadapt", "matched", "hand"],
+    "planning-scheduling": ["relaxadapt", "matched"],
+}
+# A subset of each source experiment's final grid, from easy to out of reach at
+# 300 s: knapsack (mknap1, mknap2, Chu and Beasley at each size), GAP (small,
+# medium and large OR-Library sets, types A and D), and planning-scheduling's main
+# set across its sizes.
+FINAL_INSTANCES = {
+    "lp-relaxation": [
+        "mknap1-07", "weing8", "weish30", "pb7", "cb1-01", "cb5-11", "cb9-21",
+        "gap1-1", "gap8-1", "gap12-1", "gapa-1", "gapd-1",
+    ],
+    "planning-scheduling": ["c24j3m1", "de24j3m1", "df26j3m1", "e35j7m1", "e40j8m1", "e50j10m1"],
+}  # fmt: skip
+
+
 def configuration_name(setting: str, key: str) -> str:
     return setting if not KEYS[key].flags else f"{setting}-{key}"
 
@@ -246,16 +282,31 @@ def main() -> None:
     p.add_argument("--settings", nargs="+", choices=SETTINGS, default=DEFAULT_SETTINGS)
     p.add_argument("--keys", nargs="+", choices=list(KEYS), default=list(KEYS))
     p.add_argument("--time-limit", type=int, help="seconds (default 180)")
+    p.add_argument(
+        "--final",
+        action="store_true",
+        help="the final grid: FINAL_INSTANCES, FINAL_SETTINGS and FINAL_KEYS at 300 s",
+    )
     bench.add_run_arguments(p)
     args = p.parse_args()
 
-    chosen = instances(args.sets, args.instances)
-    settings = args.settings
-    time_limit = args.time_limit or TIMEOUT_S
+    if args.final:
+        if args.sets or args.instances or args.time_limit or args.keys != list(KEYS):
+            p.error("the final grid's instances, keys and limit are fixed (FINAL_*)")
+        names = [n for family in FINAL_INSTANCES.values() for n in family]
+        chosen = instances([], names)
+        settings = [
+            s for s in FINAL_SETTINGS if s in args.settings or args.settings == DEFAULT_SETTINGS
+        ]
+        time_limit = FINAL_TIMEOUT_S
+    else:
+        chosen = instances(args.sets, args.instances)
+        settings = args.settings
+        time_limit = args.time_limit or TIMEOUT_S
     for family, insts in chosen.items():
         if not insts:
             continue
-        keys = args.keys
+        keys = FINAL_KEYS[family] if args.final else args.keys
         for setting in settings:
             # plain, rootcut and hand: one configuration over a row per key. The automatic
             # keys: one row per instance, one configuration per key, since only flags differ.
