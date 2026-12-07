@@ -1299,8 +1299,16 @@ class Highs {
    * and rejects every candidate solution it declares infeasible. While any
    * user propagator is present, the MIP solver runs without presolve and
    * symmetry detection, since neither knows about the propagator.
+   *
+   * reason_start and reason_index (both may be null) give, for each bound
+   * reference r (2k for the lower and 2k + 1 for the upper bound of
+   * cols[k]), the bounds that new bound r depends on, as
+   * reason_index[reason_start[r]] to reason_index[reason_start[r + 1] - 1];
+   * reason_start has 2 * num_col + 1 entries. See HighsUserPropagator.
    */
   HighsStatus addUserPropagator(const HighsInt num_col, const HighsInt* cols,
+                                const HighsInt* reason_start,
+                                const HighsInt* reason_index,
                                 HighsUserPropagatorFunction function,
                                 void* user_data);
 

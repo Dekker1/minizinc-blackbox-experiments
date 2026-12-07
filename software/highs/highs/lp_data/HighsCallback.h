@@ -82,11 +82,31 @@ using HighsCallbackFunctionType =
     std::function<void(int, const std::string&, const HighsCallbackOutput*,
                        HighsCallbackInput*, void*)>;
 
-// EXPERIMENTAL: a user bounds propagator over columns of the original model
+// EXPERIMENTAL: a user bounds propagator over columns of the original model.
+//
+// Bound references number the bounds of the propagator's columns: 2k is the
+// lower and 2k + 1 the upper bound of cols[k]. If reason_start is not empty,
+// it has 2 * cols.size() + 1 entries, and the new bound 2k + side depends
+// only on the bounds reason_index[reason_start[r]] to
+// reason_index[reason_start[r + 1] - 1], with r = 2k + side. Conflict
+// analysis then explains each bound change by the values those bounds had
+// when the propagator was called, and the propagator is called again only
+// when one of them has changed. Without reasons, bound changes are
+// unexplained and every bound is watched.
 struct HighsUserPropagator {
   std::vector<HighsInt> cols;
+  std::vector<HighsInt> reason_start;
+  std::vector<HighsInt> reason_index;
+  // Derived by Highs::addUserPropagator: the watched bound references, and
+  // the first global bound reference of this propagator (the sum of
+  // 2 * cols.size() over the propagators before it), which numbers the
+  // reasons of its bound changes in the MIP solver.
+  std::vector<HighsInt> watched;
+  HighsInt ref_offset = 0;
   HighsUserPropagatorFunction function = nullptr;
   void* user_data = nullptr;
+
+  bool explained() const { return !reason_start.empty(); }
 };
 
 struct HighsCallback {

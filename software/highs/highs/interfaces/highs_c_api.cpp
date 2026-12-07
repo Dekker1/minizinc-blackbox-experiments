@@ -774,10 +774,13 @@ HighsInt Highs_stopCallback(void* highs, const HighsInt callback_type) {
 
 HighsInt Highs_addUserPropagator(void* highs, const HighsInt num_col,
                                  const HighsInt* cols,
+                                 const HighsInt* reason_start,
+                                 const HighsInt* reason_index,
                                  HighsUserPropagatorFunction function,
                                  void* user_data) {
   return (HighsInt)((Highs*)highs)
-      ->addUserPropagator(num_col, cols, function, user_data);
+      ->addUserPropagator(num_col, cols, reason_start, reason_index, function,
+                          user_data);
 }
 
 HighsInt Highs_clearUserPropagators(void* highs) {

@@ -40,6 +40,12 @@ class HighsDomain {
       kCliqueTable = -5,
       kConflictingBounds = -6,
       kObjective = -7,
+      // EXPERIMENTAL: types kUserPropagator - g for g >= 0 are bound changes
+      // and infeasibilities derived by a user propagator. g is the global
+      // bound reference (HighsUserPropagator::ref_offset plus the
+      // propagator's own reference), and the index is the size of the
+      // domain change stack when the propagator was called.
+      kUserPropagator = -8,
     };
     static Reason branching() { return Reason{kBranching, 0}; }
     static Reason unspecified() { return Reason{kUnknown, 0}; }
@@ -59,6 +65,12 @@ class HighsDomain {
       return Reason{kConflictingBounds, pos};
     }
     static Reason objective() { return Reason{kObjective, 0}; }
+    static Reason userPropagator(HighsInt global_ref, HighsInt stack_size) {
+      return Reason{kUserPropagator - global_ref, stack_size};
+    }
+    static bool isUserPropagator(HighsInt type) {
+      return type <= kUserPropagator;
+    }
   };
 
   class ConflictSet {
@@ -124,6 +136,11 @@ class HighsDomain {
                          HighsPseudocost& pseudocost);
 
     bool explainInfeasibility();
+
+    // EXPERIMENTAL: explains a bound change (infeasibility false) or an
+    // empty domain (infeasibility true) derived by a user propagator, from
+    // its reasons and the bounds at the time of the call
+    bool explainUserPropagator(const Reason& reason, bool infeasibility);
 
     bool explainInfeasibilityConflict(const HighsDomainChange* conflict,
                                       HighsInt len);
@@ -476,10 +493,15 @@ class HighsDomain {
   std::vector<HighsInt> colLowerPos_;
   std::vector<HighsInt> colUpperPos_;
   std::vector<HighsInt> branchPos_;
-  // EXPERIMENTAL: for each user propagator, the bounds of its columns after
-  // its last call in this domain (lower bounds, then upper bounds). A
-  // propagator whose columns still have these bounds is not called again.
+  // EXPERIMENTAL: for each user propagator, the values of its watched bounds
+  // (HighsUserPropagator::watched) at its last call in this domain. A
+  // propagator whose watched bounds still have these values is not called
+  // again. userPropagatorStackSize_ holds the size of the domain change
+  // stack after the bound changes of that call: backtracking below it undoes
+  // some of them, and invalidates the entry.
   std::vector<std::vector<double>> userPropagatorBounds_;
+  std::vector<HighsInt> userPropagatorStackSize_;
+  void invalidateUserPropagators(HighsInt stack_size);
   bool propagateUserPropagators();
   bool propagateModel();
   HighsHashTable<HighsInt> redundantRows_;
@@ -517,7 +539,8 @@ class HighsDomain {
         branchPos_(other.branchPos_),
         col_lower_(other.col_lower_),
         col_upper_(other.col_upper_),
-        userPropagatorBounds_(other.userPropagatorBounds_) {
+        userPropagatorBounds_(other.userPropagatorBounds_),
+        userPropagatorStackSize_(other.userPropagatorStackSize_) {
     for (CutpoolPropagation& cutpoolprop : cutpoolpropagation)
       cutpoolprop.domain = this;
     for (ConflictPoolPropagation& conflictprop : conflictPoolPropagation)
@@ -553,6 +576,7 @@ class HighsDomain {
     col_lower_ = other.col_lower_;
     col_upper_ = other.col_upper_;
     userPropagatorBounds_ = other.userPropagatorBounds_;
+    userPropagatorStackSize_ = other.userPropagatorStackSize_;
     for (CutpoolPropagation& cutpoolprop : cutpoolpropagation)
       cutpoolprop.domain = this;
     for (ConflictPoolPropagation& conflictprop : conflictPoolPropagation)

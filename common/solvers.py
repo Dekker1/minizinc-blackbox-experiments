@@ -30,15 +30,18 @@ GECODE = "org.gecode.gecode"
 CHUFFED = "org.chuffed.chuffed"
 HUUB = "solutions.huub.blackbox-poc"
 CPSAT = "com.google.ortools.sat.blackbox-poc"
+HIGHS = "org.minizinc.mip.highs.blackbox-poc"
 
 # The statistic that measures search effort for each solver, as MiniZinc
 # reports it. Gecode and Chuffed count nodes; the two LCG solvers with
-# restarts and clause learning count failures (conflicts).
+# restarts and clause learning count failures (conflicts). HiGHS counts
+# branch-and-bound nodes.
 EFFORT_STATISTIC = {
     GECODE: "nodes",
     CHUFFED: "nodes",
     HUUB: "failures",
     CPSAT: "failures",
+    HIGHS: "nodes",
 }
 
 

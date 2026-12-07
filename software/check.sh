@@ -9,10 +9,10 @@ export PATH="${PREFIX}/bin:${PATH}"
 export MZN_SOLVER_PATH="${PREFIX}/share/minizinc/solvers${MZN_SOLVER_PATH:+:${MZN_SOLVER_PATH}}"
 fail=0
 SOLVERS="org.gecode.gecode org.chuffed.chuffed org.chuffed.chuffed_ek solutions.huub.blackbox-poc
-  com.google.ortools.sat.blackbox-poc"
+  com.google.ortools.sat.blackbox-poc org.minizinc.mip.highs.blackbox-poc"
 # The solvers that implement MiniZinc's blackbox interface.
 BLACKBOX_SOLVERS="org.gecode.gecode org.chuffed.chuffed solutions.huub.blackbox-poc
-  com.google.ortools.sat.blackbox-poc"
+  com.google.ortools.sat.blackbox-poc org.minizinc.mip.highs.blackbox-poc"
 check() { # check <description> <command...>
   local what=$1; shift
   if out=$("$@" 2>&1); then
@@ -134,6 +134,9 @@ rm -f "${probe}" "${probe}.mzn" "${probe}-diffn.mzn" "${probe}-float.mzn" "${pro
 check "MiniZinc evaluator (test_mzn_eval)" test_mzn_eval
 # The LP solver behind the lp-relaxation blackbox (software/probe/highs_lp.py).
 check "HiGHS 1.16.1 loads and solves an LP" python3 "${SOFTWARE}/probe/highs_lp.py" "${PREFIX}"
+# HiGHS's user propagators on random small MIPs, against brute force
+# (software/probe/highs_user_propagator.cpp).
+check "HiGHS user propagators agree with brute force" test_highs_user_propagator 400
 # HiGHS 1.16.0 declares both MIPs infeasible with presolve on: its
 # enumeration presolve drops a substitution whose column it has fixed. 1.16.1
 # fixes it (software/highs-presolve-enumeration).

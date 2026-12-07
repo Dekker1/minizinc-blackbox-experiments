@@ -6,9 +6,11 @@
 
 /// EXPERIMENTAL: blackbox constraints for MIP solvers that accept a user propagator
 /// (MIPWrapper::addUserPropagator). Only `blackbox_dll` libraries with integer variables are
-/// supported. A bounds blackbox (fzn_blackbox_bounds) runs on every call with the current
-/// bounds. A value blackbox (fzn_blackbox) runs once all of its inputs are fixed, and fixes its
-/// outputs.
+/// supported. A bounds blackbox (fzn_blackbox_bounds) runs with the current bounds whenever a
+/// bound named in its reason blueprint changes, and its blueprint becomes the reasons of the
+/// bounds it derives. A value blackbox (fzn_blackbox) runs once all of its inputs are fixed,
+/// and fixes its outputs, with all input bounds as the reason. MIPSolverinstance drops the
+/// reasons that MZN_MIP_BLACKBOX_REASONS says not to use (by default those of value blackboxes).
 ///
 /// The solver also calls the propagator with all columns fixed to check each candidate
 /// solution, so a bounds blackbox must reject (return an empty interval for) every fixed
@@ -63,13 +65,29 @@ private:
 class MIPBlackbox : public MIPUserPropagator {
 public:
   /// Value mode: the first nInputs columns are inputs, the rest outputs. Bounds mode: nInputs
-  /// is ignored and every column is passed as a lower/upper bound pair.
+  /// is ignored and every column is passed as a lower/upper bound pair, and flatReason is
+  /// MiniZinc's flattened reason blueprint (see setBlueprint).
   MIPBlackbox(std::shared_ptr<MIPBlackboxLibrary> library, const std::vector<std::string>& args,
-              bool valueMode, size_t nColumns, size_t nInputs)
+              bool valueMode, size_t nColumns, size_t nInputs,
+              const std::vector<long long>& flatReason = {})
       : _library(std::move(library)),
         _valueMode(valueMode),
         _nColumns(nColumns),
         _nInputs(valueMode ? nInputs : nColumns) {
+    if (_valueMode) {
+      // Every output bound depends on every input bound; inputs are never changed.
+      reasonStart.assign(2 * _nColumns + 1, 0);
+      for (size_t r = 0; r < 2 * _nColumns; ++r) {
+        reasonStart[r + 1] = reasonStart[r] + (r >= 2 * _nInputs ? 2 * _nInputs : 0);
+      }
+      for (size_t r = 2 * _nInputs; r < 2 * _nColumns; ++r) {
+        for (size_t q = 0; q < 2 * _nInputs; ++q) {
+          reasonIndex.push_back(static_cast<int>(q));
+        }
+      }
+    } else {
+      setBlueprint(flatReason);
+    }
     if (_library->init != nullptr) {
       std::vector<const char*> argv;
       argv.reserve(args.size());
@@ -102,6 +120,54 @@ public:
   long long calls = 0;
 
 private:
+  /// flatReason holds, for each column, [index, |R_lb|, (column, bound)..., |R_ub|, (column,
+  /// bound)...] with 1-based indices, and bound 1 for the lower and 2 for the upper bound.
+  /// Empty: every bound depends on every bound.
+  void setBlueprint(const std::vector<long long>& flat) {
+    const size_t nRef = 2 * _nColumns;
+    std::vector<std::vector<int>> reasons(nRef);
+    if (flat.empty()) {
+      for (auto& r : reasons) {
+        for (size_t q = 0; q < nRef; ++q) {
+          r.push_back(static_cast<int>(q));
+        }
+      }
+    } else {
+      size_t pos = 0;
+      auto next = [&]() {
+        if (pos >= flat.size()) {
+          throw Error("mip_blackbox_bounds: truncated reason blueprint");
+        }
+        return flat[pos++];
+      };
+      for (size_t k = 0; k < _nColumns; ++k) {
+        const long long idx = next() - 1;
+        if (idx < 0 || idx >= static_cast<long long>(_nColumns)) {
+          throw Error("mip_blackbox_bounds: bad index in the reason blueprint");
+        }
+        for (int side = 0; side < 2; ++side) {
+          const long long count = next();
+          for (long long t = 0; t < count; ++t) {
+            const long long var = next() - 1;
+            const long long bnd = next() - 1;
+            if (var < 0 || var >= static_cast<long long>(_nColumns) || (bnd != 0 && bnd != 1)) {
+              throw Error("mip_blackbox_bounds: bad bound in the reason blueprint");
+            }
+            reasons[2 * idx + side].push_back(static_cast<int>(2 * var + bnd));
+          }
+        }
+      }
+      if (pos != flat.size()) {
+        throw Error("mip_blackbox_bounds: trailing data in the reason blueprint");
+      }
+    }
+    reasonStart.assign(1, 0);
+    for (const auto& r : reasons) {
+      reasonIndex.insert(reasonIndex.end(), r.begin(), r.end());
+      reasonStart.push_back(static_cast<int>(reasonIndex.size()));
+    }
+  }
+
   /// Bounds beyond 32 bits are clipped, as in Chuffed: blackboxes are written for 32-bit values.
   static constexpr int64_t kMax = 2147483646;
   static int64_t lower(double v) {
@@ -121,12 +187,16 @@ private:
       _in[2 * i] = lower(lb[i]);
       _in[2 * i + 1] = upper(ub[i]);
     }
+    _out = _in;
     call();
     for (size_t i = 0; i < _nColumns; ++i) {
       const int64_t l = std::max(_in[2 * i], _out[2 * i]);
       const int64_t u = std::min(_in[2 * i + 1], _out[2 * i + 1]);
       if (l > u) {
-        return false;
+        // An empty domain, which the solver explains from this column's reasons.
+        nlb[i] = static_cast<double>(l);
+        nub[i] = static_cast<double>(u);
+        return true;
       }
       // Only tighten: a clipped bound must not replace an infinite one.
       if (l > _in[2 * i]) {
@@ -147,13 +217,12 @@ private:
       }
       _in[i] = l;
     }
+    std::fill(_out.begin(), _out.end(), 0);
     call();
+    // An output outside its bounds leaves it an empty domain, which the solver detects.
     for (size_t k = 0; k < _out.size(); ++k) {
       const size_t i = _nInputs + k;
       const auto v = static_cast<double>(_out[k]);
-      if (v < lb[i] - 1e-6 || v > ub[i] + 1e-6) {
-        return false;
-      }
       nlb[i] = v;
       nub[i] = v;
     }

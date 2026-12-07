@@ -1206,15 +1206,37 @@ void MIPSolverinstance<MIPWrapper>::addBlackbox(const Call* call, bool valueMode
     exprToVarArray(call->arg(2), outputs);
     cols.insert(cols.end(), outputs.begin(), outputs.end());
   }
-  // The reason blueprint of a bounds blackbox is not used: HiGHS learns no clauses from a
-  // user propagator's bounds, and calls it whenever propagation runs.
+  // flat_reason: MiniZinc's flattened blueprint of a bounds blackbox, for each variable
+  // [index, |R_lb|, (var, bound)..., |R_ub|, (var, bound)...] with 1-based indices, and bound 1
+  // for the lower and 2 for the upper bound. Empty: every bound may depend on every bound.
+  std::vector<long long> flatReason;
+  if (!valueMode) {
+    Ref<ArrayLit> al = eval_array_lit(_env.envi(), call->arg(2));
+    for (unsigned int i = 0; i < al->size(); ++i) {
+      flatReason.push_back(eval_int(_env.envi(), (*al)[i]).toInt());
+    }
+  }
 
   auto& library = _blackboxLibraries[path];
   if (!library) {
     library = std::make_shared<MIPBlackboxLibrary>(path);
   }
-  _blackboxes.push_back(
-      std::make_unique<MIPBlackbox>(library, args, valueMode, cols.size(), nInputs));
+  _blackboxes.push_back(std::make_unique<MIPBlackbox>(library, args, valueMode, cols.size(),
+                                                      nInputs, flatReason));
+  // Which blackboxes explain their bound changes to the solver's conflict analysis
+  // (EXPERIMENTAL, for ablations): MZN_MIP_BLACKBOX_REASONS=bounds (the default) explains bounds
+  // blackboxes from their blueprints, `all` also value blackboxes (every output from every input
+  // bound), and `none` neither. Explaining value blackboxes made HiGHS search several times as
+  // many nodes on the models tried so far.
+  const char* reasons = std::getenv("MZN_MIP_BLACKBOX_REASONS");
+  const std::string mode = reasons == nullptr || reasons[0] == '\0' ? "bounds" : reasons;
+  if (mode != "bounds" && mode != "all" && mode != "none") {
+    throw Error("MZN_MIP_BLACKBOX_REASONS must be bounds, all or none, not " + mode);
+  }
+  if (mode == "none" || (mode == "bounds" && valueMode)) {
+    _blackboxes.back()->reasonStart.clear();
+    _blackboxes.back()->reasonIndex.clear();
+  }
   getMIPWrapper()->addUserPropagator(cols, _blackboxes.back().get());
 }
 

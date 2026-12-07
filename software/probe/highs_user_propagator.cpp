@@ -7,8 +7,11 @@
 //   check   rejects only fixed forbidden assignments (lazy enforcement)
 //   bounds  also shaves bounds that no allowed assignment inside the box
 //           supports, and reports an empty box as infeasible
-// The test compares HiGHS's status and objective with exhaustive
-// enumeration, and checks that the returned solution is allowed.
+// Each mode runs without reasons, rejecting by its return value, and with
+// reasons (every bound depends on every bound), rejecting with an empty
+// domain, which conflict analysis then explains. The test compares HiGHS's
+// status and objective with exhaustive enumeration, and checks that the
+// returned solution is allowed.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -25,6 +28,7 @@ struct Instance {
   std::vector<double> rhs;                // row <= rhs
   std::set<std::vector<int>> forbidden;
   bool bounds_mode;
+  bool explained;
   long calls = 0;
 };
 
@@ -67,8 +71,16 @@ static HighsInt propagate(void* data, HighsInt num_col, const double* lower,
     hi[j] = (int)std::floor(upper[j] + 1e-6);
     if (lo[j] != hi[j]) fixed = false;
   }
+  // Without reasons, reject by the return value; with them, by an empty
+  // domain for column 0.
+  auto reject = [&]() -> HighsInt {
+    if (!in.explained) return 1;
+    new_lower[0] = 1;
+    new_upper[0] = 0;
+    return 0;
+  };
   if (!in.bounds_mode) {
-    if (fixed && !allowed(in, lo)) return 1;
+    if (fixed && !allowed(in, lo)) return reject();
     return 0;
   }
   // Bounds mode: the hull of the allowed assignments in the box.
@@ -82,7 +94,7 @@ static HighsInt propagate(void* data, HighsInt num_col, const double* lower,
       shi[j] = std::max(shi[j], x[j]);
     }
   });
-  if (!any) return 1;
+  if (!any) return reject();
   for (int j = 0; j < num_col; ++j) { new_lower[j] = slo[j]; new_upper[j] = shi[j]; }
   return 0;
 }
@@ -99,6 +111,7 @@ int main(int argc, char** argv) {
     in.n = 2 + rng() % (3 + extra_cols);
     in.d = 2 + rng() % 4;
     in.bounds_mode = t % 2 == 1;
+    in.explained = t % 4 >= 2;
     for (int j = 0; j < in.n; ++j) in.cost.push_back((int)(rng() % 21) - 10);
     int m = rng() % 3;
     for (int r = 0; r < m; ++r) {
@@ -135,8 +148,16 @@ int main(int argc, char** argv) {
     for (int j = 0; j < in.n; ++j) idx[j] = j;
     for (size_t r = 0; r < in.rows.size(); ++r)
       Highs_addRow(h, -Highs_getInfinity(h), in.rhs[r], in.n, idx.data(), in.rows[r].data());
+    // With reasons, every bound depends on every bound.
+    std::vector<HighsInt> reason_start(2 * in.n + 1), reason_index;
+    for (int r = 0; r < 2 * in.n; ++r) {
+      reason_start[r] = (HighsInt)reason_index.size();
+      for (int q = 0; q < 2 * in.n; ++q) reason_index.push_back(q);
+    }
+    reason_start[2 * in.n] = (HighsInt)reason_index.size();
     if (!control &&
-        Highs_addUserPropagator(h, in.n, idx.data(), propagate, &in) != kHighsStatusOk) {
+        Highs_addUserPropagator(h, in.n, idx.data(), in.explained ? reason_start.data() : nullptr,
+                                reason_index.data(), propagate, &in) != kHighsStatusOk) {
       printf("addUserPropagator failed\n");
       return 2;
     }
@@ -159,7 +180,9 @@ int main(int argc, char** argv) {
     if (!ok) {
       ++failures;
       if (!control) printf("trial %d FAILED: n=%d d=%d mode=%s status=%d expected %s\n", t, in.n, in.d,
-             in.bounds_mode ? "bounds" : "check", (int)status,
+             in.bounds_mode ? (in.explained ? "bounds+reasons" : "bounds")
+                            : (in.explained ? "check+reasons" : "check"),
+             (int)status,
              best == INFINITY ? "infeasible" : "optimal");
     }
     total_calls += in.calls;

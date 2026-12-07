@@ -3162,6 +3162,8 @@ HighsStatus Highs::stopCallback(const HighsCallbackType callback_type) {
 
 HighsStatus Highs::addUserPropagator(const HighsInt num_col,
                                      const HighsInt* cols,
+                                     const HighsInt* reason_start,
+                                     const HighsInt* reason_index,
                                      HighsUserPropagatorFunction function,
                                      void* user_data) {
   this->logHeader();
@@ -3182,6 +3184,47 @@ HighsStatus Highs::addUserPropagator(const HighsInt num_col,
       return HighsStatus::kError;
     }
   }
+  const HighsInt num_ref = 2 * num_col;
+  if (reason_start != nullptr) {
+    if (reason_start[0] != 0 ||
+        (reason_index == nullptr && reason_start[num_ref] > 0)) {
+      highsLogUser(options_.log_options, HighsLogType::kError,
+                   "addUserPropagator: invalid reasons\n");
+      return HighsStatus::kError;
+    }
+    propagator.reason_start.assign(reason_start, reason_start + num_ref + 1);
+    for (HighsInt r = 0; r < num_ref; ++r) {
+      if (reason_start[r + 1] < reason_start[r]) {
+        highsLogUser(options_.log_options, HighsLogType::kError,
+                     "addUserPropagator: invalid reasons\n");
+        return HighsStatus::kError;
+      }
+    }
+    propagator.reason_index.assign(reason_index,
+                                   reason_index + reason_start[num_ref]);
+    std::vector<bool> watched(num_ref, false);
+    for (HighsInt ref : propagator.reason_index) {
+      if (ref < 0 || ref >= num_ref) {
+        highsLogUser(options_.log_options, HighsLogType::kError,
+                     "addUserPropagator: reason %d is not a bound of the "
+                     "propagator's columns\n",
+                     int(ref));
+        return HighsStatus::kError;
+      }
+      watched[ref] = true;
+    }
+    for (HighsInt r = 0; r < num_ref; ++r)
+      if (watched[r]) propagator.watched.push_back(r);
+  } else {
+    for (HighsInt r = 0; r < num_ref; ++r) propagator.watched.push_back(r);
+  }
+  const std::vector<HighsUserPropagator>& existing =
+      this->callback_.user_propagators;
+  propagator.ref_offset =
+      existing.empty()
+          ? 0
+          : existing.back().ref_offset +
+                2 * static_cast<HighsInt>(existing.back().cols.size());
   this->callback_.user_propagators.push_back(std::move(propagator));
   return HighsStatus::kOk;
 }

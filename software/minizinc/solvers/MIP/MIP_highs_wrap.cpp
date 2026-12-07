@@ -337,10 +337,15 @@ HighsInt MIPHiGHSWrapper::userPropagatorCallback(void* user_data, HighsInt /*num
 void MIPHiGHSWrapper::solve() {
   setOptions();
   for (auto& [cols, propagator] : _userPropagators) {
-    checkHiGHSReturn(
-        _plugin->Highs_addUserPropagator(_highs, static_cast<HighsInt>(cols.size()), cols.data(),
-                                         userPropagatorCallback, propagator),
-        "unable to add a blackbox constraint");
+    const std::vector<HighsInt> start(propagator->reasonStart.begin(),
+                                      propagator->reasonStart.end());
+    const std::vector<HighsInt> index(propagator->reasonIndex.begin(),
+                                      propagator->reasonIndex.end());
+    checkHiGHSReturn(_plugin->Highs_addUserPropagator(
+                         _highs, static_cast<HighsInt>(cols.size()), cols.data(),
+                         start.empty() ? nullptr : start.data(), index.data(),
+                         userPropagatorCallback, propagator),
+                     "unable to add a blackbox constraint");
   }
   _userPropagators.clear();
 

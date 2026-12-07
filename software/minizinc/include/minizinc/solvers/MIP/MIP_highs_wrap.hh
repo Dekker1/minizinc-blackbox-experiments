@@ -121,6 +121,7 @@ public:
   // EXPERIMENTAL, only in a patched HiGHS: nullptr when the library lacks it
   // NOLINTNEXTLINE(readability-identifier-naming)
   HighsInt (*Highs_addUserPropagator)(void* highs, const HighsInt num_col, const HighsInt* cols,
+                                      const HighsInt* reason_start, const HighsInt* reason_index,
                                       HighsUserPropagatorFunction function,
                                       void* user_data) = nullptr;
 

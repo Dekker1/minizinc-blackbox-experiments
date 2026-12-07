@@ -73,12 +73,14 @@ typedef HighsInt (*HighsCHessianFunctionType)(const HighsInt, const HighsInt*,
 
 // EXPERIMENTAL: a user bounds propagator for the MIP solver (see
 // Highs::addUserPropagator). It receives the current bounds of its num_col
-// columns in lower/upper, and writes bounds into new_lower/new_upper that
-// every solution within the given bounds must satisfy. HiGHS intersects them
-// with the current bounds. Returning a nonzero value declares the given
-// bounds infeasible. The function must be deterministic, and it must reject
-// every fixed assignment that violates the constraint it implements: HiGHS
-// calls it with fixed bounds to check each candidate solution.
+// columns in lower/upper, and writes bounds into new_lower/new_upper (which
+// start as copies of lower/upper) that every solution within the given
+// bounds must satisfy. HiGHS intersects them with the current bounds. A
+// column whose new lower bound exceeds its new upper bound, or a nonzero
+// return value, declares the given bounds infeasible. The function must be
+// deterministic, and it must reject every fixed assignment that violates the
+// constraint it implements: HiGHS calls it with fixed bounds to check each
+// candidate solution.
 typedef HighsInt (*HighsUserPropagatorFunction)(void* user_data,
                                                 HighsInt num_col,
                                                 const double* lower,

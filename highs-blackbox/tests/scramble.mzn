@@ -1,5 +1,5 @@
 % y = scramble(x) through a value blackbox; maximise a linear objective.
-% testbb_lib comes from blackbox_libs.mzn, which build.sh generates.
+% testbb_lib comes from blackbox_libs.mzn, which software/install.sh generates.
 include "blackbox_libs.mzn";
 include "experimental/blackbox.mzn";
 

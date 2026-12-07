@@ -2160,6 +2160,7 @@ bool HighsDomain::isRedundantRow(HighsInt row) const {
 }
 
 void HighsDomain::markPropagateCut(Reason reason) {
+  if (Reason::isUserPropagator(reason.type)) return;
   switch (reason.type) {
     case Reason::kUnknown:
     case Reason::kCliqueTable:
@@ -2381,6 +2382,7 @@ void HighsDomain::setDomainChangeStack(
   domchgstack_.clear();
   domchgreason_.clear();
   branchPos_.clear();
+  invalidateUserPropagators(0);
   HighsInt stacksize = static_cast<HighsInt>(domchgstack.size());
   for (HighsInt k = 0; k != stacksize; ++k) {
     if (domchgstack[k].boundtype == HighsBoundType::kLower &&
@@ -2416,6 +2418,7 @@ void HighsDomain::setDomainChangeStack(
   domchgstack_.clear();
   domchgreason_.clear();
   branchPos_.clear();
+  invalidateUserPropagators(0);
   HighsInt stacksize = static_cast<HighsInt>(domchgstack.size());
   HighsInt k = 0;
   for (HighsInt branchPos : branchingPositions) {
@@ -2532,6 +2535,7 @@ void HighsDomain::backtrackToGlobal() {
   prevboundval_.clear();
   domchgreason_.clear();
   branchPos_.clear();
+  invalidateUserPropagators(0);
 }
 
 HighsDomainChange HighsDomain::backtrack() {
@@ -2596,6 +2600,7 @@ HighsDomainChange HighsDomain::backtrack() {
     prevboundval_.clear();
     domchgreason_.clear();
     branchPos_.clear();
+    invalidateUserPropagators(0);
     return HighsDomainChange({0.0, -1, HighsBoundType::kLower});
   }
 
@@ -2603,6 +2608,7 @@ HighsDomainChange HighsDomain::backtrack() {
   domchgstack_.erase(domchgstack_.begin() + k, domchgstack_.end());
   domchgreason_.resize(k);
   prevboundval_.resize(k);
+  invalidateUserPropagators(k);
 
   return backtrackboundchg;
 }
@@ -2618,59 +2624,85 @@ bool HighsDomain::propagate() {
   return result;
 }
 
+void HighsDomain::invalidateUserPropagators(HighsInt stack_size) {
+  for (size_t i = 0; i != userPropagatorStackSize_.size(); ++i)
+    if (stack_size < userPropagatorStackSize_[i])
+      userPropagatorBounds_[i].clear();
+}
+
 bool HighsDomain::propagateUserPropagators() {
   const std::vector<HighsUserPropagator>* propagators =
       mipsolver->userPropagators();
   if (propagators == nullptr || infeasible_) return false;
-  if (userPropagatorBounds_.size() != propagators->size())
+  if (userPropagatorBounds_.size() != propagators->size()) {
     userPropagatorBounds_.assign(propagators->size(), std::vector<double>());
+    userPropagatorStackSize_.assign(propagators->size(), 0);
+  }
 
   bool changed = false;
-  std::vector<double> bounds, new_lower, new_upper;
+  std::vector<double> watched, lower, upper, new_lower, new_upper;
   for (size_t i = 0; i != propagators->size() && !infeasible_; ++i) {
     const HighsUserPropagator& propagator = (*propagators)[i];
     const size_t n = propagator.cols.size();
-    bounds.resize(2 * n);
-    for (size_t k = 0; k != n; ++k) {
-      bounds[k] = col_lower_[propagator.cols[k]];
-      bounds[n + k] = col_upper_[propagator.cols[k]];
+    watched.resize(propagator.watched.size());
+    for (size_t w = 0; w != propagator.watched.size(); ++w) {
+      const HighsInt r = propagator.watched[w];
+      const HighsInt col = propagator.cols[r >> 1];
+      watched[w] = (r & 1) ? col_upper_[col] : col_lower_[col];
     }
-    if (bounds == userPropagatorBounds_[i]) continue;
+    if (watched == userPropagatorBounds_[i]) continue;
+    userPropagatorBounds_[i] = watched;
 
-    new_lower.assign(bounds.begin(), bounds.begin() + n);
-    new_upper.assign(bounds.begin() + n, bounds.end());
-    if (HighsMipSolver::callUserPropagator(propagator, bounds.data(),
-                                           bounds.data() + n, new_lower.data(),
+    lower.resize(n);
+    upper.resize(n);
+    for (size_t k = 0; k != n; ++k) {
+      lower[k] = col_lower_[propagator.cols[k]];
+      upper[k] = col_upper_[propagator.cols[k]];
+    }
+    new_lower = lower;
+    new_upper = upper;
+    const HighsInt stack_size = static_cast<HighsInt>(domchgstack_.size());
+    auto reason = [&](HighsInt ref) {
+      return propagator.explained()
+                 ? Reason::userPropagator(propagator.ref_offset + ref,
+                                          stack_size)
+                 : Reason::unspecified();
+    };
+    if (HighsMipSolver::callUserPropagator(propagator, lower.data(),
+                                           upper.data(), new_lower.data(),
                                            new_upper.data()) != 0) {
       userPropagatorBounds_[i].clear();
       markInfeasible(Reason::unspecified());
       break;
     }
 
-    // The bound changes have no explanation, so conflict analysis treats
-    // them like branching decisions and never resolves past them
+    // An empty domain first, so that its explanation sees the bounds of the
+    // call rather than bounds already changed by it
+    for (size_t k = 0; k != n; ++k) {
+      if (std::max(new_lower[k], lower[k]) >
+          std::min(new_upper[k], upper[k]) + feastol()) {
+        userPropagatorBounds_[i].clear();
+        markInfeasible(reason(2 * static_cast<HighsInt>(k)));
+        break;
+      }
+    }
+    if (infeasible_) break;
+
     for (size_t k = 0; k != n && !infeasible_; ++k) {
       const HighsInt col = propagator.cols[k];
       if (new_lower[k] > col_lower_[col] + feastol()) {
         changeBound(HighsBoundType::kLower, col, new_lower[k],
-                    Reason::unspecified());
+                    reason(2 * static_cast<HighsInt>(k)));
         changed = true;
       }
       if (!infeasible_ && new_upper[k] < col_upper_[col] - feastol()) {
         changeBound(HighsBoundType::kUpper, col, new_upper[k],
-                    Reason::unspecified());
+                    reason(2 * static_cast<HighsInt>(k) + 1));
         changed = true;
       }
     }
-    if (infeasible_) {
-      userPropagatorBounds_[i].clear();
-      break;
-    }
-    for (size_t k = 0; k != n; ++k) {
-      bounds[k] = col_lower_[propagator.cols[k]];
-      bounds[n + k] = col_upper_[propagator.cols[k]];
-    }
-    userPropagatorBounds_[i] = bounds;
+    if (infeasible_) userPropagatorBounds_[i].clear();
+    userPropagatorStackSize_[i] = static_cast<HighsInt>(domchgstack_.size());
   }
   return changed;
 }
@@ -3545,6 +3577,8 @@ bool HighsDomain::ConflictSet::resolveLinearLeq(HighsCDouble M, double Mlower,
 }
 
 bool HighsDomain::ConflictSet::explainInfeasibility() {
+  if (Reason::isUserPropagator(localdom.infeasible_reason.type))
+    return explainUserPropagator(localdom.infeasible_reason, true);
   switch (localdom.infeasible_reason.type) {
     case Reason::kUnknown:
     case Reason::kBranching:
@@ -3799,6 +3833,8 @@ bool HighsDomain::ConflictSet::explainInfeasibilityLeq(const HighsInt* inds,
 
 bool HighsDomain::ConflictSet::explainBoundChange(
     const std::set<LocalDomChg>& currentFrontier, LocalDomChg domchg) {
+  if (Reason::isUserPropagator(localdom.domchgreason_[domchg.pos].type))
+    return explainUserPropagator(localdom.domchgreason_[domchg.pos], false);
   switch (localdom.domchgreason_[domchg.pos].type) {
     case Reason::kUnknown:
     case Reason::kBranching:
@@ -3926,6 +3962,59 @@ bool HighsDomain::ConflictSet::explainBoundChange(
   }
 
   return false;
+}
+
+bool HighsDomain::ConflictSet::explainUserPropagator(const Reason& reason,
+                                                     bool infeasibility) {
+  const std::vector<HighsUserPropagator>* propagators =
+      localdom.mipsolver->userPropagators();
+  if (propagators == nullptr || propagators->empty()) return false;
+  const HighsInt global_ref = Reason::kUserPropagator - reason.type;
+  auto it = std::upper_bound(
+      propagators->begin(), propagators->end(), global_ref,
+      [](HighsInt g, const HighsUserPropagator& p) { return g < p.ref_offset; });
+  if (it == propagators->begin()) return false;
+  const HighsUserPropagator& propagator = *(--it);
+  const HighsInt ref = global_ref - propagator.ref_offset;
+  if (!propagator.explained() ||
+      ref >= static_cast<HighsInt>(2 * propagator.cols.size()))
+    return false;
+
+  // The bounds in effect when the propagator was called: the stack had
+  // reason.index entries then.
+  const HighsInt stackpos = reason.index - 1;
+  resolvedDomainChanges.clear();
+  auto addBound = [&](HighsInt r) {
+    const HighsInt col = propagator.cols[r >> 1];
+    HighsInt pos;
+    if (r & 1) {
+      const double ub = localdom.getColUpperPos(col, stackpos, pos);
+      if (pos == -1 || globaldom.col_upper_[col] <= ub) return;
+    } else {
+      const double lb = localdom.getColLowerPos(col, stackpos, pos);
+      if (pos == -1 || globaldom.col_lower_[col] >= lb) return;
+    }
+    resolvedDomainChanges.push_back(
+        LocalDomChg{pos, localdom.domchgstack_[pos]});
+  };
+  auto addReasons = [&](HighsInt r) {
+    for (HighsInt i = propagator.reason_start[r];
+         i != propagator.reason_start[r + 1]; ++i)
+      addBound(propagator.reason_index[i]);
+  };
+  if (infeasibility) {
+    // The column's domain became empty: its new lower bound exceeds its
+    // upper bound, or the other way round. Both new bounds and both old
+    // bounds together cover every case.
+    const HighsInt k = ref >> 1;
+    addReasons(2 * k);
+    addReasons(2 * k + 1);
+    addBound(2 * k);
+    addBound(2 * k + 1);
+  } else {
+    addReasons(ref);
+  }
+  return true;
 }
 
 bool HighsDomain::ConflictSet::explainBoundChangeConflict(

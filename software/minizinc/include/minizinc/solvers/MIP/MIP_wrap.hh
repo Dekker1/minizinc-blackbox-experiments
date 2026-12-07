@@ -47,8 +47,15 @@ class MIPUserPropagator {
 public:
   virtual ~MIPUserPropagator() = default;
   /// Read the bounds lb/ub of the propagator's columns and write tightened bounds to nlb/nub,
-  /// which hold lb/ub on entry. Return false if no solution lies within lb/ub.
+  /// which hold lb/ub on entry. A column with nlb > nub, or returning false, says that no
+  /// solution lies within lb/ub.
   virtual bool propagate(const double* lb, const double* ub, double* nlb, double* nub) = 0;
+  /// Optional reasons, numbering the bounds of the columns as 2k (lower bound of column k) and
+  /// 2k + 1 (upper bound): new bound r depends only on the bounds reasonIndex[reasonStart[r]]
+  /// to reasonIndex[reasonStart[r + 1] - 1]. Empty reasonStart: no reasons, every bound may
+  /// matter. Otherwise reasonStart has 2 * (number of columns) + 1 entries.
+  std::vector<int> reasonStart;
+  std::vector<int> reasonIndex;
 };
 
 class MIPWrapper {

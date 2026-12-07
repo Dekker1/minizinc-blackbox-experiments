@@ -25,8 +25,8 @@ The copy's executable is a shell script that runs `wrapper.py` with the real
 binary. The script also fixes the side-file directory, the memory cap and any
 variables passed as `env` (such as a blackbox library's switch for its call
 counters), so a SLURM task depends on nothing in its environment.
-`EFFORT_STATISTIC` names each solver's effort measure: nodes for Gecode and
-Chuffed, failures for Huub and CP-SAT.
+`EFFORT_STATISTIC` names each solver's effort measure: nodes for Gecode,
+Chuffed and HiGHS, failures for Huub and CP-SAT.
 
 `wrapper.py` runs the solver as its child process and writes one side file per
 run, `<run set>/side/<task>_<pid>.json`. The file holds:

@@ -1445,16 +1445,29 @@ HighsInt Highs_stopCallback(void* highs, const HighsInt callback_type);
  * user propagator is present, the MIP solver runs without presolve and
  * symmetry detection.
  *
- * @param highs     A pointer to the Highs instance.
- * @param num_col   The number of columns the propagator reads and bounds.
- * @param cols      An array of length [num_col] with the column indices.
- * @param function  The propagator.
- * @param user_data A pointer passed unchanged to every call of `function`.
+ * Bound references number the bounds of the propagator's columns: 2k is the
+ * lower and 2k + 1 the upper bound of cols[k]. With reasons, new bound r
+ * depends only on the bounds reason_index[reason_start[r]] to
+ * reason_index[reason_start[r + 1] - 1]. Conflict analysis then explains the
+ * propagator's bound changes by those bounds, and the propagator is called
+ * only when one of them changes. Without reasons (reason_start null), its
+ * bound changes are unexplained, and it is called when any bound changes.
+ *
+ * @param highs        A pointer to the Highs instance.
+ * @param num_col      The number of columns the propagator reads and bounds.
+ * @param cols         An array of length [num_col] with the column indices.
+ * @param reason_start Null, or an array of length [2 * num_col + 1] with the
+ *                     start of each bound's reasons in reason_index.
+ * @param reason_index An array with the bound references of the reasons.
+ * @param function     The propagator.
+ * @param user_data    A pointer passed unchanged to every call of `function`.
  *
  * @returns A `kHighsStatus` constant indicating whether the call succeeded.
  */
 HighsInt Highs_addUserPropagator(void* highs, const HighsInt num_col,
                                  const HighsInt* cols,
+                                 const HighsInt* reason_start,
+                                 const HighsInt* reason_index,
                                  HighsUserPropagatorFunction function,
                                  void* user_data);
 
