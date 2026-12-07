@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Run the queueing-control experiment, locally or on SLURM.
 
-    uv run python queueing/bench.py all --name final --slurm
+    uv run python queueing/bench.py final --name final --slurm
     nice -n 10 uv run python queueing/bench.py prelim --name prelim
-    uv run python queueing/bench.py all --name try --dry-run
+    uv run python queueing/bench.py final --name try --dry-run
 
 Run sets:
 
-- `all`: the 300 paper-style instances of instances/paper/ (run
-  instances/generate.py prepare first), 180 s each, compilation included;
+- `all`: the final grid, the first five paper-style instances per capacity
+  S (50 instances, in instances/paper/; run instances/generate.py prepare
+  first), 300 s each, compilation included. `final` runs it;
 - `prelim`: the local preliminary subset, the first two instances per
   capacity S (20 instances, the prototype's), 60 s each.
 
@@ -17,10 +18,14 @@ configuration is a solver with the model's search (the paper's: switching
 points in order, smallest value first) or with free search (SETTINGS).
 Gecode runs only with the model's search: Gecode 6.6.2 accepts -f but
 ignores it, so a free-search configuration would repeat `gecode`.
-Every configuration runs every formulation its solver can run
-(FORMULATIONS): Gecode the two float models, the table and the blackbox
-with the exact and the dense reason blueprint; Chuffed, Huub and CP-SAT the
-table and both blackboxes. Two filters apply per instance:
+
+The final grid runs, per configuration, the locked plain and blackbox
+formulations (FINAL_MODELS) and the dense blueprint as an ablation
+(ABLATIONS). The preliminary run set, which chose them, runs every
+formulation its solver can run (FORMULATIONS): Gecode the two float models,
+the table and the blackbox with the exact and the dense reason blueprint;
+Chuffed, Huub and CP-SAT the table and both blackboxes. Two filters apply
+per instance:
 
 - the table runs only up to TABLE_MAX_POLICIES policies. MiniZinc builds it
   at flattening time, which MiniZinc's -t does not stop; past about 10^6
@@ -55,7 +60,11 @@ MODELS_DIR = HERE / "models"
 RESULTS = HERE / "results"
 
 MEM_CAP_MB = 8_000
-TIMEOUT_S = {"all": 180, "prelim": 60}
+TIMEOUT_S = {"all": 300, "prelim": 60}
+# Instances per capacity S, the first ones in the generator's order.
+PER_CAPACITY = {"all": 5, "prelim": 2}
+# The run sets that `final` runs.
+FINAL = ["all"]
 
 # The table compiled in 23 s at 1.7e5 policies and not within a minute at
 # 2.0e6 in the prototype; tests/test_queueing.py and the analysis record
@@ -102,6 +111,39 @@ FORMULATIONS = {
     for s, v in SETTINGS.items()
 }  # fmt: skip
 
+# The locked variants of the final grid: (plain, blackbox) per configuration.
+# Each is the analysis's best variant in the preliminary run (README,
+# "Results"): the most instances proved, then the lowest mean PAR2.
+# Chuffed, Huub and CP-SAT have one plain formulation, the table. In every
+# configuration the two blueprints prove the same instances and the exact
+# one has the lower total time (the limit for a run without a proof).
+FINAL_MODELS = {
+    # flow and table each prove 7 of 20, flow in 811 s against 843 s
+    # (PSums proves 2); bb proves 16, in 258.5 s against bb-dense's 258.6 s.
+    "gecode": ("flow", "bb"),
+    # bb proves 16 of 20 (the table 7), in 260.5 s against 260.7 s.
+    "chuffed": ("table", "bb"),
+    # bb proves all 20 (the table 7), in 7.9 s against 8.1 s.
+    "chuffed-free": ("table", "bb"),
+    # bb proves 16 of 20 (the table 7), in 272.8 s against 285.6 s.
+    "huub": ("table", "bb"),
+    # bb proves all 20 (the table 7), in 9.0 s against 11.4 s.
+    "huub-free": ("table", "bb"),
+    # bb proves 18 of 20 (the table 6), in 138.0 s against 138.4 s.
+    "cpsat": ("table", "bb"),
+    # bb proves all 20 (the table 6), in 10.727 s against 10.730 s, within
+    # noise: CP-SAT's free search is not deterministic.
+    "cpsat-free": ("table", "bb"),
+}
+# The blueprint ablation: the dense default blueprint next to the exact one.
+ABLATIONS = ["bb-dense"]
+FINAL_FORMULATIONS = {s: [*FINAL_MODELS[s], *ABLATIONS] for s in SETTINGS}
+
+
+def formulations(run_set: str) -> dict[str, list[str]]:
+    """The model keys each configuration runs in `run_set`."""
+    return FINAL_FORMULATIONS if run_set in FINAL else FORMULATIONS
+
 
 def runs_on(stem: str, key: str, policies: int) -> bool:
     """Whether formulation `key` runs on instance `stem` with this many policies."""
@@ -113,10 +155,9 @@ def runs_on(stem: str, key: str, policies: int) -> bool:
 
 
 def stems(run_set: str) -> list[str]:
-    names = generate.paper_stems()
-    if run_set == "prelim":
-        return [s for s in names if int(s.rsplit("-", 1)[1]) <= 2]
-    return names
+    """The first PER_CAPACITY[run_set] paper instances per capacity."""
+    n = PER_CAPACITY[run_set]
+    return [s for s in generate.paper_stems() if int(s.rsplit("-", 1)[1]) <= n]
 
 
 def cells(run_set: str, policies: dict[str, int] | None = None) -> Cells:
@@ -124,7 +165,7 @@ def cells(run_set: str, policies: dict[str, int] | None = None) -> Cells:
     pol = policies if policies is not None else generate.paper_policies()
     return {
         s: [(i, m) for i in stems(run_set) for m in ms if runs_on(i, m, pol[i])]
-        for s, ms in FORMULATIONS.items()
+        for s, ms in formulations(run_set).items()
     }
 
 
@@ -209,27 +250,29 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("run_set", choices=list(TIMEOUT_S))
+    p.add_argument("run_set", choices=["final", *TIMEOUT_S], help="final runs FINAL")
     bench.add_run_arguments(p)
     p.add_argument("--settings", nargs="*", choices=list(SETTINGS), help="only these")
     p.add_argument("--timeout", type=int, help="override the run set's limit (seconds)")
     args = p.parse_args()
 
-    missing = [s for s in stems(args.run_set) if not Path(data_file(s)).exists()]
+    names = FINAL if args.run_set == "final" else [args.run_set]
+    missing = [s for name in names for s in stems(name) if not Path(data_file(s)).exists()]
     if missing:
         raise SystemExit(f"{len(missing)} instances missing: run instances/generate.py prepare")
-    spec = run_sets()[args.run_set]
-    todo = spec.cells
-    if args.settings:
-        todo = {s: rows for s, rows in todo.items() if s in args.settings}
-    run(
-        RunSet(todo, args.timeout or spec.timeout_s),
-        RESULTS / args.name / args.run_set,
-        slurm=args.slurm,
-        jobs=args.jobs,
-        dry_run=args.dry_run,
-        run_set=args.run_set,
-    )
+    sets = run_sets()
+    for name in names:
+        todo = sets[name].cells
+        if args.settings:
+            todo = {s: rows for s, rows in todo.items() if s in args.settings}
+        run(
+            RunSet(todo, args.timeout or sets[name].timeout_s),
+            RESULTS / args.name / name,
+            slurm=args.slurm,
+            jobs=args.jobs,
+            dry_run=args.dry_run,
+            run_set=name,
+        )
 
 
 if __name__ == "__main__":

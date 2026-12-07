@@ -245,7 +245,7 @@ def test_validator_rejects_a_solution_for_another_network():
 
 
 def test_run_sets_name_existing_instances_and_models():
-    for spec in bench.run_sets().values():
+    for spec in [*bench.run_sets().values(), *bench.final_run_sets().values()]:
         for setting, rows in spec.cells.items():
             assert setting in bench.SETTINGS
             for name, model in rows:
@@ -253,8 +253,37 @@ def test_run_sets_name_existing_instances_and_models():
                 assert (bench.MODELS_DIR / bench.MODELS[model]).exists(), model
 
 
+def test_final_grid_runs_only_the_locked_variants_at_300_s():
+    sets = bench.final_run_sets()
+    assert list(sets) == ["main"]  # the run set analysis.py summarises
+    spec = sets["main"]
+    assert spec.timeout_s == 300
+    expected: dict[str, set[str]] = {}
+    for config, (plain, bb) in bench.FINAL_MODELS.items():
+        assert config in bench.SETTINGS
+        assert plain[1] in bench.PLAIN and bb[1] in bench.BLACKBOX
+        # Both sides share the solver and the search; only Chuffed's lazy setting differs.
+        for setting, key in (plain, bb):
+            assert setting.split("-")[0] == config.split("-")[0]
+            assert setting.split("-")[-1] == config.split("-")[-1]
+            assert key in bench.MODELS
+            assert (bench.MODELS_DIR / bench.MODELS[key]).exists(), key
+            expected.setdefault(setting, set()).add(key)
+    assert {s: {m for _, m in rows} for s, rows in spec.cells.items()} == expected
+    for setting, rows in spec.cells.items():
+        cross = [(i, m) for i in bench.MAIN_INSTANCES for m in expected[setting]]
+        assert sorted(rows) == sorted(cross)
+
+
+def test_final_grid_covers_every_solver_and_search():
+    configs = set(bench.FINAL_MODELS)
+    assert configs == {s.replace("-nolazy", "") for s in bench.CELLS}
+    assert bench.FINAL_MODELS["chuffed-step"][0][0] == "chuffed-nolazy-step"
+    assert bench.FINAL_MODELS["chuffed-free"][0][0] == "chuffed-nolazy-free"
+
+
 def test_blackbox_models_never_run_without_lazy_literals():
-    for spec in bench.run_sets().values():
+    for spec in [*bench.run_sets().values(), *bench.final_run_sets().values()]:
         for setting, rows in spec.cells.items():
             if "nolazy" in setting:
                 assert {m for _, m in rows} <= set(bench.PLAIN)

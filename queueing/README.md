@@ -22,7 +22,7 @@ experiment asks two questions:
 
 The short answer comes from a local preliminary benchmark: 355 runs on the
 prototype's 20 instances at 60 s each, including compilation. All numbers
-here are preliminary; the final benchmark, on 300 instances at 180 s, will
+here are preliminary; the final benchmark, on 50 instances at 300 s, will
 run on the SLURM cluster.
 
 - The answer to question 1 is yes. Without the blackbox, Chuffed, Huub and
@@ -203,7 +203,8 @@ redraws them with the paper's generator (Section 6.1), seeded per instance.
   `instances/paper/` (not in git). The committed `instances/paper.csv`
   lists their parameters and policy counts, from 10 to about 2 · 10²⁷; 99
   of them have at most 10⁶ policies. The instances with indices 1 and 2
-  are the prototype's 20.
+  are the prototype's 20, and those with indices 1 to 5 (50 in all) are
+  the final grid's.
 - `small`: S in {6, 8, 10, 12}, three each, at most 924 policies, committed
   in `instances/small/`. They are for brute force and the cross-check.
 
@@ -211,16 +212,19 @@ The preliminary run uses the prototype's 20 instances, with 10 to
 6.8 · 10¹⁹ policies, of which 7 have at most 10⁶. They cover every capacity up to S = 100 and range from
 instances every configuration proves at once (q-s010-1) to ones the float
 models do not solve within the limit. With free
-search, the blackbox proves all of them in under a second, so the full
-grid's 300 instances matter mostly for the float model and for the paper's
-search.
+search, the blackbox proves all of them in under a second, so the larger
+instance set of the final grid matters mostly for the float model and for
+the paper's search. The final grid takes the first five instances per
+capacity rather than all 300. That keeps it to one cluster run at 300 s
+and still covers every capacity.
 
 ## Configurations
 
 A configuration is a solver with either the model's search or free search.
 Gecode runs only with the model's search because Gecode 6.6.2 accepts `-f`
 but ignores it, so a free-search configuration would duplicate `gecode`.
-Every configuration runs every formulation its solver supports:
+In the preliminary run, every configuration runs every formulation its
+solver supports:
 
 | Configuration | Solver | Search | Formulations |
 | --- | --- | --- | --- |
@@ -231,9 +235,36 @@ Every configuration runs every formulation its solver supports:
 
 The table runs only on instances with at most 10⁶ policies, and PSums only
 up to S = 30. Each run gets one thread and a memory cap of 8 GB on the
-solver. The time limit is 180 s for the full grid and 60 s for the local
+solver. The time limit is 300 s for the final grid and 60 s for the local
 preliminary run. It includes compilation because MiniZinc's `-t` does not
 stop flattening.
+
+### The final grid
+
+The final grid (run set `all`) locks one plain and one blackbox formulation
+per configuration (`FINAL_MODELS` in `bench.py`), and keeps the dense
+blueprint as the ablation that shows what the exact blueprint contributes.
+Each locked formulation is the analysis's best variant in the preliminary
+run: most instances proved, then lowest mean PAR2.
+
+| Configuration | Plain | Blackbox | Ablation |
+| --- | --- | --- | --- |
+| `gecode` | flow | bb | bb-dense |
+| `chuffed`, `chuffed-free` | table | bb | bb-dense |
+| `huub`, `huub-free` | table | bb | bb-dense |
+| `cpsat`, `cpsat-free` | table | bb | bb-dense |
+
+- **Gecode, plain.** Flow and the table each prove 7 of 20 instances; flow
+  is faster (811 s total against 843 s), and PSums proves 2. PSums and the
+  table are dropped from the grid.
+- **Chuffed, Huub and CP-SAT, plain.** The table is the only plain
+  formulation they can run, and it still runs only up to 10⁶ policies.
+- **Blackbox.** In every configuration the exact and dense blueprints
+  prove the same instances, and the exact one has the lower total time:
+  258.5 s against 258.6 s in Gecode, 7.9 s against 8.1 s in Chuffed with
+  free search and 9.0 s against 11.4 s in Huub with free search. For CP-SAT
+  with free search the difference (10.727 s against 10.730 s) is within the
+  noise of its nondeterministic search.
 
 ## Running
 
@@ -248,15 +279,24 @@ uv run python queueing/analysis.py --name prelim --run-set prelim --report queue
 cd queueing/report && latexmk preliminary
 ```
 
-The full grid is `bench.py all --name final --slurm`, at 180 s per
-run; add `--dry-run` to list the runs. Raw results go to
-`results/<name>/<run set>/<configuration>/`.
+The final grid runs on SLURM and is analysed from its own results:
+
+```sh
+uv run python queueing/bench.py final --name final --slurm      # add --dry-run to list the runs
+uv run python queueing/analysis.py --name final --report queueing/report/final
+```
+
+`final` uses the `all` run set, at 300 s per run. Raw results go to
+`results/<name>/<run set>/<configuration>/`. The analysis reads only the
+run set it is given, so the final tables contain no preliminary runs.
 
 ## Analysis
 
 `analysis.py` reads only the raw results. A run that `bench.py` does not
 schedule (a table past 10⁶ policies, PSums past S = 30) counts as unsolved
-at the limit, so every formulation is compared on the same instances. For each
+at the limit, so every formulation is compared on the same instances. Only
+the formulations a run set schedules are listed, so the final grid's
+tables have no PSums rows. For each
 configuration and formulation, it reports the instances proved and solved,
 along with solve time, nodes and failures. Its outputs are:
 
@@ -286,8 +326,9 @@ included a `gecode-free` configuration, since dropped, which
 performed the same search as `gecode`. At the limit, the paired runs
 reached node counts up to a factor of 2 apart, but every run proved in both
 or in neither, and no float-model proof took more than 21 s. No proof here was lost to
-contention. The other 355 runs took 59 minutes. The full grid runs the same
-configurations on all 300 instances at 180 s.
+contention. The other 355 runs took 59 minutes. The final grid runs the same
+configurations with the locked formulations and the blueprint ablation, on
+50 instances at 300 s.
 
 Best plain against best blackbox configuration per solver. Total time is
 summed over all 20 instances, with the limit for an unproved or unscheduled
@@ -323,7 +364,7 @@ The blueprint ablation, with failures summed over the instances both prove:
 With the paper's search, most of the failures come from q-s070-2, which
 takes about 79,000 in Gecode, Chuffed and Huub, and the fixed order leaves
 conflict analysis little to change. With free search, the instances are
-easy enough that compilation dominates the times, so the full grid has to
+easy enough that compilation dominates the times, so the final grid has to
 show whether halving the failures saves time.
 
 Huub reports failures but no nodes. CP-SAT's failures are its conflicts
@@ -411,11 +452,11 @@ that it is sound.
 
 The prototype is `blackbox-showcases/09-queueing-control`.
 
-- The full grid has the paper's 300 instances instead of the prototype's
-  20, which are the first two per capacity. The local preliminary run uses
-  those 20.
+- The final grid takes the first five paper-sized instances per capacity
+  (50 in all), instead of the prototype's 20 (the first two per capacity).
+  The local preliminary run uses those 20.
 - Runs go through mzn-bench and `common/` instead of the prototype's runner,
-  with a limit of 180 s on SLURM and 60 s locally instead of 15 s.
+  with a limit of 300 s on SLURM and 60 s locally instead of 15 s.
 - The validator uses exact rational arithmetic. The prototype's validator
   checked against `evaluate.stable` and a floating-point linear solve.
 - The table runs up to 10⁶ policies, and PSums up to S = 30. The prototype
@@ -426,8 +467,11 @@ The prototype is `blackbox-showcases/09-queueing-control`.
 ## Limitations
 
 - **The preliminary run is small and the machine was shared.** It has 20
-  instances at 60 s, a fifteenth of the full grid, on a machine with other
-  work running. The cluster run will settle the times.
+  instances at 60 s, on a machine with other work running. The cluster run
+  will settle the times.
+- **The final grid is a subset.** It runs 50 of the 300 paper-sized
+  instances, the first five per capacity, so its proof counts are out of
+  50, not 300 as in the paper.
 - **Compilation dominates the blackbox's times.** With free search, every
   instance takes under a second, mostly compilation, so the time ratios
   against the table measure the table's compilation more than its search.

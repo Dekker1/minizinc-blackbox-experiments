@@ -3,6 +3,7 @@
 
     uv run python relu/analysis.py --name prelim
     uv run python relu/analysis.py --name prelim --report relu/report/data
+    uv run python relu/analysis.py --name final --no-import
 
 It reads only raw results: every run under relu/results/<name>/, as bench.py
 wrote it, through common.collect with validate.validate run on every
@@ -41,6 +42,10 @@ limit otherwise); search effort per second (nodes for Gecode and Chuffed,
 failures for Huub and CP-SAT); and the geometric-mean speed-up and effort
 ratio on the instances both solved, as common.metrics defines them. Times
 are mzn-bench's wall time, compilation included.
+
+bench.py's final grid is one run set named main as well, with only the
+locked variants at 300 s; analyse it with --no-import, since the imported
+runs are at 50 s.
 
 The long run set has the pairs of best plain model and value (step search)
 on the instances where one side did not finish within 50 s, rerun at 300 s.
@@ -412,8 +417,11 @@ def runtime_figure(table: pd.DataFrame, s: pd.DataFrame, path: Path) -> None:
         {"pgf.texsystem": tex, "font.size": 8, "font.family": "serif", "pgf.rcfonts": False}
     )
 
-    timeout = 200.0  # where an unsolved run is drawn, beyond the limit
     main = table[table["run_set"] == "main"]
+    limit = float(main["limit_s"].max())
+    timeout = 4 * limit  # where an unsolved run is drawn, beyond the limit
+    ticks = [t for t in (0.1, 1, 10, 100) if t < limit] + [timeout]
+    labels = [f"{t:g}" for t in ticks[:-1]] + ["t/o"]
     solvers = [k for k in SOLVERS if k in set(s["solver"])]
     fig, axes = plt.subplots(1, len(solvers), figsize=(5.3, 1.75), squeeze=False)
     markers = {"dispatch": "o", "control": "s"}
@@ -439,8 +447,8 @@ def runtime_figure(table: pd.DataFrame, s: pd.DataFrame, path: Path) -> None:
         ax.set_xlim(0.1, timeout * 1.4)
         ax.set_ylim(0.1, timeout * 1.4)
         ax.plot([0.1, timeout], [0.1, timeout], color="0.6", linewidth=0.5)
-        ax.set_xticks([0.1, 1, 10, timeout], ["0.1", "1", "10", "t/o"])
-        ax.set_yticks([0.1, 1, 10, timeout], ["0.1", "1", "10", "t/o"])
+        ax.set_xticks(ticks, labels)
+        ax.set_yticks(ticks, labels)
         ax.set_title(SOLVERS[r.Index])
         ax.set_xlabel("plain (s)")
         ax.set_aspect("equal")

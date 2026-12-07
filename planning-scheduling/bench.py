@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Run the planning and scheduling experiment, locally or on SLURM.
 
-    uv run python planning-scheduling/bench.py main --name final --slurm
-    uv run python planning-scheduling/bench.py ablation --name final --slurm
+    uv run python planning-scheduling/bench.py final --name final --slurm
     uv run python planning-scheduling/bench.py main --name try --sets main --settings chuffed
     uv run python planning-scheduling/bench.py main --name try --dry-run
 
 Run `instances/hooker.py prepare` first, and `reference.py` on the same
 instances before the analysis. A model key names a model and its variant
 (MODELS); a configuration is a solver with fixed or free search (SETTINGS).
-The two run sets:
+The two preliminary run sets:
 
 - `main`: every configuration on `plain` and `rootcut` (the plain model
   without and with the root cut) and `lp` and `lp-rootcut` (the LP blackbox
@@ -18,6 +17,11 @@ The two run sets:
   like-for-like pairs.
 - `ablation`: `lp-bound` (the LP bound only, no reduced-cost fixing) and
   `lp-cold` (every LP from scratch), each against `lp` of `main`.
+
+`final` is the final grid, at FINAL_TIMEOUT_S: the run set `main` with
+only the plain and the blackbox model locked per configuration
+(FINAL_MODELS), and `ablation` against the locked blackbox, laid out as
+the preliminary run sets so that analysis.py reads them unchanged.
 
 The blackbox model has the plain model's search annotations; free search
 lets the solver ignore them. Every configuration gets the random seed SEED
@@ -30,8 +34,9 @@ no solution at all with the default search on most instances (README.md);
 Instance sets (SETS): `main` (the prototype's main instances), `e35j7`,
 `e40j8` and `e45j9` (all five instances of each size), `crosscheck` (the
 small instances of crosscheck.py) and `all` (every instance). The default
-is main, e35j7, e40j8 and e45j9: 20 instances. The limit is 180 s,
-compilation included, single-threaded, with an 8 GB cap.
+is main, e35j7, e40j8 and e45j9: 20 instances. The limit is 180 s (300 s
+in the final grid), compilation included, single-threaded, with an 8 GB
+cap.
 
 Raw results go to planning-scheduling/results/<name>/<run set>/<configuration>/.
 analysis.py reads them. With --slurm, set BB_SLURM_PARTITION and/or
@@ -64,6 +69,7 @@ import lpstats
 
 MEM_CAP_MB = 8_000
 TIMEOUT_S = 180
+FINAL_TIMEOUT_S = 300
 SEED = 1
 
 
@@ -133,6 +139,37 @@ SETS = {
 }
 DEFAULT_SETS = ["main", "e35j7", "e40j8", "e45j9"]
 
+# The final grid's locked variants, configuration: (plain key, blackbox key),
+# from the preliminary results in README.md by the analysis's rule (most
+# instances proved, then mean PAR2). Only `lp` has blackbox evidence: the
+# prototype never ran `lp-rootcut`, and the ablation's variants are variants
+# of `lp`.
+FINAL_MODELS = {
+    # No evidence: Gecode proves nothing in 10 s under any variant. The root
+    # cut, as for every other solver; the prototype's Gecode runs had it too.
+    "gecode": ("rootcut", "lp"),
+    # The root cut proves de20j3m1, de24j3m1, df18j3m1, df22j3m1, df26j3m1,
+    # e20j4m1 and e30j6m1 in under 0.2 s, which the plain model does not in
+    # 10 s, and c16j3m1 in 0.04 s instead of 3.3 s.
+    "chuffed": ("rootcut", "lp"),
+    # No evidence on the plain model: chuffed's choice.
+    "chuffed-free": ("rootcut", "lp"),
+    # No evidence on the plain model for either search: Chuffed's choice, the
+    # other learning solver, and the prototype's Huub baseline.
+    "huub": ("rootcut", "lp"),
+    "huub-free": ("rootcut", "lp"),
+    # No evidence: fixed search proves only df26j3m1, under any variant.
+    # cpsat-free's choice.
+    "cpsat": ("rootcut", "lp"),
+    # The root cut proves df26j3m1 and e30j6m1 faster, and no instance is
+    # reported proved by one variant only, so it has the lower PAR2. It ends
+    # with a worse cost on e40j8m1 and e50j10m1, which the rule does not count.
+    "cpsat-free": ("rootcut", "lp"),
+}
+# The ablation of the final grid: the preliminary one, at FINAL_TIMEOUT_S, in
+# the configurations whose locked blackbox is `lp`.
+FINAL_ABLATION = RUN_SETS["ablation"]
+
 # (instance, model key, configuration): what is known about the crash. A
 # known crash is never skipped: it runs, and the cross-check prints whether
 # it crashed again.
@@ -146,6 +183,21 @@ def select(sets: list[str], instances: list[str] | None = None) -> list[str]:
         out += hooker.names() if SETS[s] is None else SETS[s]
     out += instances or []
     return list(dict.fromkeys(out))
+
+
+def final_grid(names: list[str]) -> dict[str, bench.RunSet]:
+    """The final grid's run sets on these instances, named as the preliminary ones."""
+    ablation = [s for s, (_, blackbox) in FINAL_MODELS.items() if blackbox == "lp"]
+    return {
+        "main": bench.RunSet(
+            {s: [(n, k) for n in names for k in keys] for s, keys in FINAL_MODELS.items()},
+            FINAL_TIMEOUT_S,
+        ),
+        "ablation": bench.RunSet(
+            {s: [(n, k) for n in names for k in FINAL_ABLATION] for s in ablation},
+            FINAL_TIMEOUT_S,
+        ),
+    }
 
 
 def model_files(key: str) -> str:
@@ -235,7 +287,9 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("run_set", choices=sorted(RUN_SETS))
+    p.add_argument(
+        "run_set", choices=[*sorted(RUN_SETS), "final"], help="final: the final grid (FINAL_MODELS)"
+    )
     p.add_argument(
         "--sets", nargs="+", choices=sorted(SETS), help="default: " + " ".join(DEFAULT_SETS)
     )
@@ -244,7 +298,7 @@ def main() -> None:
         "--settings", nargs="+", choices=sorted(SETTINGS), help="default: all but gecode-assign"
     )
     p.add_argument("--models", nargs="+", choices=sorted(MODELS), help="default: the run set's")
-    p.add_argument("--time-limit", type=int, default=TIMEOUT_S, help="seconds (default 180)")
+    p.add_argument("--time-limit", type=int, help="seconds (default 180)")
     bench.add_run_arguments(p)
     args = p.parse_args()
 
@@ -253,6 +307,25 @@ def main() -> None:
     missing = [n for n in names if not hooker.path_of(n).exists()]
     if missing:
         raise SystemExit(f"{len(missing)} instances missing: run instances/hooker.py prepare")
+    if args.run_set == "final":
+        if args.models or args.time_limit:
+            raise SystemExit("final runs the locked models at 300 s: no --models or --time-limit")
+        unknown = set(args.settings or []) - set(FINAL_MODELS)
+        if unknown:
+            raise SystemExit(f"not in the final grid: {' '.join(sorted(unknown))}")
+        for name, spec in final_grid(names).items():
+            todo = {s: rows for s, rows in spec.cells.items() if s in (args.settings or spec.cells)}
+            if todo:
+                run(
+                    todo,
+                    RESULTS / args.name / name,
+                    slurm=args.slurm,
+                    jobs=args.jobs,
+                    dry_run=args.dry_run,
+                    timeout_s=spec.timeout_s,
+                    run_set=name,
+                )
+        return
     keys = args.models or RUN_SETS[args.run_set]
     todo = {s: [(n, k) for n in names for k in keys] for s in (args.settings or GRID_SETTINGS)}
     run(
@@ -261,7 +334,7 @@ def main() -> None:
         slurm=args.slurm,
         jobs=args.jobs,
         dry_run=args.dry_run,
-        timeout_s=args.time_limit,
+        timeout_s=args.time_limit or TIMEOUT_S,
         run_set=args.run_set,
     )
 

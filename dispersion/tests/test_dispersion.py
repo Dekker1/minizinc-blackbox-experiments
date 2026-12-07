@@ -7,7 +7,8 @@
   reader converts as the authors' readers do, and brute.py agrees with
   exhaustive enumeration;
 - the validator accepts real solutions and rejects broken ones;
-- the run set names existing models and instances;
+- the run set names existing models and instances, and the final grid
+  runs each configuration's locked formulations at 300 s;
 - the study import corrects the fork artefact, keeps no solver peak for a
   run whose solver never started, and the gaps are the cells it lacks;
 - the analysis computes the primal integral and the memory ratio as
@@ -320,6 +321,25 @@ def test_run_sets_are_one_set_at_the_limit():
     assert list(sets) == [bench.RUN_SET]
     assert sets[bench.RUN_SET].timeout_s == bench.TIMEOUT_S
     assert sets[bench.RUN_SET].cells == bench.cells()
+
+
+def test_final_grid_is_the_locked_variants_at_300_s():
+    sets = bench.final_run_sets()
+    assert list(sets) == [bench.RUN_SET]  # the directory analysis.py reads
+    spec = sets[bench.RUN_SET]
+    assert spec.timeout_s == bench.FINAL_TIMEOUT_S == 300
+    assert set(spec.cells) == set(bench.FINAL_MODELS) == set(bench.SETTINGS)
+    stems = published.stems()
+    for setting, rows in spec.cells.items():
+        plain, blackbox = bench.FINAL_MODELS[setting]
+        assert not bench.MODELS[plain][1] and bench.MODELS[blackbox][1]
+        keys = [plain, blackbox, *bench.FINAL_REFERENCE.get(setting, ())]
+        assert set(keys) <= set(bench.MODELS)
+        assert set(keys) <= set(bench.FORMULATIONS[setting])
+        assert sorted(rows) == sorted((i, m) for i in stems for m in keys)
+    assert bench.FINAL_REFERENCE == {"gecode": ("native",)}
+    # The preliminary run set is unchanged.
+    assert bench.run_sets()[bench.RUN_SET].timeout_s == 180
 
 
 def test_gaps_against_the_study_are_chuffed_fixed():

@@ -58,7 +58,7 @@ changed in the port.
 models/            the base model, the plain and blackbox wrappers and the two searches
 blackboxes/        packing_bb.cpp and packing_core.hpp, the blackbox library (built by install.sh)
 instances/         sq-*, rect-*, partridge-* instances, known.json and generate.py
-bench.py           runs the two run sets (locally or on SLURM), or only the runs the study lacks
+bench.py           runs the preliminary run sets or the final grid (locally or on SLURM), or only the runs the study lacks
 study.py           imports the study's runs and checks that they match this experiment
 validate.py        the validator the collector runs on every solution
 brute.py           an exact packer without a CP solver, for the small instances
@@ -216,12 +216,14 @@ terms and two misprints in the literature.
 
 ## Configurations
 
-`bench.py` has two run sets, each with one time limit:
+`bench.py` has two preliminary run sets, each with one time limit, and
+the final grid (see [The final grid](#the-final-grid)):
 
 | run set | cells | limit |
 |---------|-------|-------|
 | `main` | every cell of `MAIN` | 60 s |
 | `long` | every cell of `LONG` | 300 s |
+| `final` | every cell of `FINAL` | 300 s |
 
 A configuration is a solver with its fixed search (the model's
 annotations) or with free search: `gecode`, `chuffed`, `chuffed-free`,
@@ -250,6 +252,59 @@ pairs that did not finish within 60 s, in `gecode`, `chuffed`, `huub` and
 order searches shows.
 
 Every run gets one thread and a 4 GB memory cap.
+
+### The final grid
+
+`bench.py final` runs every cell at 300 s, compilation included. Each
+configuration keeps the instances its x-first models ran in `main`
+(`FINAL_INSTANCES`): sq-n18..23, the 14 rectangles with N = 18..21 and
+partridge-n8..10 for `gecode`; sq-n20..24 and the 8 hard rectangles for
+the other configurations, with partridge-n8..10 also for `chuffed` and
+`chuffed-free`. Huub and CP-SAT ran no partridge instances in `main` and
+run none here.
+
+Each configuration runs one plain and one blackbox model per family
+(`FINAL_MODELS`), chosen from the preliminary runs. On the squares and
+rectangles, the choice follows the analysis's rule: most instances
+solved, ties broken by mean PAR2. Partridge measures the quality of the
+best packing found, so there the choice follows the partridge table:
+fewest instances without a packing, then the smallest sum of sides over
+N = 8..10, at 300 s, with ties broken at 60 s. The pair is `so-split` and
+`so-split-strip` everywhere except Gecode's partridge runs:
+
+- Gecode, squares: `so-split` proves 4 of sq-n18..23, `lb-disj` none.
+  `so-split-strip` proves 5, `so-split-waste` and `bb-colmajor-waste` 4
+  and `bb-colmajor` 1.
+- Gecode, rectangles: `so-split-strip` proves 12 of 14, `so-split` 8.
+- Gecode, partridge: `cheb-shell` and `bb-chebyshev`. At 300 s,
+  `cheb-shell` and `lb-disj` end on sides 37, 47 and 57; at 60 s, `lb-disj`
+  ends on 48 for N = 9. `bb-colmajor` ends on 46 for N = 9 at 300 s, one
+  side better than `bb-chebyshev`. That is one run, within noise, and the
+  two tie at 60 s, so we take `bb-chebyshev`, which extends `cheb-shell`
+  with the same search and keeps the pair like for like. The x-first
+  models find no packing for N = 9 and 10, although `so-split-strip` is
+  the only model to prove N = 8.
+- Chuffed, partridge, fixed search: at 300 s, `so-split` and
+  `so-split-strip` end on 36 (proved), 46 and 56; `cheb-shell` on 37, 46
+  and 57; and `bb-chebyshev` on 37, 47 and 57. At 60 s, the x-first models
+  still end on 90 for N = 10.
+- Chuffed, partridge, free search: all four models end on 36 (proved), 46
+  and 56 at both limits. The analysis's rule breaks the tie: `so-split`
+  has the lower PAR2 among the plain models and `so-split-strip` among
+  the blackbox ones.
+- Everywhere else, only `so-split` and `so-split-strip` ran. `so-split`
+  is the best plain model in Gecode and Chuffed
+  ([Choosing the baseline](#choosing-the-baseline)).
+
+The final grid drops the second pass at 300 s (since every run now gets
+300 s) and the models that only tried other variants: the 2D bound and the
+order models outside Gecode's partridge runs, including the pair on
+sq-n13..17.
+
+The final grid is written as run set `main`, so the analysis reads it.
+Without a long run set, `long.csv` stays empty. Where `so-split` did not
+run, as on Gecode's partridge instances, the best-against-best summary
+compares the variants on all the instances of the family.
 
 ### Runs reused from the study
 
@@ -310,9 +365,17 @@ uv run python packing/analysis.py --name prelim --report packing/report/data
 cd packing/report && latexmk preliminary
 ```
 
+The final runs on SLURM, analysed without the study's or the preliminary
+runs:
+
+```sh
+uv run python packing/bench.py final --name final --slurm
+uv run python packing/analysis.py --name final --no-import
+```
+
 `study.py --from <results directory>` reads the study's records from
-another location. To run the whole grid instead, for example on SLURM, use
-`bench.py all --name final --slurm` and `analysis.py --name final
+another location. To run the whole preliminary grid instead, use
+`bench.py all --name <name>` and `analysis.py --name <name>
 --no-import`. `bench.py <run set>` runs one run set, and `--dry-run` prints
 what it would run. Raw results go to `results/<name>/`, and the analysis
 writes its CSVs next to them.

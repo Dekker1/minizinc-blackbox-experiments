@@ -30,10 +30,10 @@ pair, and the configuration says whether the search is fixed or free. In
 run set main:
 
 - best against best, per solver and family: on the instances where the
-  solver ran so-split (the strongest plain model), the plain variant that
-  solves the most instances, ties broken by PAR2, against the best blackbox
-  variant chosen the same way. Only variants that ran on all those
-  instances compete;
+  solver ran so-split (the strongest plain model), or on all its instances
+  of the family where it did not, the plain variant that solves the most
+  instances, ties broken by PAR2, against the best blackbox variant chosen
+  the same way. Only variants that ran on all those instances compete;
 - pairs: every blackbox variant against the variant it extends (BLACKBOX in
   bench.py) under the same configuration, on the instances both ran. These
   are the like-for-like pairs and the ablations.
@@ -52,6 +52,12 @@ and effort at 1 before a ratio or a rate is taken.
 The long run set has the study's decisive pairs, rerun at 300 s where one
 side did not finish within 60 s (a side that finished was not rerun, since
 its result cannot change), and the partridge family at 300 s.
+
+The final grid (bench.py final) is written as run set main, at 300 s, with
+no long run set, so long.csv is left empty. Analyse it without the study's
+runs:
+
+    uv run python packing/analysis.py --name final --no-import
 
 Output, in packing/results/<name>/:
 
@@ -230,8 +236,12 @@ def best_variant(runs: pd.DataFrame, models: list[str]) -> tuple[str, str] | Non
 
 
 def common_runs(runs: pd.DataFrame) -> pd.DataFrame:
-    """The runs on the instances where so-split ran, of the variants that ran on all of them."""
-    base = set(runs[runs["model_key"] == "so-split"]["problem"])
+    """The runs on the instances where so-split ran, of the variants that ran on all of them.
+
+    Where so-split did not run (the final grid's Gecode partridge runs), every
+    instance of the runs counts.
+    """
+    base = set(runs[runs["model_key"] == "so-split"]["problem"]) or set(runs["problem"])
     if not base:
         return runs.iloc[0:0]
     runs = runs[runs["problem"].isin(base)]
@@ -300,8 +310,13 @@ def pairs(table: pd.DataFrame) -> pd.DataFrame:
 
 
 def long(table: pd.DataFrame) -> pd.DataFrame:
-    """The decisive pairs at 300 s (sq and rect): so-split and the strip blackbox."""
+    """The decisive pairs at 300 s (sq and rect): so-split and the strip blackbox.
+
+    Empty without a long run set, as in the final grid, which runs every cell at 300 s.
+    """
     rerun = table[table["run_set"] == "long"]
+    if rerun.empty:
+        return pd.DataFrame()
     main = table[table["run_set"] == "main"]
     rows = []
     for config, cells in bench.LONG.items():

@@ -360,6 +360,28 @@ def test_sets_and_grid():
     assert len(bench.GRID_SETTINGS) == 7
 
 
+def test_final_grid_is_locked():
+    names = bench.select(bench.DEFAULT_SETS)
+    grid = bench.final_grid(names)
+    assert set(grid) == {"main", "ablation"}
+    assert all(spec.timeout_s == 300 for spec in grid.values())
+    # One plain and one blackbox model per grid configuration, each a model key.
+    assert set(bench.FINAL_MODELS) == set(bench.GRID_SETTINGS)
+    for setting, (plain, blackbox) in bench.FINAL_MODELS.items():
+        assert not bench.MODELS[plain].lp and bench.MODELS[blackbox].lp, setting
+        assert grid["main"].cells[setting] == [(n, k) for n in names for k in (plain, blackbox)]
+    # The ablation's variants are variants of lp, in the configurations that lock lp.
+    assert set(grid["ablation"].cells) == {
+        s for s, (_, blackbox) in bench.FINAL_MODELS.items() if blackbox == "lp"
+    }
+    assert bench.FINAL_ABLATION == ["lp-bound", "lp-cold"]
+    for rows in grid["ablation"].cells.values():
+        assert rows == [(n, k) for n in names for k in bench.FINAL_ABLATION]
+    for key in bench.FINAL_ABLATION:
+        m = bench.MODELS[key]
+        assert m.lp and not m.root_cut and m.variants
+
+
 def test_parse_stats():
     line = (
         "x\nlp_bb calls=12 lp_solves=10 iterations=40 failures=2 farkas=1 tightened=3 "

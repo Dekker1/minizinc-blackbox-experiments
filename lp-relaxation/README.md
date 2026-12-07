@@ -30,7 +30,7 @@ blackbox:
   reason blueprint, against 0.15 s for the plain models. The blackbox
   still cuts nodes or failures by a factor of 4 to 15 in Gecode, Chuffed
   and Huub, and Chuffed proves 8 against 6, but every solver is slower in
-  wall time. The 180 s runs will show whether this holds once compilation
+  wall time. The 300 s runs will show whether this holds once compilation
   is a smaller share of the limit.
 - Reduced-cost fixing is what pays. Without it, the blackbox needs two to
   three times as many nodes. The warm start cuts simplex iterations (5.5 against 8.4
@@ -38,7 +38,7 @@ blackbox:
   no node count on the knapsack and saves only 4 to 8% of the wall time.
 
 Every number here is preliminary. The final numbers will come from the
-full grid on SLURM at 180 s.
+final grid on SLURM at 300 s.
 
 ## Layout
 
@@ -136,8 +136,8 @@ The cost grows with n², so the 2000- and 4000-column GAP instances would
 need about 5 and 20 minutes to compile. `bench.py` therefore leaves out the
 instances with more than 1000 columns (`MAX_COLUMNS`): gapa-4 to -6, gapb-4
 to -6, gapc-4 to -6 and gapd-4 to -6, which are 10x200, 20x100 and 20x200.
-It prints them on every run. The 180 s limit includes compilation, so at
-1000 columns the blackbox models start 70 s behind.
+It prints them on every run. The 300 s limit of the final grid includes
+compilation, so at 1000 columns the blackbox models start 70 s behind.
 
 ## Models
 
@@ -219,12 +219,13 @@ proves the optimum 1698 in 104 nodes, regret without it in 178 and input
 order in 483 and 3592; `dom_w_deg` proves nothing either way. On gapb-1, no
 variant finds a solution in 10 s.
 
-Rather than fix one baseline per solver from these short runs, the grid
-runs both plain models (`plain` and `rootcut`) and both blackbox models
-(`lp-noroot` and `lp`) in every configuration. The analysis picks the best
-plain and the best blackbox model per solver and family after the fact, by
-instances solved and then mean PAR2 (a solved run's time, twice the limit
-for any other run), and also reports the like-for-like pairs.
+Rather than fix one baseline per solver from these short runs, the
+preliminary grid ran both plain models (`plain` and `rootcut`) and both
+blackbox models (`lp-noroot` and `lp`) in every configuration. The
+analysis picks the best plain and the best blackbox model per solver and
+family, by instances solved and then mean PAR2 (a solved run's time, twice
+the limit for any other run), and also reports the like-for-like pairs.
+The final grid runs only the winners (see below).
 
 ## Instances
 
@@ -261,17 +262,60 @@ there is none), `best_known` and the root duals. The 11 small instances
 The configurations are `gecode`, `chuffed`, `huub` and `cpsat` with the
 models' search, and `chuffed-free`, `huub-free` and `cpsat-free` with free
 search. Gecode 6.6.2 accepts `-f` but ignores it, so a `gecode-free`
-configuration would repeat `gecode`. Two run sets:
+configuration would repeat `gecode`. `bench.py` runs two grids:
 
-- `main`: `plain`, `rootcut`, `lp` and `lp-noroot` in all 7 configurations.
-  The like-for-like pairs are `plain` against `lp-noroot` and `rootcut`
-  against `lp`.
-- `ablation`: `lp-bound` (reduced-cost fixing off) and `lp-cold` (no warm
-  start) in every configuration, each against `lp`.
+- `main`, the preliminary run set: `plain`, `rootcut`, `lp` and
+  `lp-noroot` in all 7 configurations, at 180 s unless `--time-limit` says
+  otherwise. The like-for-like pairs are `plain` against `lp-noroot` and
+  `rootcut` against `lp`.
+- `final`, the final grid: in each configuration, one plain and one
+  blackbox model per problem, at 300 s. It writes its runs as the run set
+  `main`, so the analysis reads them as it reads the preliminary ones.
 
-The full grid covers every instance under the column cap, single-threaded
-at 180 s per run (compilation included), with an 8 GB cap on the solver's
-memory.
+Both cover every instance under the column cap, single-threaded, with an
+8 GB cap on the solver's memory. The limit includes compilation.
+
+`lp-bound` (reduced-cost fixing off) and `lp-cold` (no warm start) were the
+preliminary ablations. The final grid does not repeat them, and no run set
+includes them any more. They stay as model keys because the cross-check runs
+every model key, and the analysis needs them to read the preliminary
+ablation runs.
+
+### The final grid
+
+`FINAL_MODELS` in `bench.py` locks the variants, chosen by the analysis's
+rule (instances proved, then mean PAR2) on the preliminary runs: cb1 for
+the knapsack and gap9 to gap12 for GAP. The knapsack choice covers `mknap`
+and `cb`; the GAP choice covers `gap` and `gapad`.
+
+| Configuration | Knapsack | GAP |
+| --- | --- | --- |
+| `gecode` | `rootcut`, `lp` | `rootcut`, `lp` |
+| `chuffed` | `rootcut`, `lp` | `rootcut`, `lp` |
+| `chuffed-free` | `rootcut`, `lp` | `rootcut`, `lp` |
+| `huub` | `rootcut`, `lp` | `rootcut`, `lp` |
+| `huub-free` | `rootcut`, `lp` | `rootcut`, `lp` |
+| `cpsat` | `rootcut`, `lp-noroot` | `rootcut`, `lp` |
+| `cpsat-free` | `rootcut`, `lp-noroot` | `rootcut`, `lp` |
+
+The root cut won the plain side everywhere. Without it, no configuration
+except CP-SAT proved a cb1 instance; with it, Gecode proved 27, Chuffed 12
+with the models' search and 15 with free search, and Huub 2. On GAP it
+proved one to four more instances than `plain` in Gecode, Chuffed and
+Huub. CP-SAT proved as many instances with it as without (27 on cb1, all
+20 on GAP) and was slightly faster with it on mean PAR2 (7.6 s against
+7.7 s; 1.10 s against 1.14 s).
+
+On the blackbox side, `lp` proved more instances than `lp-noroot` in
+Chuffed with free search (26 against 22 on cb1, 8 against 6 on GAP), in
+Huub with free search (25 against 24, 6 against 5) and in CP-SAT on GAP
+(14 against 12). Where the two tied, `lp` had the lower mean PAR2, though
+in Gecode on GAP only by 0.01 s. The exception is CP-SAT on the knapsack,
+where `lp-noroot` proved 12 against 11.
+
+The preliminary runs left out Chuffed with the models' search on GAP, and
+Huub and CP-SAT with the models' search on both problems. These take the
+choice of the same solver's other search setting.
 
 ## Running
 
@@ -282,19 +326,18 @@ not in git.
 
 ```sh
 uv run python lp-relaxation/instances/published.py prepare   # download and convert; once per machine
-uv run python lp-relaxation/bench.py main --name final --slurm
-uv run python lp-relaxation/bench.py ablation --name final --slurm
+uv run python lp-relaxation/bench.py final --name final --slurm
 uv run python lp-relaxation/analysis.py --name final --report lp-relaxation/report/data
-cd lp-relaxation/report && latexmk preliminary
 ```
 
 Without `--slurm`, the same commands run locally, one run at a time (or
-`--jobs N`). `--sets`, `--instances`, `--settings`, `--models` and
-`--time-limit` select a slice; `--dry-run` prints what would run. Raw
-results go to `results/<name>/<run set>/<configuration>/`. On SLURM, each
-configuration of `main` is one array job with a task per instance and
-model; a cluster whose `MaxArraySize` is smaller needs `--sets` to split
-it.
+`--jobs N`). `--sets`, `--instances` and `--settings` select a slice of
+either grid; `--models` and `--time-limit` apply only to `main`, since the
+final grid's models and limit are fixed. `--dry-run` prints what would
+run. Raw results go to `results/<name>/<run set>/<configuration>/`, and the
+final grid's to `results/<name>/main/<configuration>/`. On SLURM, each
+configuration is one array job with a task per instance and model; a
+cluster whose `MaxArraySize` is smaller needs `--sets` to split it.
 
 ## Analysis
 
@@ -309,16 +352,15 @@ Per instance family it writes, as `.tex` and `.csv` in `report/data/`:
   configuration, chosen by instances solved and then mean PAR2, with the
   geometric means of the ratios of wall time (with compilation), solve time
   (without) and effort over the instances both solve;
-- `pairs`: the two like-for-like pairs;
+- `pairs`: the two like-for-like pairs, where both models ran (in the
+  final grid, `rootcut` against `lp`);
 - `effort`: per model, the instances solved and the geometric means of
   time, nodes and failures over the common instances (those solved by every
   main model that solves at least one instance);
-- `ablation`: `lp` against `lp-bound` and `lp-cold`, with simplex
-  iterations and fixings per call;
 - `lpcost`: blackbox calls, microseconds and simplex iterations per call,
   fixings per call and the blackbox's share of solve time.
 
-`summary.tex` holds all five. The analysis fails if a solution does not
+`summary.tex` holds them all. The analysis fails if a solution does not
 validate, a run's objectives do not improve, a proved optimum differs from
 the published one, two runs prove different optima or a run fails other
 than by a known crash.
@@ -385,15 +427,16 @@ The library, its unit test and the mutants are the prototype's
   downloads, committed root duals and proved optima from the literature;
 - the runs go through mzn-bench and the shared collector, with an
   independent validator on every solution;
-- both plain models and both blackbox models run in every configuration,
-  instead of a per-solver baseline fixed in advance.
+- the preliminary runs tried both plain models and both blackbox models in
+  every configuration, instead of a per-solver baseline fixed in advance,
+  and the final grid runs the winners per configuration and problem.
 
 ## Limitations
 
 - The blueprint's size rules out the largest GAP instances, and at 1000
-  columns compilation takes 40% of the limit. A sparse, basis-dependent
-  reason would need a dynamic blueprint, which the blackbox interface does
-  not offer.
+  columns compilation takes a quarter of the 300 s limit. A sparse,
+  basis-dependent reason would need a dynamic blueprint, which the blackbox
+  interface does not offer.
 - The LP never tightens column bounds other than by reduced cost.
 - Every cell runs once, and times on a shared machine are noisy.
 - The preliminary run is a small slice on a shared laptop; see below.
@@ -420,15 +463,15 @@ final limit. All 1120 runs passed the analysis's checks.
 ```sh
 uv run python lp-relaxation/bench.py main --name prelim-cb1 --sets cb1 \
     --settings gecode chuffed chuffed-free huub-free cpsat-free --time-limit 15
-uv run python lp-relaxation/bench.py ablation --name prelim-cb1 --sets cb1 \
-    --settings gecode chuffed-free --time-limit 15
 uv run python lp-relaxation/bench.py main --name prelim-gap --sets gap9 gap10 gap11 gap12 \
     --settings gecode chuffed-free huub-free cpsat-free --time-limit 15
-uv run python lp-relaxation/bench.py ablation --name prelim-gap --sets gap9 gap10 gap11 gap12 \
-    --settings gecode chuffed-free --time-limit 15
 uv run python lp-relaxation/analysis.py --name prelim-cb1 --name prelim-gap \
     --report lp-relaxation/report/data
 ```
+
+The ablation runs came from an `ablation` run set (`lp-bound` and `lp-cold`
+in the given configurations) that has since been retired, and the analysis
+no longer writes their table; the table below records them.
 
 Best plain model (A) against best blackbox model (B). Ratios are A over B,
 as geometric means over the instances both prove, so above 1 the blackbox

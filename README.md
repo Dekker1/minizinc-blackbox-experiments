@@ -211,10 +211,46 @@ The sbatch options the harness does not set, such as an account or a QOS,
 come from sbatch's own environment variables (`SBATCH_ACCOUNT`,
 `SBATCH_QOS`, `SBATCH_CONSTRAINT`).
 
-The final runs use each experiment's whole grid under a new name, not
-`gaps`, and the analysis leaves out the study's imported runs
-(`--no-import`). Otherwise a cluster run that failed would be filled in
-silently with a run from the laptop.
+### The final runs
+
+The commands in the sections below reproduce the preliminary runs. The runs
+for the paper use each experiment's `final` grid instead, under a new name
+rather than `gaps`. Every run has a limit of 300 s, compilation included,
+and each configuration runs one plain model and one blackbox model, locked
+from the preliminary results. The experiments that have ablations keep
+them, except the LP relaxation, whose ablation is retired. `FINAL_MODELS` in each `bench.py` holds the locked
+models, and each experiment's README gives the reasons.
+
+```sh
+uv run python transitions/bench.py final --name final --slurm
+uv run python relu/bench.py final --name final --slurm
+uv run python energy/bench.py final --name final --slurm
+uv run python packing/bench.py final --name final --slurm
+uv run python dispersion/bench.py final --name final --slurm
+uv run python queueing/bench.py final --name final --slurm
+uv run python lp-relaxation/bench.py final --name final --slurm
+uv run python planning-scheduling/bench.py final --name final --slurm
+```
+
+Each experiment needs its instances prepared first, as in its section below.
+The analyses leave out the runs imported from the showcase study, so that a
+cell that failed on the cluster is not filled in with a run from the laptop.
+They write their tables to `report/final`, which keeps the preliminary
+tables in `report/data` intact:
+
+```sh
+uv run python transitions/analysis.py --name final --no-import --report transitions/report/final
+uv run python relu/analysis.py --name final --no-import --report relu/report/final
+uv run python energy/analysis.py --name final --no-import --report energy/report/final
+uv run python packing/analysis.py --name final --no-import --report packing/report/final
+uv run python dispersion/analysis.py --name final --no-import --report dispersion/report/final
+uv run python queueing/analysis.py --name final --report queueing/report/final
+uv run python lp-relaxation/analysis.py --name final --report lp-relaxation/report/final
+uv run python planning-scheduling/analysis.py --name final --report planning-scheduling/report/final
+```
+
+Queueing, the LP relaxation, and planning and scheduling import no study
+runs, so their analyses do not take `--no-import`.
 
 ### Wind farm
 
@@ -253,7 +289,7 @@ uv run python transitions/analysis.py --name prelim --report transitions/report/
 
 The showcase study already ran half of this experiment's grid on the same
 software; `study.py` imports those runs and `bench.py gaps` runs the rest.
-`bench.py all --slurm` runs the whole grid instead. The generated instances
+`bench.py all` runs the whole preliminary grid instead. The generated instances
 are not in git; `make_instances.py --check` compares them with
 `transitions/instances/MANIFEST.sha256`.
 
@@ -267,7 +303,7 @@ uv run python relu/analysis.py --name prelim --report relu/report/data
 
 The showcase study already ran half of this experiment's grid on the same
 software. `study.py` imports those runs and `bench.py gaps` runs the rest;
-`bench.py all --slurm` runs the whole grid instead. The networks and
+`bench.py all` runs the whole preliminary grid instead. The networks and
 instances are in git. `relu/instances/generate.py --check` regenerates the
 instances and compares them with the committed files.
 
@@ -319,22 +355,16 @@ workaround, the instances and the checks.
 
 ```sh
 uv run python lp-relaxation/instances/published.py prepare     # download and convert; once per machine
-uv run python lp-relaxation/bench.py main --name final --slurm
-uv run python lp-relaxation/bench.py ablation --name final --slurm
-uv run python lp-relaxation/analysis.py --name final --report lp-relaxation/report/data
 ```
 
 `lp-relaxation/README.md` describes the models, the blackbox, the instances,
-the preliminary local run and the checks.
+the preliminary local run with its commands, and the checks.
 
 ### Planning and scheduling
 
 ```sh
 uv run python planning-scheduling/instances/hooker.py prepare    # download and convert; once per machine
 uv run python planning-scheduling/reference.py --sets main e35j7 e40j8 e45j9 crosscheck
-uv run python planning-scheduling/bench.py main --name final --slurm
-uv run python planning-scheduling/bench.py ablation --name final --slurm
-uv run python planning-scheduling/analysis.py --name final --report planning-scheduling/report/data
 ```
 
 The models include `lp-relaxation/`'s blackbox, so `install.sh` must have

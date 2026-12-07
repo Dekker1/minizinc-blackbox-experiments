@@ -2,15 +2,21 @@
 """Run the fixed-energy experiment, locally or on SLURM.
 
     uv run python energy/bench.py all --name prelim --jobs 4
-    uv run python energy/bench.py main --name final --slurm
+    uv run python energy/bench.py main --name rerun --slurm
     uv run python energy/bench.py long --name try --dry-run
     uv run python energy/bench.py gaps --name prelim --jobs 4
     uv run python energy/bench.py all --name prelim --only huub-pos huub-free --family pack
+    uv run python energy/bench.py final --name final --slurm
 
-Two run sets, each with one time limit:
+The preliminary grid has two run sets, each with one time limit:
 
     main   17 instances x every (model, configuration) cell in CELLS   60 s
     long   the study's decisive pairs (LONG) at a longer limit        300 s
+
+`final` runs the final grid instead: one run set, `main`, with the 17
+instances, each configuration's locked plain and blackbox models
+(FINAL_MODELS) and the weak-energy ablation (FINAL_ABLATIONS), at 300 s.
+`all` and `gaps` are the preliminary grid only.
 
 There are two problem families: free rectangle packing (`pack`, instances/)
 and scheduling with fixed work content (`sched`, instances/sched/). A model
@@ -177,6 +183,49 @@ LONG = {
 }
 
 
+# The final grid's limit, compilation included.
+FINAL_LIMIT_S = 300
+
+# The final grid's (plain, blackbox) model keys per configuration and family,
+# chosen from the preliminary runs in `main` by the analysis's best variant:
+# most instances proved within 60 s, ties broken by mean PAR2 (README,
+# "Results"; results/prelim/variants.csv). gecode-shapes is left out: its
+# altopt baseline proves 2 packing instances against table's 4 under wdeg,
+# and no Gecode plain variant proves a scheduling instance.
+FINAL_MODELS = {
+    # The only models run under pos: altopt gave table's tree and took longer
+    # in the study. table-bb proves 7 of 11 packing instances and 4 of 6
+    # scheduling instances, table 2 and 0. table-bb is Gecode's best blackbox.
+    "gecode-pos": {"pack": ("table", "table-bb"), "sched": ("table", "table-bb")},
+    # The only models run under wdeg. table is Gecode's best plain variant on
+    # packing (4 proved); on scheduling neither proves an instance.
+    "gecode-wdeg": {"pack": ("table", "table-bb"), "sched": ("table", "table-bb")},
+    # Only table ran under pos, so this takes chuffed-free's choice.
+    "chuffed-pos": {"pack": ("altvars", "altvars-bb"), "sched": ("altvars", "altvars-bb")},
+    # Packing: altvars proves 9 against table's 7; altvars-bb and table-bb
+    # prove 10, PAR2 15.9 against 17.7. Scheduling: altvars and table prove
+    # 4, PAR2 43.6 against 43.8; altvars-bb and table-bb prove 5, PAR2 31.1
+    # against 36.2.
+    "chuffed-free": {"pack": ("altvars", "altvars-bb"), "sched": ("altvars", "altvars-bb")},
+    # Table only: under free search table and altvars were about equally
+    # strong in the study, and Huub has no optional cumulative for altopt.
+    "huub-pos": {"pack": ("table", "table-bb"), "sched": ("table", "table-bb")},
+    "huub-free": {"pack": ("table", "table-bb"), "sched": ("table", "table-bb")},
+    # Table only: CP-SAT handles the table and the variable-size cumulative natively.
+    "cpsat-pos": {"pack": ("table", "table-bb"), "sched": ("table", "table-bb")},
+    "cpsat-free": {"pack": ("table", "table-bb"), "sched": ("table", "table-bb")},
+}
+
+# The ablation kept in the final grid, on every instance, where main ran it:
+# table-bbweak against table-bb isolates the exact energies. chuffed-free
+# keeps table-bb as the ablation's reference, since its locked blackbox is
+# altvars-bb.
+FINAL_ABLATIONS = {
+    "gecode-pos": ["table-bbweak"],
+    "chuffed-free": ["table-bb", "table-bbweak"],
+}
+
+
 def family(instance: str) -> str:
     """The family of an instance name: PSPLIB-derived names start with j30."""
     return "sched" if instance.startswith("j30") else "pack"
@@ -186,6 +235,17 @@ def run_sets() -> dict[str, RunSet]:
     every = [i for f in FAMILIES for i in MAIN_INSTANCES[f]]
     main_cells = {s: [(i, m) for i in every for m in ms] for s, ms in CELLS.items()}
     return {"main": RunSet(main_cells, 60), "long": RunSet(LONG, 300)}
+
+
+def final_run_sets() -> dict[str, RunSet]:
+    """The final grid, as one run set named `main` so that analysis.py reads it."""
+    cells = {}
+    for setting, by_family in FINAL_MODELS.items():
+        ablations = FINAL_ABLATIONS.get(setting, [])
+        cells[setting] = [
+            (i, m) for f in FAMILIES for i in MAIN_INSTANCES[f] for m in [*by_family[f], *ablations]
+        ]
+    return {"main": RunSet(cells, FINAL_LIMIT_S)}
 
 
 def data_file(name: str, root: Path = HERE) -> Path:
@@ -292,7 +352,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
     bench.add_run_arguments(p)
     p.add_argument(
         "--only",
@@ -311,6 +371,8 @@ def main() -> None:
         if not done:
             raise SystemExit(f"no imported runs in {study.RECORDS}: run study.py first")
         todo = bench.gaps(sets, done)
+    elif args.run_set == "final":
+        todo = final_run_sets()
     else:
         todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
     todo = restrict(todo, args.only, args.family)

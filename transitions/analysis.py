@@ -47,6 +47,10 @@ that finished at 60 s was not rerun, since its result cannot change; its
 60 s run stands in. For each pair and instance, long.csv has both sides'
 outcome, time and best tour.
 
+The final grid (bench.py final) has the same run sets, all at 300 s and with
+one plain and one blackbox model per configuration, and no long run set.
+Analyse it with --no-import, so that no imported run is mixed in.
+
 Output, in transitions/results/<name>/:
 
     collected.csv    one row per run, the collector's columns plus run_set and model_key
@@ -375,16 +379,16 @@ def pairs_tex(p: pd.DataFrame) -> str:
         configs = sorted(group["configuration"].unique(), key=order.get)
         for config in configs:
             rows = group[group["configuration"] == config]
+            # The final grid runs one plain model per configuration; the other shows as --.
             by = {r.plain: r for r in rows.itertuples()}
-            if set(by) != set(PLAIN):
-                continue
             label = FAMILY_LABELS[family] if first else ""
             first = False
-            t, w = by["table"], by["pwl"]
-            lines.append(
-                f"{label} & {config} & {t.plain_solved} & {w.plain_solved} & {t.bb_solved} & "
-                f"{t.both_solved} & {fmt(t.speedup)} & {w.both_solved} & {fmt(w.speedup)} \\\\"
-            )
+            t, w = by.get("table"), by.get("pwl")
+            cells = [*("--" if r is None else str(r.plain_solved) for r in (t, w))]
+            cells.append(str((t or w).bb_solved))
+            for r in (t, w):
+                cells += ["--", "--"] if r is None else [str(r.both_solved), fmt(r.speedup)]
+            lines.append(f"{label} & {config} & " + " & ".join(cells) + r" \\")
         if not first:
             lines.append(r"\midrule")
     lines[-1] = r"\bottomrule"
@@ -479,7 +483,9 @@ def runtime_figure(table: pd.DataFrame, s: pd.DataFrame, path: Path) -> None:
         {"pgf.texsystem": tex, "font.size": 8, "font.family": "serif", "pgf.rcfonts": False}
     )
 
-    timeout = 200.0  # where an unsolved run is drawn, beyond every limit
+    # Where an unsolved run is drawn, beyond every limit: 200 s for the preliminary
+    # run sets, twice the limit for the final grid's 300 s.
+    timeout = max(200.0, 2.0 * float(s["limit_s"].max()))
     solvers = [k for k in SOLVERS if k in set(s["solver"])]
     fig, axes = plt.subplots(1, len(solvers), figsize=(5.3, 1.75), squeeze=False)
     markers = {"ari18r": "o", "ari15": "s", "sine": "^"}

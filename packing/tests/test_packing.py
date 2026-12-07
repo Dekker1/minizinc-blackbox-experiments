@@ -10,6 +10,8 @@
 - the validator accepts a real packing and rejects broken ones;
 - the run sets name existing instances and models, and each blackbox model
   is the model it extends plus the blackbox;
+- the final grid runs at 300 s, with exactly the locked plain and blackbox
+  models per configuration and family, on each solver's own instances;
 - the analysis checks answers against known.json, compares variants only on
   shared instances, picks the best variant as documented, and takes each
   long run's limit from the run;
@@ -218,7 +220,7 @@ def test_validator_checks_unknown_instances_on_geometry_alone():
 
 
 def test_run_sets_name_existing_instances_and_models():
-    for spec in bench.run_sets().values():
+    for spec in [*bench.run_sets().values(), *bench.final_run_sets().values()]:
         for setting, rows in spec.cells.items():
             assert setting in bench.SETTINGS
             for name, model in rows:
@@ -262,6 +264,47 @@ def test_long_pairs_extend_the_main_run_set_with_the_same_configurations():
         for name, model in rows:
             if bench.family(name) != "partridge":
                 assert (name, model) in bench.MAIN[config], (config, name, model)
+
+
+def test_final_grid_runs_every_cell_at_300_s_as_run_set_main():
+    sets = bench.final_run_sets()
+    assert list(sets) == ["main"]  # the name analysis.py reads
+    assert {spec.timeout_s for spec in sets.values()} == {300}
+
+
+def test_final_grid_runs_exactly_the_locked_pair_per_configuration_and_family():
+    cells = bench.final_run_sets()["main"].cells
+    assert set(cells) == set(bench.SETTINGS) == set(bench.FINAL_MODELS)
+    for config, rows in cells.items():
+        assert len(rows) == len(set(rows)), config
+        for fam in bench.FAMILIES:
+            got = {(i, m) for i, m in rows if bench.family(i) == fam}
+            if fam not in bench.FINAL_MODELS[config]:
+                assert got == set(), (config, fam)
+                continue
+            expected = bench.FINAL_INSTANCES[config][fam]
+            assert {i for i, _ in got} == set(expected), (config, fam)
+            assert all(bench.family(i) == fam for i in expected), (config, fam)
+            assert got == set(bench.cross(expected, list(bench.FINAL_MODELS[config][fam])))
+
+
+def test_final_locked_keys_are_a_plain_model_and_its_blackbox():
+    for config, fams in bench.FINAL_MODELS.items():
+        for fam, (plain, bb) in fams.items():
+            assert plain in bench.PLAIN and bench.model_file(plain).exists(), (config, fam)
+            assert bb in bench.BLACKBOX and bench.model_file(bb).exists(), (config, fam)
+            assert bench.BLACKBOX[bb][0] == plain, (config, fam)
+
+
+def test_final_grid_keeps_each_solvers_instances_and_the_partridge_family():
+    cells = bench.final_run_sets()["main"].cells
+    for config, rows in cells.items():
+        ran = {i for i, _ in bench.MAIN[config]}
+        assert {i for i, _ in rows} <= ran, config
+    for config in ("gecode", "chuffed", "chuffed-free"):
+        assert {i for i, _ in cells[config] if bench.family(i) == "partridge"} == set(
+            bench.PARTRIDGE
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +403,21 @@ def test_analysis_compares_variants_only_on_the_instances_so_split_ran():
     assert p[p["model"] == "so-split-strip"].iloc[0]["speedup"] == pytest.approx(2.0)
 
 
+def test_summary_compares_partridge_variants_without_so_split():
+    t = _runs(
+        [
+            ("partridge-n8", "cheb-shell", "gecode", "SATISFIED", 37, False, 300.0),
+            ("partridge-n9", "cheb-shell", "gecode", "SATISFIED", 47, False, 300.0),
+            ("partridge-n8", "bb-chebyshev", "gecode", "SATISFIED", 37, False, 300.0),
+            ("partridge-n9", "bb-chebyshev", "gecode", "SATISFIED", 46, False, 300.0),
+        ]
+    )
+    s = analysis.summary(t)
+    assert list(s["plain"]) == ["cheb-shell/gecode"]
+    assert list(s["blackbox"]) == ["bb-chebyshev/gecode"]
+    assert list(s["instances"]) == [2]
+
+
 def test_long_takes_each_limit_from_its_run():
     t = _runs(
         [
@@ -372,6 +430,12 @@ def test_long_takes_each_limit_from_its_run():
     rows = analysis.long(t).set_index(["configuration", "problem"])
     row = rows.loc[("gecode", "rect-n20-78x37")]
     assert (row["so-split_limit_s"], row["so-split-strip_limit_s"]) == (400, 45)
+
+
+def test_long_is_empty_without_a_long_run_set():
+    t = _runs([("rect-n20-78x37", "so-split", "gecode", "SATISFIED", None, False, 600.0)])
+    t["limit_s"] = 300
+    assert analysis.long(t).empty
 
 
 def test_best_known_prefers_a_proved_optimum_and_ignores_invalid_runs():

@@ -141,13 +141,13 @@ record. Every variant stays selectable with `-D`.
 - The energy rows are part of every model. Dropping them
   (`-D energy_rows=false`) was only part of the prototype's cross-check.
 
-Rather than fix the root-cut choice per solver from these short runs, the
-grid runs the plain model with and without the root cut, and the blackbox
-model with and without it, in every configuration. The analysis picks the
-best plain and the best blackbox model per solver after the fact, by
-instances proved and then mean PAR2 (a proved run's time, twice the limit
-for any other run), and also reports the like-for-like pairs. For CP-SAT, this decides the root-cut question that the prototype
-settled by hand (it left the cut out).
+The preliminary grid runs the plain model with and without the root cut,
+and the blackbox model with and without it, in every configuration. The
+analysis picks the best plain and the best blackbox model per solver after
+the fact, by instances proved and then mean PAR2 (a proved run's time,
+twice the limit for any other run), and also reports the like-for-like
+pairs. The final grid locks one of each per configuration instead (see
+"Final grid" below).
 
 ## Configurations
 
@@ -169,7 +169,7 @@ cross-check. Every configuration gets the random seed 1 (`-r 1`).
 Chuffed's free search otherwise draws a new seed on every run, which made
 each of the prototype's free-search results a single sample.
 
-There are two run sets:
+There are two preliminary run sets:
 
 - `main`: `plain`, `rootcut`, `lp` and `lp-rootcut`. The like-for-like
   pairs are `plain` against `lp` and `rootcut` against `lp-rootcut`.
@@ -183,6 +183,38 @@ df26j3m1, e30j6m1, e35j7m1, e40j8m1, e45j9m1 and e50j10m1), `e35j7`,
 `main` and the three e sets. Each run is single-threaded with a 180 s limit
 (compilation included) and an 8 GB cap on the solver's memory.
 
+### Final grid
+
+`bench.py final` runs the final grid on the default instance sets, at 300 s
+per run, compilation included. It writes the same two run sets, `main` and
+`ablation`, so the analysis reads it unchanged:
+
+- `main`: one plain and one blackbox model per configuration, locked in
+  `FINAL_MODELS` in `bench.py`;
+- `ablation`: `lp-bound` and `lp-cold`, in every configuration whose
+  locked blackbox is `lp`.
+
+With one plain and one blackbox model per configuration, the analysis's
+`best` table is the comparison, and `pairs` has no rows.
+
+The locked models are `rootcut` against `lp` in every configuration of the
+grid. `gecode-assign` stays in the cross-check only. The choices come from
+the evidence above, by the analysis's rule:
+
+- `lp` is the only blackbox model with evidence. The prototype never ran
+  `lp-rootcut`, and the ablations are variants of `lp`.
+- `chuffed`: the root cut proves de20j3m1, de24j3m1, df18j3m1, df22j3m1,
+  df26j3m1, e20j4m1 and e30j6m1 in under 0.2 s, which the plain model does
+  not prove in 10 s.
+- `cpsat-free`: the root cut proves df26j3m1 and e30j6m1 faster, and no
+  instance was proved by one variant only. It ends with a worse cost on
+  e40j8m1 and e50j10m1, which the rule does not count.
+- `chuffed-free` and `cpsat` have no evidence of their own and take the
+  choice of the same solver's other search.
+- `huub`, `huub-free` and `gecode` have no evidence on the root cut at
+  all. They take it as Chuffed does, matching the prototype. Gecode proves
+  nothing in 10 s under any variant.
+
 ## Running
 
 Set up the stack first (see the top-level README). `install.sh highs
@@ -194,15 +226,16 @@ predicate, which finds that file.
 ```sh
 uv run python planning-scheduling/instances/hooker.py prepare    # download and convert; once per machine
 uv run python planning-scheduling/reference.py --sets main e35j7 e40j8 e45j9 crosscheck
-uv run python planning-scheduling/bench.py main --name final --slurm
-uv run python planning-scheduling/bench.py ablation --name final --slurm
+uv run python planning-scheduling/bench.py final --name final --slurm
 uv run python planning-scheduling/analysis.py --name final --report planning-scheduling/report/data
 ```
 
-Without `--slurm`, the same commands run locally, one run at a time (or
-`--jobs N`). `--sets`, `--instances`, `--settings`, `--models` and
-`--time-limit` select a slice; `--dry-run` prints what would run. Raw
-results go to `results/<name>/<run set>/<configuration>/`.
+`bench.py main` and `bench.py ablation` run the preliminary run sets at
+180 s. Without `--slurm`, the same commands run locally, one run at a time
+(or `--jobs N`). `--sets`, `--instances` and `--settings` select a slice,
+and for the preliminary run sets so do `--models` and `--time-limit`.
+`--dry-run` prints what would run. Raw results go to
+`results/<name>/<run set>/<configuration>/`.
 
 `reference.py` runs HiGHS single-threaded with a 60 s limit per instance
 (`--time-limit` for more) and writes `results/reference.csv`. A rerun skips
@@ -318,14 +351,15 @@ unchanged apart from comments, formatting (`zincite fmt`) and the path of
   `install.sh` against HiGHS 1.16.1 from the subtree, instead of the
   prototype's copy of them.
 - The runs go through mzn-bench and the shared collector, so the time limit
-  includes compilation (the prototype's 20 s limit did not), and the
-  default limit is 180 s.
+  includes compilation (the prototype's 20 s limit did not). The limit is
+  180 s in the preliminary run sets and 300 s in the final grid.
 - Every configuration is seeded (`-r 1`).
-- The grid runs both plain models and both blackbox models (with and
-  without the root cut) in every configuration, and the analysis picks the
-  best of each per solver instead of fixing a per-solver baseline in
-  advance. The prototype's main runs had only the root-cut model (for
-  CP-SAT, the plain model without it) and the blackbox model without it.
+- The preliminary grid runs both plain models and both blackbox models
+  (with and without the root cut) in every configuration, and the analysis
+  picks the best of each per solver. The prototype's main runs had only
+  the root-cut model (for CP-SAT, the plain model without it) and the
+  blackbox model without it. The final grid locks the root-cut model and
+  the blackbox model without it for every solver, CP-SAT included.
 - The root duals are committed (`instances/root_duals.csv`) rather than
   recomputed on each machine (with the pinned HiGHS, the root-cut data for
   all 335 instances is identical to the prototype's), and the reference
@@ -517,6 +551,6 @@ claim about the best method for the problem.
 - CP-SAT finds nothing with the blackbox on the largest instances. Whether
   that comes from the dense explanations or from the call cost was not
   measured.
-- The 180 s runs will show whether the c, de and df results change once
-  flattening is a small share of the limit, and whether Gecode proves
-  anything at all.
+- The 300 s runs of the final grid will show whether the c, de and df
+  results change once flattening is a small share of the limit, and
+  whether Gecode proves anything at all.

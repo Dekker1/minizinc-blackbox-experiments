@@ -34,7 +34,7 @@ models/            the shared parts, the ingredients, the wrappers and the searc
 blackboxes/        energy_bb.cpp, the energetic-reasoning blackbox library (built by install.sh)
 instances/         free-N, rand-*, gap-* packing instances, sched/ scheduling instances, generate.py
 benchmarks/        the 60 PSPLIB j30 files the scheduling instances come from, with checksums
-bench.py           runs the two run sets (locally or on SLURM), or only the runs the study lacks
+bench.py           runs the preliminary run sets or the final grid (locally or on SLURM), or only the runs the study lacks
 study.py           imports the study's runs and checks that they match this experiment
 validate.py        the validator the collector runs on every solution
 analysis.py        builds the tables and figure from the raw results only
@@ -188,12 +188,18 @@ objective found on it shows how close each configuration gets.
 
 ## Configurations
 
-`bench.py` has two run sets, each with one time limit:
+`bench.py` has a preliminary grid with two run sets and a final grid
+(`bench.py final`) with one:
 
-| run set | instances | cells | limit |
-|---------|-----------|-------|-------|
-| `main` | the 17 | every cell of `CELLS` | 60 s |
-| `long` | the study's decisive pairs | every cell of `LONG` | 300 s |
+| grid | run set | instances | cells | limit |
+|------|---------|-----------|-------|-------|
+| preliminary | `main` | the 17 | every cell of `CELLS` | 60 s |
+| preliminary | `long` | the study's decisive pairs | every cell of `LONG` | 300 s |
+| final | `main` | the 17 | `FINAL_MODELS` and `FINAL_ABLATIONS` | 300 s |
+
+`all` and `gaps` cover the preliminary grid only. The rest of this section
+describes the preliminary grid; [The final grid](#the-final-grid) describes
+the final one.
 
 A configuration is a solver with one search. Each configuration runs these
 models on both families:
@@ -219,6 +225,36 @@ pairs did not finish within 60 s, in `gecode-pos`, `chuffed-free`,
 `huub-free` and `cpsat-free`.
 
 Every run gets one thread and a 4 GB memory cap.
+
+### The final grid
+
+The final grid locks each configuration to one plain model and one blackbox
+model per family, chosen from the preliminary `main` runs by the analysis's
+best-variant rule: most instances proved within 60 s, ties broken by mean
+PAR2. Every run has a 300 s limit, compilation included.
+
+| configuration | plain | blackbox | why |
+|---------------|-------|----------|-----|
+| `gecode-pos` | table | table-bb | the only models run under pos; table-bb is Gecode's best blackbox (7 of 11 packing, 4 of 6 scheduling) |
+| `gecode-wdeg` | table | table-bb | the only models run under wdeg; table is Gecode's best plain variant on packing (4 proved) |
+| `chuffed-pos` | altvars | altvars-bb | only table ran under pos, so this takes `chuffed-free`'s choice |
+| `chuffed-free` | altvars | altvars-bb | packing: altvars proves 9 against table's 7, while altvars-bb and table-bb both prove 10 with altvars-bb at a lower PAR2 (15.9 against 17.7); scheduling: tied counts, with altvars and altvars-bb ahead on PAR2 |
+| `huub-pos`, `huub-free` | table | table-bb | table and altvars are about equally strong in Huub, which has no optional cumulative |
+| `cpsat-pos`, `cpsat-free` | table | table-bb | CP-SAT handles the table and the variable-size cumulative natively |
+
+Both families have the same winners, but `FINAL_MODELS` in `bench.py`
+records the choice per family. Gecode's best plain search is wdeg and its
+best blackbox search is pos, so the final grid keeps both, which gives the
+best plain against the best blackbox and the like-for-like pair under each
+search. `gecode-shapes` is left out. Its altopt baseline proves 2 packing
+instances against table's 4 under wdeg, and no Gecode plain variant proves
+a scheduling instance at 60 s.
+
+The weak-energy ablation stays where the preliminary grid ran it, on every
+instance: table-bbweak on `gecode-pos` and `chuffed-free`. Because
+`chuffed-free`'s locked blackbox is altvars-bb, it also keeps table-bb, the
+ablation's reference. The `long` run set is dropped, since every final run
+already has 300 s.
 
 ### Runs reused from the study
 
@@ -287,10 +323,18 @@ cd energy/report && latexmk preliminary
 ```
 
 `study.py --from <results directory>` reads the study's records from another
-location. To run the whole grid instead, for example on SLURM, use
-`bench.py all --name final --slurm` and `analysis.py --name final --no-import`.
-`bench.py <run set>` runs one run set, and `--dry-run` prints what it would
-run. Raw results go to `results/<name>/`, and the analysis writes its CSVs
+location. The final grid runs on its own, without the study's runs:
+
+```sh
+uv run python energy/bench.py final --name final --slurm
+uv run python energy/analysis.py --name final --no-import --report energy/report/final
+```
+
+Its run set is called `main`, like the preliminary one, so the analysis reads
+it unchanged; with no `long` run set, `long.csv` stays empty. To run the whole
+preliminary grid instead, use `bench.py all`. `bench.py <run set>` runs one
+run set, and `--dry-run` prints what it would run. Raw results go to
+`results/<name>/`, and the analysis writes its CSVs
 next to them. With `ENERGY_BB_STATS=1`, which `bench.py` sets, the library
 prints its call count when it unloads, and the analysis reports that count.
 

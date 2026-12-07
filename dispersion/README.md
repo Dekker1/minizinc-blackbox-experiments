@@ -212,9 +212,43 @@ cd dispersion/report && latexmk preliminary
 ```
 
 `study.py --from <results directory>` reads the study's records from
-another location. To run the whole grid instead, use `bench.py all --name
-final --slurm`; add `--dry-run` to print what it would run. Raw results go to
-`results/<name>/pub/<configuration>/`.
+another location. To run the whole preliminary grid instead, use `bench.py
+all --name <name> --slurm`; add `--dry-run` to print what it would run. Raw
+results go to `results/<name>/pub/<configuration>/`.
+
+### The final grid
+
+The final runs go to the SLURM cluster:
+
+```sh
+uv run python dispersion/bench.py final --name final --slurm
+uv run python dispersion/analysis.py --name final --report dispersion/report/final
+```
+
+`final` runs the same `pub` run set on the same 50 instances, at 300 s per
+run instead of 180 s, compilation included. Each configuration runs one
+plain formulation and one blackbox, locked in `FINAL_MODELS` in `bench.py`
+from the preliminary runs. The rule is fewest memouts, then lowest median
+solver peak:
+
+| Configuration | Plain | Blackbox | Reason |
+| --- | --- | --- | --- |
+| `gecode` | `tuple` | `bbpair` | `bb` ran out of memory on 13 instances, all while MiniZinc compiled it (median compiler peak 1.9 GB against 0.5 GB); `bbpair` on none. `bb` had the lower median solver peak, but the first criterion decides. |
+| `chuffed`, `chuffed-free`, `huub-free`, `cpsat` | `tuple` | `bbpair` | the only formulations these solvers run; `bb` cannot explain its prunings precisely enough for learning |
+
+`tuple` is the only plain MiniZinc formulation. Gecode also runs `native`,
+which is not a plain baseline but the reference the reports compare the
+blackbox against. The final grid drops `bb`, which existed only as a second
+blackbox variant for Gecode. The parser ablation (Gecode 6.6.1) stays an
+imported study result. The configurations are the preliminary ones, so
+Huub runs only free search and CP-SAT only the model's search.
+
+The analysis joins the study's imported runs whenever `study.py` has run on
+the machine. A final run replaces the imported run of the same cell, but the
+cells the final grid lacks (`bb` and `gecode-6.6.1`) still come from the
+study, at 180 s, and count towards the best known objective. Analyse the
+final runs where `study.py` has not run, or the tables will mix the two
+limits.
 
 ## Analysis
 

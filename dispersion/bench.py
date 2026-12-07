@@ -2,9 +2,10 @@
 """Run the p-dispersion experiment, locally or on SLURM.
 
     uv run python dispersion/bench.py all --name prelim --jobs 4
-    uv run python dispersion/bench.py all --name final --slurm
+    uv run python dispersion/bench.py all --name full --slurm
     uv run python dispersion/bench.py gaps --name prelim --jobs 4
     uv run python dispersion/bench.py all --name try --dry-run
+    uv run python dispersion/bench.py final --name final --slurm
 
 One run set, `pub`: the 50 published instances that instances/published.py
 prepares (run `published.py prepare` first), 180 s each, compilation
@@ -22,6 +23,10 @@ README).
 
 `gaps` runs only the cells the showcase study did not (study.py imports its
 runs first): Chuffed with the model's search.
+
+`final` is the final grid: the same `pub` run set at FINAL_TIMEOUT_S, with
+each configuration's locked plain and blackbox formulations (FINAL_MODELS)
+and, in Gecode, the native propagator as a reference (FINAL_REFERENCE).
 
 Raw results go to dispersion/results/<name>/<run set>/<configuration>/.
 analysis.py reads them, with the imported runs. With --slurm, set
@@ -87,6 +92,29 @@ FORMULATIONS = {
 
 RUN_SET = "pub"
 
+# The final grid: 300 s per run, compilation included.
+FINAL_TIMEOUT_S = 300
+
+# The final grid's locked variants, (plain, blackbox) per configuration, chosen
+# from the preliminary `pub` runs by fewest memouts, then lowest median solver
+# peak. `tuple` is the only plain MiniZinc formulation in every configuration.
+# Gecode's `native` is not a plain baseline but the reference the reports
+# compare against, so Gecode also runs it (FINAL_REFERENCE).
+FINAL_MODELS = {
+    # bbpair: no memouts against bb's 13 (MiniZinc compiled bb at a median
+    # 1.9 GB against 0.5 GB), though bb's median solver peak was lower.
+    "gecode": ("tuple", "bbpair"),
+    # The learning solvers run only tuple and bbpair; tuple ran out of memory
+    # on 31 (chuffed), 30 (chuffed-free), 35 (huub-free) and 33 (cpsat) of the
+    # 50 instances, bbpair on none.
+    "chuffed": ("tuple", "bbpair"),
+    "chuffed-free": ("tuple", "bbpair"),
+    "huub-free": ("tuple", "bbpair"),
+    "cpsat": ("tuple", "bbpair"),
+}
+# Reference formulations the final grid runs besides the locked pair.
+FINAL_REFERENCE = {"gecode": ("native",)}
+
 
 def cells() -> bench.Cells:
     """(instance, model key) cells per configuration."""
@@ -96,6 +124,19 @@ def cells() -> bench.Cells:
 def run_sets() -> dict[str, bench.RunSet]:
     """The one run set, `pub`."""
     return {RUN_SET: bench.RunSet(cells(), TIMEOUT_S)}
+
+
+def final_formulations(setting: str) -> list[str]:
+    """The locked plain and blackbox formulations of a configuration, then its references."""
+    return [*FINAL_MODELS[setting], *FINAL_REFERENCE.get(setting, ())]
+
+
+def final_run_sets() -> dict[str, bench.RunSet]:
+    """The final grid: `pub` with the locked formulations, at FINAL_TIMEOUT_S."""
+    cells = {
+        s: [(i, m) for i in published.stems() for m in final_formulations(s)] for s in FINAL_MODELS
+    }
+    return {RUN_SET: bench.RunSet(cells, FINAL_TIMEOUT_S)}
 
 
 def model_file(key: str) -> Path:
@@ -175,14 +216,14 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("run_set", choices=["all", "gaps"])
+    p.add_argument("run_set", choices=["all", "gaps", "final"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
     missing = [s for s in published.stems() if not (published.directory(s) / f"{s}.json").exists()]
     if missing:
         raise SystemExit(f"{len(missing)} instances missing: run instances/published.py prepare")
-    todo = run_sets()
+    todo = final_run_sets() if args.run_set == "final" else run_sets()
     if args.run_set == "gaps":
         from dispersion import study
 

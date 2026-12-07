@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """Run the square-packing experiment, locally or on SLURM.
 
+    uv run python packing/bench.py final --name final --slurm
     uv run python packing/bench.py all --name prelim --jobs 4
-    uv run python packing/bench.py main --name final --slurm
     uv run python packing/bench.py long --name try --dry-run
     uv run python packing/bench.py gaps --name prelim --jobs 4
 
-Two run sets, each with one time limit:
+Two preliminary run sets, each with one time limit:
 
     main   each configuration's (instance, model) cells in MAIN     60 s
     long   the decisive pairs and the partridge runs in LONG        300 s
+
+`final` is the final grid, one run set at FINAL_TIMEOUT_S (300 s): each
+configuration runs its locked plain and blackbox models (FINAL_MODELS, per
+family) on its MAIN instances (FINAL_INSTANCES), partridge included. It is
+written as run set `main`, so analysis.py reads it unchanged; analyse it with
+`analysis.py --name <name> --no-import`.
 
 There are three families: consecutive squares in the smallest square (`sq`),
 consecutive squares in a fixed rectangle (`rect`, a decision problem) and
@@ -202,6 +208,88 @@ def run_sets() -> dict[str, RunSet]:
     return {"main": RunSet(MAIN, 60), "long": RunSet(LONG, 300)}
 
 
+# The final grid: 300 s per run, compilation included.
+FINAL_TIMEOUT_S = 300
+
+# Each configuration's instances in the final grid, per family: those its
+# x-first models ran in MAIN, matched to the solver's strength. Huub and CP-SAT
+# ran no partridge instances.
+GECODE_FINAL = {"sq": [SQ[n] for n in range(18, 24)], "rect": RECT_N18_N21, "partridge": PARTRIDGE}
+LCG_FINAL = {"sq": [SQ[n] for n in range(20, 25)], "rect": RECT_HARD}
+FINAL_INSTANCES = {
+    "gecode": GECODE_FINAL,
+    "chuffed": LCG_FINAL | {"partridge": PARTRIDGE},
+    "chuffed-free": LCG_FINAL | {"partridge": PARTRIDGE},
+    **{s: LCG_FINAL for s in ("huub", "huub-free", "cpsat", "cpsat-free")},
+}
+
+# The final grid's locked variants, (plain, blackbox) per configuration and
+# family, chosen from the preliminary runs (results/prelim, study runs
+# included). On sq and rect, by analysis.py's rule: most instances solved,
+# ties broken by mean PAR2; "a/b" below is solved out of instances, at 60 s.
+# On partridge, which measures quality, by the best side found, as in the
+# partridge table: fewest instances without a packing, then the smallest sum
+# of sides over partridge-n8..10, at 300 s, ties broken at 60 s. The Korf 2D
+# bound wins nowhere.
+FINAL_MODELS = {
+    "gecode": {
+        # so-split 4/6 against lb-disj 0/6; so-split-strip 5/6 against
+        # so-split-waste and bb-colmajor-waste 4/6 and bb-colmajor 1/6.
+        "sq": ("so-split", "so-split-strip"),
+        # The only pair run: so-split-strip 12/14 against so-split 8/14.
+        "rect": ("so-split", "so-split-strip"),
+        # At 300 s, cheb-shell and lb-disj end on sides 37, 47 and 57; at 60 s,
+        # lb-disj ends on 48 for N = 9. so-split finds no packing for N = 9
+        # and 10. Of the blackboxes, bb-colmajor ends on 37, 46 and 57 at
+        # 300 s and bb-chebyshev on 37, 47 and 57: one side in a single run,
+        # which is noise, and the two tie at 60 s. bb-chebyshev extends
+        # cheb-shell with the same search, so the pair is like-for-like.
+        # so-split-strip proves 36 for N = 8 but finds no packing for N = 9
+        # and 10.
+        "partridge": ("cheb-shell", "bb-chebyshev"),
+    },
+    "chuffed": {
+        # so-split is the best plain model (README, "Choosing the baseline");
+        # so-split-strip is the only blackbox run: both 4/5.
+        "sq": ("so-split", "so-split-strip"),
+        # so-split-strip 5/8 against so-split 4/8.
+        "rect": ("so-split", "so-split-strip"),
+        # At 300 s, so-split and so-split-strip end on 36 (proved), 46 and
+        # 56, cheb-shell on 37, 46 and 57 and bb-chebyshev on 37, 47 and 57.
+        # (At 60 s, the x-first models end on 90 for N = 10.)
+        "partridge": ("so-split", "so-split-strip"),
+    },
+    "chuffed-free": {
+        # Both 4/5, the only pair run.
+        "sq": ("so-split", "so-split-strip"),
+        # Both 8/8, the only pair run.
+        "rect": ("so-split", "so-split-strip"),
+        # All four models end on 36 (proved), 46 and 56 at 60 s and 300 s.
+        # analysis.py's rule breaks the tie: all prove 1/3, and at 300 s
+        # so-split has the lower PAR2 of the plain models (407.6 against 414.1
+        # for cheb-shell), so-split-strip of the blackbox models (403.9
+        # against 408.6 for bb-chebyshev).
+        "partridge": ("so-split", "so-split-strip"),
+    },
+    # Huub and CP-SAT run only so-split, the best plain model in Gecode and
+    # Chuffed, and its strip blackbox.
+    **{
+        s: {"sq": ("so-split", "so-split-strip"), "rect": ("so-split", "so-split-strip")}
+        for s in ("huub", "huub-free", "cpsat", "cpsat-free")
+    },
+}
+
+FINAL: Cells = {
+    s: [(i, m) for fam, pair in fams.items() for i in FINAL_INSTANCES[s][fam] for m in pair]
+    for s, fams in FINAL_MODELS.items()
+}
+
+
+def final_run_sets() -> dict[str, RunSet]:
+    """The final grid, named `main` so that analysis.py reads it as it reads the main run set."""
+    return {"main": RunSet(FINAL, FINAL_TIMEOUT_S)}
+
+
 def data_file(name: str, root: Path = INSTANCES_DIR) -> Path:
     """The .dzn file of an instance name."""
     return root / f"{name}.dzn"
@@ -286,11 +374,13 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
-    if args.run_set == "gaps":
+    if args.run_set == "final":
+        todo = final_run_sets()
+    elif args.run_set == "gaps":
         from packing import study
 
         done = study.done()

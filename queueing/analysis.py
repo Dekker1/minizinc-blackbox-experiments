@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Analyse the queueing-control runs: proofs, time, nodes and failures.
 
+    uv run python queueing/analysis.py --name final --report queueing/report/final
     uv run python queueing/analysis.py --name prelim --run-set prelim
     uv run python queueing/analysis.py --name prelim --run-set prelim --report queueing/report/data
 
@@ -26,8 +27,9 @@ Per run:
   branches; runs on a stack predating the nodes patch to software/or-tools
   have no CP-SAT nodes.
 
-Coverage counts every instance of the run set. A formulation that bench.py
-does not run on an instance (the table past TABLE_MAX_POLICIES, PSums past
+Coverage counts every instance of the run set, for the formulations the run
+set schedules (bench.formulations). A formulation that bench.py does not run
+on an instance (the table past TABLE_MAX_POLICIES, PSums past
 PSUMS_MAX_S) counts as not proved there, since that is the reason it is not
 run.
 
@@ -157,11 +159,16 @@ def measures(t: pd.DataFrame, limit_s: float) -> pd.DataFrame:
     return t
 
 
-def full_grid(t: pd.DataFrame, problems: list[str], limit_s: float) -> pd.DataFrame:
-    """Every (problem, setting, model) a solver can run, filled with not-proved rows."""
+def full_grid(
+    t: pd.DataFrame,
+    problems: list[str],
+    limit_s: float,
+    formulations: dict[str, list[str]] = bench.FORMULATIONS,
+) -> pd.DataFrame:
+    """Every (problem, setting, model) of `formulations`, filled with not-proved rows."""
     rows = []
     have = set(zip(t["problem"], t["setting"], t["model_key"], strict=True))
-    for setting, models in bench.FORMULATIONS.items():
+    for setting, models in formulations.items():
         if setting not in set(t["setting"]):
             continue
         for p in problems:
@@ -535,7 +542,12 @@ def main() -> None:
     if raw["limit_s"].nunique() != 1:
         raise SystemExit(f"run sets with different limits: {sorted(raw['limit_s'].unique())}")
     limit_s = float(raw["limit_s"].iloc[0])
-    t = full_grid(measures(raw, limit_s), bench.stems(args.run_set), limit_s)
+    t = full_grid(
+        measures(raw, limit_s),
+        bench.stems(args.run_set),
+        limit_s,
+        bench.formulations(args.run_set),
+    )
     pd.set_option("display.width", 220)
     print(
         f"{len(raw)} runs on {raw['problem'].nunique()} instances, "

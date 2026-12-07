@@ -49,6 +49,11 @@ The long run set has the study's decisive pairs, rerun at 300 s where one
 side did not finish within 60 s. A side that finished at 60 s was not rerun,
 since its result cannot change.
 
+The final grid (bench.py final) is one run set named main, at 300 s, so the
+same comparisons read it; it has no long run set, so long.csv stays empty:
+
+    uv run python energy/analysis.py --name final --no-import
+
 Output, in energy/results/<name>/:
 
     collected.csv    one row per run, the collector's columns plus model_key and source
@@ -276,6 +281,8 @@ def long(table: pd.DataFrame) -> pd.DataFrame:
     rerun = table[table["run_set"] == "long"]
     main = table[table["run_set"] == "main"]
     rows = []
+    if rerun.empty:  # the final grid has no long run set
+        return pd.DataFrame(rows)
     for config, cells in bench.LONG.items():
         models = [m for m in LONG_MODELS if any(m == k for _, k in cells)]
         for problem in dict.fromkeys(i for i, _ in cells):
@@ -424,8 +431,11 @@ def runtime_figure(table: pd.DataFrame, s: pd.DataFrame, path: Path) -> None:
         {"pgf.texsystem": tex, "font.size": 8, "font.family": "serif", "pgf.rcfonts": False}
     )
 
-    timeout = 200.0  # where an unsolved run is drawn, beyond the limit
     main = table[table["run_set"] == "main"]
+    # Where an unsolved run is drawn, beyond the limit: 60 s in the preliminary
+    # grid, 300 s in the final one.
+    timeout = 200.0 if main["limit_s"].max() <= 60 else 1000.0
+    ticks = [0.1, 1, 10] if timeout < 1000 else [0.1, 1, 10, 100]
     solvers = [k for k in SOLVERS if k in set(s["solver"])]
     fig, axes = plt.subplots(1, len(solvers), figsize=(5.3, 1.75), squeeze=False)
     markers = {"pack": "o", "sched": "s"}
@@ -454,8 +464,9 @@ def runtime_figure(table: pd.DataFrame, s: pd.DataFrame, path: Path) -> None:
         ax.set_xlim(0.1, timeout * 1.4)
         ax.set_ylim(0.1, timeout * 1.4)
         ax.plot([0.1, timeout], [0.1, timeout], color="0.6", linewidth=0.5)
-        ax.set_xticks([0.1, 1, 10, timeout], ["0.1", "1", "10", "t/o"])
-        ax.set_yticks([0.1, 1, 10, timeout], ["0.1", "1", "10", "t/o"])
+        labels = [f"{t:g}" for t in ticks] + ["t/o"]
+        ax.set_xticks([*ticks, timeout], labels)
+        ax.set_yticks([*ticks, timeout], labels)
         ax.set_title(SOLVERS[solver])
         ax.set_xlabel("plain (s)")
         ax.set_aspect("equal")

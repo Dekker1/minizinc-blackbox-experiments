@@ -2,14 +2,18 @@
 """Run the ReLU network experiment, locally or on SLURM.
 
     uv run python relu/bench.py all --name prelim --jobs 4
-    uv run python relu/bench.py main --name final --slurm
     uv run python relu/bench.py long --name try --dry-run
     uv run python relu/bench.py gaps --name prelim --jobs 4
+    uv run python relu/bench.py final --name final --slurm
 
-Two run sets, each with one time limit:
+Two preliminary run sets, each with one time limit:
 
     main   15 instances x every (model, configuration) cell in CELLS     50 s
     long   the study's decisive pairs (LONG) at a longer limit          300 s
+
+`final` runs the final grid instead: one run set, also named main so that
+analysis.py reads it, with the 15 instances and, per configuration, only the
+locked plain and blackbox variants of FINAL_MODELS, at 300 s.
 
 A configuration is a solver with the step search (models/search-step.mzn),
 fixed (`-step`) or as Chuffed's, Huub's and CP-SAT's free search (`-free`,
@@ -169,6 +173,48 @@ def run_sets() -> dict[str, RunSet]:
     return {"main": RunSet(main_cells, 50), "long": RunSet(LONG, 300)}
 
 
+# The final grid's locked variants. For each configuration (a solver and a
+# search), the plain and the blackbox variant as (setting, model key), chosen
+# from the preliminary main run set (50 s, README "Results") by the analysis's
+# rule: most instances proved, ties broken by mean PAR2. Chuffed's plain side
+# runs under its best plain setting, --lazy false, and its blackbox side under
+# plain Chuffed, since the blackbox explanations need lazy literals.
+FINAL_MODELS = {
+    # dec-max is the study's Gecode baseline (README, "Choosing the baselines").
+    # value and bb-interval both prove 12; value has the lower PAR2 (23.6 s against 26.9 s).
+    "gecode-step": (("gecode-step", "dec-max"), ("gecode-step", "value")),
+    # dec-qmax without lazy literals is the study's Chuffed baseline (5 proved).
+    # value proves 14, bb-interval 13.
+    "chuffed-step": (("chuffed-nolazy-step", "dec-qmax"), ("chuffed-step", "value")),
+    # dec-qmax as above (2 proved). bb-interval and bb-linear prove 13 and value 12;
+    # bb-interval has the lower PAR2 (18.0 s against 22.3 s).
+    "chuffed-free": (("chuffed-nolazy-free", "dec-qmax"), ("chuffed-free", "bb-interval")),
+    # dec-qmax and dec-bigm prove 3; dec-qmax has the lower PAR2 (83.6 s against 84.3 s).
+    # Every blackbox proves 12; value has the lowest PAR2 (21.9 s against 22.5 s).
+    "huub-step": (("huub-step", "dec-qmax"), ("huub-step", "value")),
+    # dec-qmax and dec-bigm prove 2; dec-qmax has the lower PAR2 (89.6 s against 90.8 s).
+    # value proves 14, every other blackbox 12.
+    "huub-free": (("huub-free", "dec-qmax"), ("huub-free", "value")),
+    # dec-bigm proves 5, dec-qmax 4. bb-interval and value prove 11; bb-interval has
+    # the lower PAR2 (34.57 s against 34.62 s).
+    "cpsat-step": (("cpsat-step", "dec-bigm"), ("cpsat-step", "bb-interval")),
+    # dec-bigm proves 3, dec-qmax 2. bb-linear-back proves 8, every other blackbox 5.
+    "cpsat-free": (("cpsat-free", "dec-bigm"), ("cpsat-free", "bb-linear-back")),
+}
+
+FINAL_TIMEOUT_S = 300
+
+
+def final_run_sets() -> dict[str, RunSet]:
+    """The final grid: every instance with the locked variants, all at 300 s."""
+    models: dict[str, list[str]] = {}
+    for variants in FINAL_MODELS.values():
+        for setting, key in variants:
+            models.setdefault(setting, []).append(key)
+    cells = {s: [(i, m) for i in MAIN_INSTANCES for m in ms] for s, ms in models.items()}
+    return {"main": RunSet(cells, FINAL_TIMEOUT_S)}
+
+
 def data_files(name: str, root: Path = HERE) -> list[Path]:
     """The network and the instance of an instance name <net>-<spec>."""
     net, spec = name.split("-")
@@ -242,7 +288,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
@@ -253,6 +299,8 @@ def main() -> None:
         if not done:
             raise SystemExit(f"no imported runs in {study.RECORDS}: run study.py first")
         todo = bench.gaps(sets, done)
+    elif args.run_set == "final":
+        todo = final_run_sets()
     else:
         todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
 

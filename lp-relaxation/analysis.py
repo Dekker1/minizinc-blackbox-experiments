@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Analyse the LP-relaxation runs.
 
-    uv run python lp-relaxation/analysis.py --name prelim
+    uv run python lp-relaxation/analysis.py --name final --report lp-relaxation/report/data
     uv run python lp-relaxation/analysis.py --name prelim-cb1 --name prelim-gap \
         --report lp-relaxation/report/data
 
 Reads only raw results: the run sets under results/<name>/<run set>/, through
-the collector, with validate.py on every solution and the blackbox's
+the collector (whatever the run set's name), with validate.py on every solution and the blackbox's
 counters parsed from each run's stderr. A configuration is compared only
 with itself. Times are mzn-bench's wall time, compilation included, so the
 cost of compiling the blackbox's reason blueprint counts. Effort is nodes
@@ -20,17 +20,17 @@ The tables (each as .tex and .csv, and all of them in summary.tex):
 
 - `best`: per family and configuration, the best plain model (plain or
   rootcut) against the best blackbox model (lp or lp-noroot), each chosen
-  by common.metrics.best_variant: instances solved, then mean PAR2. The ratios of wall time (with
+  by common.metrics.best_variant: instances solved, then mean PAR2. In the
+  final grid each configuration has one of each per problem, so these are
+  the locked variants of bench.FINAL_MODELS. The ratios of wall time (with
   compilation), of solve time (without) and of effort are geometric means
   over the instances both solve;
 - `pairs`: the like-for-like pairs, plain against lp-noroot and rootcut
-  against lp;
+  against lp, where both models ran;
 - `effort`: per family, configuration and model, the instances solved and
   the geometric means of time, nodes and failures over the common
   instances: those that every main model solving at least one instance
   solves in that configuration;
-- `ablation`: lp against lp-bound (reduced-cost fixing against the bound
-  alone) and against lp-cold (warm against cold start);
 - `lpcost`: per family, configuration and blackbox model, the blackbox
   calls, the time per call, the simplex iterations and fixings per call,
   and the share of solve time spent in the blackbox.
@@ -66,7 +66,6 @@ FAMILY_ORDER = ["mknap", "cb", "gap", "gapad"]
 PLAIN = ["plain", "rootcut"]
 LP = ["lp", "lp-noroot"]
 PAIRS = [("plain", "lp-noroot"), ("rootcut", "lp")]
-ABLATIONS = [("lp", "lp-bound", "bound only"), ("lp", "lp-cold", "cold start")]
 CONFIG_TEX = {
     "gecode": r"\Gecode",
     "chuffed": r"\Chuffed",
@@ -291,25 +290,6 @@ def effort_table(t: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def ablation_table(t: pd.DataFrame) -> pd.DataFrame:
-    rows = []
-    for fam, config in _groups(t):
-        for a, b, what in ABLATIONS:
-            r = compare(t, fam, config, a, b)
-            if r:
-                gb = _cell(t, fam, config, b)
-                ga = _cell(t, fam, config, a)
-                r |= {
-                    "ablation": what,
-                    "iterations_per_call_a": _per_call(ga, "lp_iterations"),
-                    "iterations_per_call_b": _per_call(gb, "lp_iterations"),
-                    "fixings_per_call_a": _per_call(ga, "lp_fixings"),
-                    "fixings_per_call_b": _per_call(gb, "lp_fixings"),
-                }
-                rows.append(r)
-    return pd.DataFrame(rows)
-
-
 def _per_call(g: pd.DataFrame, col: str) -> float:
     calls = g["lp_calls"].sum()
     return g[col].sum() / calls if calls else math.nan
@@ -379,7 +359,7 @@ def _rows(frame: pd.DataFrame, ncols: int, line) -> list[str]:
 
 
 def compare_tex(frame: pd.DataFrame) -> str:
-    """best, pairs and ablation: A against B."""
+    """best and pairs: A against B."""
 
     def line(r):
         return (
@@ -420,18 +400,11 @@ def lpcost_tex(frame: pd.DataFrame) -> str:
 
 
 def tables(t: pd.DataFrame) -> dict[str, tuple[pd.DataFrame, str]]:
-    b, p, e, a, c = (
-        best_table(t),
-        pairs_table(t),
-        effort_table(t),
-        ablation_table(t),
-        lpcost_table(t),
-    )
+    b, p, e, c = best_table(t), pairs_table(t), effort_table(t), lpcost_table(t)
     return {
         "best": (b, compare_tex(b)),
         "pairs": (p, compare_tex(p)),
         "effort": (e, effort_tex(e)),
-        "ablation": (a, compare_tex(a)),
         "lpcost": (c, lpcost_tex(c)),
     }
 
@@ -440,7 +413,6 @@ SUMMARY_HEADINGS = {
     "best": "Best plain (A) against best blackbox (B) per solver",
     "pairs": "Like-for-like pairs",
     "effort": "Nodes and failures with times, on the common instances",
-    "ablation": "Ablations: A is lp (reduced-cost fixing, warm start)",
     "lpcost": "Per-call cost of the blackbox",
 }
 

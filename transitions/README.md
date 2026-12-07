@@ -29,7 +29,7 @@ instances/raw/     the benchmark files, as downloaded (SOURCES.md)
 instances/         selection.json, references.csv, MANIFEST.sha256
 make_instances.py  builds instances/generated/ from raw/ and the sine generator
 tdlib.py           instances, exact evaluation, segments, validation
-bench.py           the six run sets, locally or on SLURM, or only what the study lacks
+bench.py           the six run sets, the final grid, or only what the study lacks
 study.py           imports the study's runs and checks they match this experiment
 validate.py        the validator the collector runs on every solution
 analysis.py        tables and the figure, from the raw results only
@@ -101,8 +101,10 @@ value first; customers are numbered by window start), then on the times, all
 Neither plain model dominates. The pwl model is the fastest when arcs have
 one or two segments (ari15) and the slowest on the sine family, where every
 run of
-constant transition time is a segment. Both are therefore baselines, and the
-analysis takes the better of them per solver and instance set.
+constant transition time is a segment. Both are therefore baselines in the
+preliminary runs, and the analysis takes the better of them per solver and
+instance set. The final grid runs only the better one per configuration
+(see [The final grid](#the-final-grid)).
 
 ## Instances
 
@@ -170,6 +172,55 @@ it is reused. Where neither side finished, the study reran only one instance
 per pair. The cells differ across configurations, so the run set has one
 mzn-bench run per configuration.
 
+### The final grid
+
+`bench.py final` is the grid for the final runs. It has the run sets
+`ari18r`, `ari15`, `sine`, `lns` and `coarse`, with the same instances and
+configurations as above, and every run at 300 s. Each configuration runs one
+plain model (its baseline) and one blackbox model, locked per instance family
+in `FINAL_MODELS`:
+
+| configuration | `ari18r` | `ari15` | `sine` |
+|---------------|----------|---------|--------|
+| `gecode-fixed` | table, bb-pwl | pwl, bb-pwl | table, bb-sine |
+| `chuffed-fixed`, `chuffed-free` | table, bb-pwl | pwl, bb-pwl | table, bb-sine |
+| `huub-fixed`, `huub-free` | pwl, bb-pwl | pwl, bb-pwl | table, bb-sine |
+| `cpsat-fixed`, `cpsat-free` | pwl, bb-pwl | pwl, bb-pwl | table, bb-sine |
+| `gecode-lns` (run set `lns`) | table, bb-pwl | | |
+
+The choice follows the analysis's best-variant rule on the preliminary run
+sets: most instances proved, ties broken by mean PAR2. Where that also ties,
+other evidence from the same runs decides:
+
+- `ari18r`: Gecode and Chuffed with the fixed search prove instances only
+  with the table. Neither plain model proves any instance for Huub, CP-SAT or
+  Chuffed with free search. Chuffed's free search takes the table, which
+  finds the better tour on every instance. Huub takes pwl, which finds a tour
+  on more instances. CP-SAT takes pwl because its table model exceeds the
+  memory cap on four or five instances. In the `long` run set, Gecode's pwl
+  model proves one instance the table does not, at 298 s; that is too close
+  to the limit to overturn the 60 s result.
+- `ari15`: pwl proves every instance with every configuration and is never
+  slower in PAR2 than the table.
+- `sine`: the table proves at least as many instances as pwl everywhere.
+  bb-sine proves as many as bb-pwl and has the lower PAR2, except with
+  `chuffed-fixed`, where the two differ by less than a millisecond on the
+  one instance they prove, with the same nodes; it takes bb-sine, as
+  `chuffed-free` does.
+- `gecode-lns`: LNS proves nothing on the wide-window instances, so it takes
+  the models of `gecode-fixed`, which the LNS table compares it with.
+
+The `lns` run set is in the final grid because the analysis reports the best
+tour LNS finds against the fixed search. So is the coarse ablation, on every
+LCG configuration, against the locked bb-pwl. The final grid has no `long`
+run set, since at 300 s every run already has the long limit. It also leaves
+out `bb-pwl` on the sine family and the second plain model of each
+configuration; the preliminary runs already compared them.
+
+The locked models differ across the configurations of `ari18r`, so that run
+set has one mzn-bench run per configuration, in
+`results/<name>/ari18r/<configuration>/`. The analysis reads it unchanged.
+
 Every run gets one thread and an 8 GB memory cap. The wrapper records each
 run's peak memory, and the analysis counts any run that exceeds the cap as
 unsolved and lists it. CP-SAT's table model on five ari18r instances and
@@ -229,10 +280,18 @@ cd transitions/report && latexmk preliminary
 ```
 
 `study.py --from <dir>` reads the study's results directory (the one holding
-`campaign-1/` and `pass2/`) from another location. To run the whole grid instead, for example on SLURM, use
-`bench.py all --name final --slurm` and `analysis.py --name final --no-import`.
-`bench.py <run set>` runs one run set, and `--dry-run` prints what it would
-run. Raw results go to `results/<name>/`, and the analysis writes its CSVs
+`campaign-1/` and `pass2/`) from another location.
+
+The final runs use the final grid on SLURM and leave out the study's runs:
+
+```sh
+uv run python transitions/bench.py final --name final --slurm
+uv run python transitions/analysis.py --name final --no-import --report transitions/report/final
+```
+
+`bench.py all` runs the whole preliminary grid instead, and `bench.py <run
+set>` runs one run set. `--dry-run` prints what a command would run. Raw
+results go to `results/<name>/`, and the analysis writes its CSVs
 next to them.
 
 ## Correctness
@@ -285,5 +344,5 @@ same instance or a run finds a tour below a proved optimum.
 ## Results
 
 Preliminary results are in `report/preliminary.tex`. They are from local
-runs and guide the work; the final numbers will come from running the whole
+runs and guide the work; the final numbers will come from running the final
 grid on the SLURM cluster.

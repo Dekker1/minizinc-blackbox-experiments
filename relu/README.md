@@ -37,7 +37,7 @@ blackboxes/        nn_core.hpp and nn_bb.cpp, the network blackbox library (buil
 nets/              the five trained integer networks
 instances/         <net>/*.dzn, generate.py, neuron-stats.json, optima.csv
 train/             train_nets.py, which trained the networks
-bench.py           runs the two run sets (locally or on SLURM), or only the runs the study lacks
+bench.py           runs the run sets or the final grid (locally or on SLURM), or only the runs the study lacks
 study.py           imports the study's runs and checks that they match this experiment
 optimum.py         exact optima by dynamic programming, the reference for every check
 validate.py        the validator the collector runs on every solution
@@ -220,12 +220,14 @@ uv run python relu/instances/generate.py --check
 
 ## Configurations
 
-`bench.py` has two run sets, each with one time limit:
+`bench.py` has two preliminary run sets, each with one time limit, and the
+final grid:
 
-| run set | instances | cells | limit |
-|---------|-----------|-------|-------|
-| `main` | the 15 | every cell of `CELLS` | 50 s |
-| `long` | the study's decisive pairs | every cell of `LONG` | 300 s |
+| command | run set | instances | cells | limit |
+|---------|---------|-----------|-------|-------|
+| `main`, `all`, `gaps` | `main` | the 15 | every cell of `CELLS` | 50 s |
+| `long`, `all`, `gaps` | `long` | the study's decisive pairs | every cell of `LONG` | 300 s |
+| `final` | `main` | the 15 | the locked variants of `FINAL_MODELS` | 300 s |
 
 A configuration is a solver with the step search (`-step`) or with free
 search (`-free`). Each configuration runs the following models:
@@ -247,6 +249,32 @@ side.
 With the step search and a 300 s limit, the `long` run set reruns whichever
 side of each pair (the best plain model against value) did not finish within
 50 s in the study.
+
+### The final grid
+
+`bench.py final` runs each configuration with one plain and one blackbox
+variant, locked from the preliminary `main` run set (50 s) by the analysis's
+rule: most instances proved, ties broken by mean PAR2. Its run set is also
+named `main`, so the analysis reads it unchanged. Every run has a 300 s
+limit, compilation included, so `long` has no counterpart; a second pass at
+300 s would repeat the same runs.
+
+| configuration | plain | blackbox | why |
+|---------------|-------|----------|-----|
+| Gecode, step | dec-max | value | dec-max is the study's baseline. value and bb-interval prove 12; value has the lower PAR2 (23.6 s against 26.9 s). |
+| Chuffed, step | dec-qmax, `chuffed-nolazy-step` | value, `chuffed-step` | dec-qmax without lazy literals is the study's baseline. value proves 14, bb-interval 13. |
+| Chuffed, free | dec-qmax, `chuffed-nolazy-free` | bb-interval, `chuffed-free` | bb-interval and bb-linear prove 13, value 12; bb-interval has the lower PAR2 (18.0 s against 22.3 s). |
+| Huub, step | dec-qmax | value | Both plain models prove 3, and dec-qmax has the lower PAR2. Every blackbox proves 12; value has the lowest PAR2 (21.9 s against 22.5 s for bb-interval). |
+| Huub, free | dec-qmax | value | Both plain models prove 2, and dec-qmax has the lower PAR2. value proves 14, the others 12. |
+| CP-SAT, step | dec-bigm | bb-interval | dec-bigm proves 5, dec-qmax 4. bb-interval and value prove 11; bb-interval is 0.05 s ahead on PAR2. |
+| CP-SAT, free | dec-bigm | bb-linear-back | dec-bigm proves 3, dec-qmax 2. bb-linear-back proves 8, the other blackboxes 5. |
+
+Chuffed's plain side runs with `--lazy false` and its blackbox side with
+lazy literals, as in the preliminary runs, so each side gets its best
+setting. The four blackboxes are alternatives rather than an ablation, so
+the final grid keeps only the locked one per configuration. The Huub and
+CP-SAT ties on the blackbox side are within a second of PAR2 at 50 s, and
+the final runs may well order them differently.
 
 Every run gets one thread and a 4 GB memory cap. The largest model, a
 decomposition of h32x3 over seven steps, stays far below that cap.
@@ -300,11 +328,18 @@ uv run python relu/analysis.py --name prelim --report relu/report/data
 cd relu/report && latexmk preliminary
 ```
 
+The final grid runs on SLURM and is analysed without the study's runs,
+which are at 50 s:
+
+```sh
+uv run python relu/bench.py final --name final --slurm
+uv run python relu/analysis.py --name final --no-import
+```
+
 `study.py --from <results directory>` reads the study's records from another
-location. To run the whole grid instead, for example on SLURM, use
-`bench.py all --name final --slurm` and `analysis.py --name final --no-import`.
-`bench.py <run set>` runs one run set, and `--dry-run` prints what it would
-run. Raw results go to `results/<name>/`, and the analysis writes its CSVs
+location. `bench.py all` runs the whole preliminary grid, `bench.py <run set>`
+runs one run set, and `--dry-run` prints what it would run. Raw results go to
+`results/<name>/`, and the analysis writes its CSVs
 next to them.
 
 ## Correctness

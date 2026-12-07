@@ -546,13 +546,13 @@ def test_validator_reads_the_dzn():
 
 def test_cells():
     policies = generate.paper_policies()
-    for run_set, n in (("prelim", 20), ("all", 300)):
+    for run_set, n in (("prelim", 20), ("all", 50)):
         c = bench.cells(run_set)
         assert {i for rows in c.values() for i, _ in rows} == set(bench.stems(run_set))
         assert len(bench.stems(run_set)) == n
         for setting, rows in c.items():
             for stem, key in rows:
-                assert key in bench.FORMULATIONS[setting]
+                assert key in bench.formulations(run_set)[setting]
                 assert bench.model_file(key).exists()
                 if key == "table":
                     assert policies[stem] <= bench.TABLE_MAX_POLICIES
@@ -676,6 +676,43 @@ def test_run_sets():
     sets = bench.run_sets()
     assert {name: spec.timeout_s for name, spec in sets.items()} == bench.TIMEOUT_S
     assert sets["prelim"].cells == bench.cells("prelim")
+    # The preliminary run set is the prototype's instances with every formulation.
+    assert bench.formulations("prelim") == bench.FORMULATIONS
+    assert bench.stems("prelim") == [
+        s for s in generate.paper_stems() if int(s.rsplit("-", 1)[1]) <= 2
+    ]
+
+
+def test_final_grid():
+    sets = bench.run_sets()
+    policies = generate.paper_policies()
+    assert bench.FINAL and set(bench.FINAL) <= set(sets)
+    assert set(bench.FINAL_MODELS) == set(bench.SETTINGS)
+    for setting, (plain, bb) in bench.FINAL_MODELS.items():
+        assert plain in bench.PLAIN and bb in bench.BLACKBOX
+        assert {plain, bb, *bench.ABLATIONS} <= set(bench.FORMULATIONS[setting])
+    assert bench.FINAL_MODELS["gecode"] == ("flow", "bb")
+    assert all(v == ("table", "bb") for s, v in bench.FINAL_MODELS.items() if s != "gecode")
+    assert bench.ABLATIONS == ["bb-dense"]
+    for name in bench.FINAL:
+        spec = sets[name]
+        assert spec.timeout_s == 300
+        # The first five instances per capacity, in the generator's order.
+        names = bench.stems(name)
+        assert len(names) == 50
+        for S in range(10, 101, 10):
+            assert [s for s in names if analysis.capacity(s) == S] == [
+                generate.name(S, i) for i in range(1, 6)
+            ]
+        assert set(spec.cells) == set(bench.SETTINGS)
+        for setting, rows in spec.cells.items():
+            plain, bb = bench.FINAL_MODELS[setting]
+            keys = {m for _, m in rows}
+            assert keys == {plain, bb, *bench.ABLATIONS}
+            # The blackboxes run everywhere; the table only up to TABLE_MAX_POLICIES.
+            for key in (bb, *bench.ABLATIONS, *([plain] if plain != "table" else [])):
+                assert sorted(i for i, m in rows if m == key) == sorted(names)
+            assert all(policies[i] <= bench.TABLE_MAX_POLICIES for i, m in rows if m == "table")
 
 
 def test_analysis_unsat_claim_is_not_proved():
@@ -685,3 +722,13 @@ def test_analysis_unsat_claim_is_not_proved():
     t.at[4, "outcome"] = "solved"
     t = analysis.measures(t, 60.0)
     assert not t.at[4, "proved"] and t.at[4, "par2"] == 120.0
+
+
+def test_analysis_fills_only_the_run_sets_formulations():
+    t = analysis.measures(synthetic(), 300.0)
+    t = analysis.full_grid(t, ["q-s010-1", "q-s020-1"], 300.0, bench.formulations("all"))
+    keys = set(t[t["setting"] == "gecode"]["model_key"])
+    assert keys == {"flow", "bb", "bb-dense"}
+    assert t[(t["model_key"] == "bb-dense") & (t["problem"] == "q-s020-1")]["outcome"].tolist() == [
+        "not run"
+    ]

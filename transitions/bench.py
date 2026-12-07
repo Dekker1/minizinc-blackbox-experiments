@@ -2,9 +2,10 @@
 """Run the transition experiment, locally or on SLURM.
 
     uv run python transitions/bench.py all --name prelim --jobs 4
-    uv run python transitions/bench.py ari18r --name final --slurm
+    uv run python transitions/bench.py ari18r --name try --slurm
     uv run python transitions/bench.py sine --name try --dry-run
     uv run python transitions/bench.py gaps --name prelim --jobs 4
+    uv run python transitions/bench.py final --name final --slurm
 
 Six run sets, each with one time limit; `all` runs them one after another.
 The first five are each one mzn-bench run (instances x configurations).
@@ -43,8 +44,17 @@ first): for each run set and configuration, the missing (instance, model)
 rows at that run set's limit, as one mzn-bench run in
 results/<name>/<run set>/<configuration>/.
 
+`final` is the final grid (FINAL_MODELS below): the run sets ari18r, ari15,
+sine, lns and coarse under the same names, every run at 300 s, and each
+configuration with only its locked plain and blackbox model. The coarse
+ablation keeps bb-pwl-coarse, against the locked bb-pwl. There is no long
+run set: at 300 s it would repeat the others. The configurations of a run
+set no longer share their rows, so ari18r runs as one mzn-bench run per
+configuration, in results/<name>/ari18r/<configuration>/.
+
 Raw results go to transitions/results/<name>/<run set>/. analysis.py reads
-them, with the imported runs. With --slurm, set BB_SLURM_PARTITION and/or BB_SLURM_NODELIST.
+them, with the imported runs (leave those out with --no-import for `final`).
+With --slurm, set BB_SLURM_PARTITION and/or BB_SLURM_NODELIST.
 """
 
 from __future__ import annotations
@@ -173,6 +183,53 @@ LONG_PAIRS = [
 ]
 
 
+# The final grid: per family, the locked (plain, blackbox) model keys of each
+# configuration. Chosen from the preliminary run sets (60 s, ari15 20 s) by the
+# analysis's best variant: most instances proved, ties broken by mean PAR2.
+FINAL_LIMIT_S = 300
+FINAL_MODELS: dict[str, dict[str, tuple[str, str]]] = {
+    # IGP-18. bb-pwl is the only blackbox.
+    "ari18r": {
+        # table proves 2, pwl 0. At 300 s (long run set) pwl proves one that table does
+        # not, at 298 s: too close to the limit to overturn the 60 s result.
+        "gecode-fixed": ("table", "bb-pwl"),
+        # table proves 1, pwl 0, and pwl proves none of its reruns at 300 s.
+        "chuffed-fixed": ("table", "bb-pwl"),
+        # Neither proves any (a tie); as chuffed-fixed, and table finds the better tour on all 13.
+        "chuffed-free": ("table", "bb-pwl"),
+        # Neither proves any (a tie); pwl finds a tour on 12 instances, table on 8.
+        "huub-fixed": ("pwl", "bb-pwl"),
+        # Neither proves any (a tie); pwl finds a tour on all 13, table on 8.
+        "huub-free": ("pwl", "bb-pwl"),
+        # Neither proves any (a tie); table exceeds the memory cap on 5 instances, pwl on none.
+        "cpsat-fixed": ("pwl", "bb-pwl"),
+        # Neither proves any (a tie); table exceeds the memory cap on 4 instances, pwl on none.
+        "cpsat-free": ("pwl", "bb-pwl"),
+        # LNS proves nothing, so no evidence; as gecode-fixed, whose fixed-search runs
+        # the lns analysis compares with.
+        "gecode-lns": ("table", "bb-pwl"),
+    },
+    # IGP-15: pwl proves all 6 everywhere, table 2 to 6 and never with a lower PAR2.
+    # bb-pwl is the only blackbox.
+    "ari15": {s: ("pwl", "bb-pwl") for s in MAIN},
+    # Sine: table proves at least as many as pwl everywhere, with a lower PAR2 where both
+    # prove one. bb-sine proves as many as bb-pwl everywhere, with a lower PAR2 except
+    # with chuffed-fixed.
+    "sine": {
+        "gecode-fixed": ("table", "bb-sine"),
+        # bb-pwl's PAR2 is lower by under 1 ms (one proof, same nodes): a tie, so bb-sine
+        # as chuffed-free.
+        "chuffed-fixed": ("table", "bb-sine"),
+        "chuffed-free": ("table", "bb-sine"),
+        "huub-fixed": ("table", "bb-sine"),
+        "huub-free": ("table", "bb-sine"),
+        "cpsat-fixed": ("table", "bb-sine"),
+        # Neither plain model proves any (a tie); as cpsat-fixed.
+        "cpsat-free": ("table", "bb-sine"),
+    },
+}
+
+
 def grid(instances: list[str], models: list[str], settings: list[str]) -> bench.Cells:
     """Every instance with every model, for each setting."""
     rows = [(i, m) for i in instances for m in models]
@@ -209,11 +266,15 @@ def suite_instances(family: str) -> list[str]:
     return [f"{family}-{raw}-S{s}" for raw, scales in sel[family] for s in scales]
 
 
+def wide_instances() -> list[str]:
+    """The ari18r instances with beta = 0, the widest windows (the raw name's fourth field)."""
+    return [name for name in suite_instances("ari18r") if name.split("-")[1].split("_")[3] == "0"]
+
+
 def run_sets() -> dict[str, RunSet]:
     sel = json.loads(SELECTION.read_text())
     ari18r = suite_instances("ari18r")
-    # beta = 0: the widest windows (the fourth field of the raw name).
-    wide = [name for name in ari18r if name.split("-")[1].split("_")[3] == "0"]
+    wide = wide_instances()
     return {
         "ari18r": RunSet(grid(ari18r, IGP_MODELS, MAIN), 60),
         "ari15": RunSet(grid(suite_instances("ari15"), IGP_MODELS, MAIN), 20),
@@ -222,6 +283,26 @@ def run_sets() -> dict[str, RunSet]:
         "coarse": RunSet(grid(sel["coarse"], ["bb-pwl-coarse"], LCG), 60),
         "long": RunSet(LONG, 300),
     }
+
+
+def locked(instances: list[str], family: str, settings: list[str]) -> bench.Cells:
+    """Every instance with the locked plain and blackbox model of each setting."""
+    return {s: [(i, m) for i in instances for m in FINAL_MODELS[family][s]] for s in settings}
+
+
+def final_run_sets() -> dict[str, RunSet]:
+    """The final grid: the run sets of run_sets() without long, locked and at 300 s."""
+    sel = json.loads(SELECTION.read_text())
+    # The coarse ablation is against bb-pwl, so it runs where bb-pwl is locked.
+    coarse = [s for s in LCG if FINAL_MODELS["ari18r"][s][1] == "bb-pwl"]
+    cells = {
+        "ari18r": locked(suite_instances("ari18r"), "ari18r", MAIN),
+        "ari15": locked(suite_instances("ari15"), "ari15", MAIN),
+        "sine": locked(suite_instances("sine"), "sine", MAIN),
+        "lns": locked(wide_instances(), "ari18r", ["gecode-lns"]),
+        "coarse": grid(sel["coarse"], ["bb-pwl-coarse"], coarse),
+    }
+    return {name: RunSet(c, FINAL_LIMIT_S) for name, c in cells.items()}
 
 
 def instance_dir(name: str) -> Path:
@@ -300,7 +381,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sets = run_sets()
-    p.add_argument("run_set", choices=[*sets, "all", "gaps"])
+    p.add_argument("run_set", choices=[*sets, "all", "gaps", "final"])
     bench.add_run_arguments(p)
     args = p.parse_args()
 
@@ -311,6 +392,8 @@ def main() -> None:
         if not done:
             raise SystemExit(f"no imported runs in {study.RECORDS}: run study.py first")
         todo, split = bench.gaps(sets, done), True
+    elif args.run_set == "final":
+        todo, split = final_run_sets(), False
     else:
         todo = {name: sets[name] for name in (sets if args.run_set == "all" else [args.run_set])}
         split = False

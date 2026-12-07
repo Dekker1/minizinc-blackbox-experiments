@@ -8,6 +8,8 @@
   match their checksums;
 - the validator accepts optimal solutions and rejects broken ones;
 - the run sets name existing instances, models and searches;
+- the final grid runs every cell at 300 s, with exactly the locked plain and
+  blackbox models per configuration and family, plus the ablation;
 - the analysis flags conflicting optima, lists a known solver bug instead
   of failing on it, picks the best variant as documented, floors a run with
   no effort, and takes each long run's limit from the run;
@@ -465,3 +467,52 @@ def test_restrict_keeps_the_cells_of_some_configurations_and_one_family():
     assert out["long"].timeout_s == 300
     assert bench.restrict(sets, None, None) == sets
     assert bench.restrict(sets, ["gecode-shapes"], "sched").keys() == {"main"}
+
+
+# ---------------------------------------------------------------------------
+# The final grid
+# ---------------------------------------------------------------------------
+
+
+def test_final_grid_runs_every_cell_at_300_s_in_a_run_set_the_analysis_reads():
+    sets = bench.final_run_sets()
+    assert set(sets) == {"main"}
+    assert all(spec.timeout_s == 300 for spec in sets.values())
+
+
+def test_final_grid_runs_exactly_the_locked_models_and_the_ablation():
+    cells = bench.final_run_sets()["main"].cells
+    assert set(cells) == set(bench.FINAL_MODELS)
+    instances = {f: bench.MAIN_INSTANCES[f] for f in bench.FAMILIES}
+    for setting, rows in cells.items():
+        for fam in bench.FAMILIES:
+            plain, bb = bench.FINAL_MODELS[setting][fam]
+            assert plain in bench.PLAIN and bb in bench.BLACKBOX
+            keys = [plain, bb, *bench.FINAL_ABLATIONS.get(setting, [])]
+            got = [(i, m) for i, m in rows if bench.family(i) == fam]
+            assert sorted(got) == sorted((i, m) for i in instances[fam] for m in keys)
+    assert set(bench.FINAL_ABLATIONS) <= set(bench.FINAL_MODELS)
+    assert all("table-bbweak" in keys for keys in bench.FINAL_ABLATIONS.values())
+
+
+def test_final_grid_names_existing_models_and_settings():
+    for setting, by_family in bench.FINAL_MODELS.items():
+        assert setting in bench.SETTINGS
+        assert set(by_family) == set(bench.FAMILIES)
+        for fam, keys in by_family.items():
+            for key in [*keys, *bench.FINAL_ABLATIONS.get(setting, [])]:
+                assert key in bench.MODELS[fam], (setting, fam, key)
+                assert (bench.MODELS_DIR / bench.MODELS[fam][key]).exists()
+
+
+def test_final_grid_leaves_the_preliminary_grid_alone():
+    sets = bench.run_sets()
+    assert set(sets) == {"main", "long"}
+    assert (sets["main"].timeout_s, sets["long"].timeout_s) == (60, 300)
+
+
+def test_long_is_empty_without_a_long_run_set():
+    t = _runs([("free-12", "table", "gecode-pos", "OPTIMAL_SOLUTION", 60, True, 30.0)])
+    t["run_set"] = ["main"]
+    t["limit_s"] = [300]
+    assert analysis.long(t).empty

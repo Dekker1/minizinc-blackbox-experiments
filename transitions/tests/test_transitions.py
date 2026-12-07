@@ -9,10 +9,11 @@
 - the installed blackbox libraries, the ones the models load, prune exactly
   as the relation allows on random boxes;
 - the validator accepts the optimal tour and rejects broken ones;
-- the run sets name built instances and known models;
+- the run sets name built instances and known models, and the final grid
+  runs each configuration's locked plain and blackbox models at 300 s;
 - the analysis flags conflicting optima, lists memouts, picks the best
-  variant as documented and pairs the 300 s runs with the 60 s runs that
-  stand in for them;
+  variant as documented, pairs the 300 s runs with the 60 s runs that
+  stand in for them, and tabulates configurations with one plain model;
 - the cross-check compares Gecode's trees only on solved runs and counts an
   invalid solution or an error in the control as a wrong answer;
 - the study import ignores only what cannot move a result, its libraries
@@ -289,6 +290,38 @@ def test_run_sets_name_known_instances_and_models():
             assert (TRANSITIONS / f).exists()
 
 
+def test_final_grid_runs_the_locked_models_at_300_s():
+    final, prelim = bench.final_run_sets(), bench.run_sets()
+    assert list(final) == ["ari18r", "ari15", "sine", "lns", "coarse"]
+    for name, spec in final.items():
+        assert spec.timeout_s == 300
+        assert _instances(spec) == _instances(prelim[name])
+    for family in analysis.FAMILIES:
+        locked = bench.FINAL_MODELS[family]
+        assert list(final[family].cells) == bench.MAIN and set(bench.MAIN) <= set(locked)
+        for config, rows in final[family].cells.items():
+            plain, bb = locked[config]
+            assert {m for _, m in rows} == {plain, bb}
+            assert len(rows) == 2 * len(_instances(final[family]))
+    lns = bench.FINAL_MODELS["ari18r"]["gecode-lns"]
+    assert final["lns"].cells == {
+        "gecode-lns": [(i, m) for i in bench.wide_instances() for m in lns]
+    }
+    # The ablation: the coarse blueprint where the exact one, bb-pwl, is locked.
+    assert list(final["coarse"].cells) == bench.LCG
+    assert {m for rows in final["coarse"].cells.values() for _, m in rows} == {"bb-pwl-coarse"}
+    assert all(bench.FINAL_MODELS["ari18r"][s][1] == "bb-pwl" for s in bench.LCG)
+    for locked in bench.FINAL_MODELS.values():
+        assert set(locked) <= set(bench.SETTINGS)
+        for plain, bb in locked.values():
+            assert plain in analysis.PLAIN and not bench.MODELS[plain].blackbox
+            assert bb in analysis.BLACKBOX and bench.MODELS[bb].blackbox
+    # The locked models differ across ari18r's configurations, so it splits per configuration.
+    runs = bench.mzn_runs("ari18r", final["ari18r"])
+    assert list(runs) == [f"ari18r/{s}" for s in bench.MAIN]
+    assert list(bench.mzn_runs("sine", final["sine"])) == ["sine"]
+
+
 # ---------------------------------------------------------------------------
 # Analysis
 # ---------------------------------------------------------------------------
@@ -351,6 +384,23 @@ def test_analysis_picks_the_variant_that_solves_most_then_lowest_par2():
     assert analysis.compare(a, b) == pytest.approx(
         {"both_solved": 1, "speedup": 4.5, "effort_ratio": 1}
     )
+
+
+def test_pairs_table_shows_a_configuration_with_one_plain_model():
+    opt, sat = "OPTIMAL_SOLUTION", "SATISFIED"
+    runs = _runs(
+        [
+            ("a", "table", "gecode-fixed", opt, 5, 8.0),
+            ("a", "bb-pwl", "gecode-fixed", opt, 5, 2.0),
+            ("a", "pwl", "huub-free", sat, 6, 300),
+            ("a", "bb-pwl", "huub-free", opt, 5, 3.0),
+        ],
+        limit_s=300,
+    )
+    runs["family"] = "ari18r"
+    tex = analysis.pairs_tex(analysis.pairs(runs))
+    assert "IGP-18 & gecode-fixed & 1 & -- & 1 & 1 & 4.0 & -- & -- \\\\" in tex
+    assert " & huub-free & -- & 0 & 1 & -- & -- & 0 & -- \\\\" in tex
 
 
 def test_long_pairs_the_rerun_side_with_the_side_that_finished_at_60_s():

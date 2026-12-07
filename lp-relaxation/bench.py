@@ -1,29 +1,34 @@
 #!/usr/bin/env python3
 """Run the LP-relaxation experiment, locally or on SLURM.
 
-    uv run python lp-relaxation/bench.py main --name final --slurm
-    uv run python lp-relaxation/bench.py ablation --name final --slurm
+    uv run python lp-relaxation/bench.py final --name final --slurm
     uv run python lp-relaxation/bench.py main --name prelim --sets cb1 --settings gecode
-    uv run python lp-relaxation/bench.py main --name try --dry-run
+    uv run python lp-relaxation/bench.py final --name try --dry-run
 
 Run `instances/published.py prepare` first. A model key names a model and
 its variant (MODELS); a configuration is a solver with fixed or free search
-(SETTINGS). The two run sets:
+(SETTINGS).
 
-- `main`: every configuration on `plain` and `rootcut` (the plain models
-  without and with the root cut) and `lp` and `lp-noroot` (the blackbox
-  with reduced-cost fixing and a warm start, with and without the root
-  cut). `lp-noroot` against `plain` and `lp` against `rootcut` are the
-  like-for-like pairs.
-- `ablation`: `lp-bound` (the LP bound only, no reduced-cost fixing) and
-  `lp-cold` (every call starts from scratch), each against `lp` of `main`.
+- `main`, the preliminary run set: every configuration on `plain` and
+  `rootcut` (the plain models without and with the root cut) and `lp` and
+  `lp-noroot` (the blackbox with reduced-cost fixing and a warm start, with
+  and without the root cut). `lp-noroot` against `plain` and `lp` against
+  `rootcut` are the like-for-like pairs. The limit is 180 s.
+- `final`, the final grid: in each configuration, the plain and the
+  blackbox model of FINAL_MODELS for the instance's problem, at 300 s. It
+  writes the run set `main`, which analysis.py reads like the preliminary
+  one. --models and --time-limit do not apply to it.
+
+`lp-bound` (the LP bound only) and `lp-cold` (every call starts from
+scratch) are in no run set. The cross-check runs them, and analysis.py
+needs them to read the preliminary ablation runs.
 
 Every model with the blackbox has the search annotations of its plain
 model; free search lets the solver ignore them. The instances are those of
 `--sets` (default: all) with at most MAX_COLUMNS LP columns, since the
 blackbox's reason blueprint has about 4 n^2 entries for n columns and
-compiling it takes 74 s and 1.9 GB at n = 1000 (README.md). The limit is 180
-s, compilation included.
+compiling it takes 74 s and 1.9 GB at n = 1000 (README.md). Limits include
+compilation.
 
 Raw results go to lp-relaxation/results/<name>/<run set>/<configuration>/.
 analysis.py reads them. With --slurm, set BB_SLURM_PARTITION and/or
@@ -55,6 +60,7 @@ import published
 
 MEM_CAP_MB = 8_000
 TIMEOUT_S = 180
+FINAL_TIMEOUT_S = 300
 MAX_COLUMNS = 1000
 
 
@@ -77,7 +83,6 @@ MODELS = {
 }
 RUN_SETS = {
     "main": ["plain", "rootcut", "lp", "lp-noroot"],
-    "ablation": ["lp-bound", "lp-cold"],
 }
 
 
@@ -100,6 +105,45 @@ SETTINGS = {
     "cpsat": Setting(solvers.CPSAT),
     "cpsat-free": Setting(solvers.CPSAT, free=True),
 }
+
+# The final grid's variants: configuration -> problem -> (plain key, blackbox key).
+# Chosen by analysis.py's best variant (instances proved, then mean PAR2) on the
+# preliminary 15 s runs: cb1 for the knapsack (mkp), gap9 to gap12 for GAP. The
+# configurations those runs left out take the choice of the same solver's other
+# search setting.
+FINAL_MODELS = {
+    # mkp: rootcut 27 against plain 0; lp and lp-noroot 28 each, lp on PAR2 (6.3 s
+    # against 7.0). gap: rootcut 4 against plain 3; lp and lp-noroot 5 each, lp on
+    # PAR2 by a hair (24.08 s each).
+    "gecode": {"mkp": ("rootcut", "lp"), "gap": ("rootcut", "lp")},
+    # mkp: rootcut 12 against plain 0; lp and lp-noroot 28 each, lp on PAR2 (6.57 s
+    # against 6.62). gap: not run, as chuffed-free.
+    "chuffed": {"mkp": ("rootcut", "lp"), "gap": ("rootcut", "lp")},
+    # mkp: rootcut 15 against plain 0; lp 26 against lp-noroot 22. gap: rootcut 6
+    # against plain 4; lp 8 against lp-noroot 6.
+    "chuffed-free": {"mkp": ("rootcut", "lp"), "gap": ("rootcut", "lp")},
+    # Not run: as huub-free.
+    "huub": {"mkp": ("rootcut", "lp"), "gap": ("rootcut", "lp")},
+    # mkp: rootcut 2 against plain 0; lp 25 against lp-noroot 24. gap: rootcut 7
+    # against plain 3; lp 6 against lp-noroot 5.
+    "huub-free": {"mkp": ("rootcut", "lp"), "gap": ("rootcut", "lp")},
+    # Not run: as cpsat-free.
+    "cpsat": {"mkp": ("rootcut", "lp-noroot"), "gap": ("rootcut", "lp")},
+    # mkp: rootcut and plain 27 each, rootcut on PAR2 (7.6 s against 7.7); lp-noroot
+    # 12 against lp 11. gap: rootcut and plain 20 each, rootcut on PAR2 (1.10 s
+    # against 1.14); lp 14 against lp-noroot 12.
+    "cpsat-free": {"mkp": ("rootcut", "lp-noroot"), "gap": ("rootcut", "lp")},
+}
+
+
+def final_grid(grid: list[dict]) -> dict[str, dict[str, list[tuple[dict, str]]]]:
+    """The final grid: run set -> configuration -> (instance, model key) cells."""
+    return {
+        "main": {
+            s: [(q, k) for q in grid for k in FINAL_MODELS[s][q["problem"]]] for s in FINAL_MODELS
+        }
+    }
+
 
 # (instance, model key, configuration): what is known about the crash. A
 # known crash is never skipped: it runs, and the cross-check prints whether
@@ -218,12 +262,12 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("run_set", choices=sorted(RUN_SETS))
+    p.add_argument("run_set", choices=[*sorted(RUN_SETS), "final"])
     p.add_argument("--sets", nargs="+", help="instance sets (default: all), e.g. cb1 gap1 gapa")
     p.add_argument("--instances", nargs="+", help="only these instances, e.g. cb1-01")
     p.add_argument("--settings", nargs="+", choices=sorted(SETTINGS), help="default: all")
     p.add_argument("--models", nargs="+", choices=sorted(MODELS), help="default: the run set's")
-    p.add_argument("--time-limit", type=int, default=TIMEOUT_S, help="seconds (default 180)")
+    p.add_argument("--time-limit", type=int, help="seconds (default 180; not with final)")
     bench.add_run_arguments(p)
     args = p.parse_args()
 
@@ -236,17 +280,26 @@ def main() -> None:
     if left_out:
         print(f"left out ({len(left_out)} instances over {MAX_COLUMNS} LP columns): ", end="")
         print(" ".join(q["name"] for q in left_out))
-    keys = args.models or RUN_SETS[args.run_set]
-    todo = {s: [(q, k) for q in grid for k in keys] for s in (args.settings or SETTINGS)}
-    run(
-        todo,
-        RESULTS / args.name / args.run_set,
-        slurm=args.slurm,
-        jobs=args.jobs,
-        dry_run=args.dry_run,
-        timeout_s=args.time_limit,
-        run_set=args.run_set,
-    )
+    if args.run_set == "final":
+        if args.models or args.time_limit:
+            p.error("the final grid's models and limit are fixed (FINAL_MODELS)")
+        sets = final_grid(grid)
+        timeout_s = FINAL_TIMEOUT_S
+    else:
+        keys = args.models or RUN_SETS[args.run_set]
+        sets = {args.run_set: {s: [(q, k) for q in grid for k in keys] for s in SETTINGS}}
+        timeout_s = args.time_limit or TIMEOUT_S
+    for name, cells in sets.items():
+        todo = {s: rows for s, rows in cells.items() if not args.settings or s in args.settings}
+        run(
+            todo,
+            RESULTS / args.name / name,
+            slurm=args.slurm,
+            jobs=args.jobs,
+            dry_run=args.dry_run,
+            timeout_s=timeout_s,
+            run_set=name,
+        )
 
 
 if __name__ == "__main__":

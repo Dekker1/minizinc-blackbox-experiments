@@ -266,6 +266,68 @@ def test_columns_and_the_grid_cap():
     assert bench.columns(gap) == 2000 > bench.MAX_COLUMNS
 
 
+SMALL_GRID = [
+    {"name": "weing1", "problem": "mkp"},
+    {"name": "gap1-1", "problem": "gap", "maximise": True},
+]
+
+
+def test_final_models_are_locked_per_configuration_and_problem():
+    assert set(bench.FINAL_MODELS) == set(bench.SETTINGS)
+    for config, by_problem in bench.FINAL_MODELS.items():
+        assert set(by_problem) == {"mkp", "gap"}, config
+        for plain, lp in by_problem.values():
+            assert plain in bench.MODELS and lp in bench.MODELS
+            assert plain in analysis.PLAIN and not bench.MODELS[plain].lp
+            assert lp in analysis.LP and bench.MODELS[lp].lp
+
+
+def test_final_grid_runs_exactly_the_locked_keys():
+    grid = bench.final_grid(SMALL_GRID)
+    assert list(grid) == ["main"]
+    assert set(grid["main"]) == set(bench.SETTINGS)
+    for config, rows in grid["main"].items():
+        for q in SMALL_GRID:
+            keys = [k for p, k in rows if p is q]
+            assert keys == list(bench.FINAL_MODELS[config][q["problem"]])
+
+
+def final_calls(monkeypatch, *args) -> list[dict]:
+    """bench.main on the final grid of SMALL_GRID, with each run call recorded."""
+    calls = []
+
+    def record(todo, out_dir, **kw):
+        calls.append(kw | {"todo": todo, "out_dir": out_dir})
+
+    monkeypatch.setattr(bench, "grid_instances", lambda sets=None: (SMALL_GRID, []))
+    monkeypatch.setattr(bench, "run", record)
+    monkeypatch.setattr("sys.argv", ["bench.py", "final", "--name", "zz-test", *args])
+    bench.main()
+    return calls
+
+
+def test_final_grid_runs_at_300_s_into_the_main_run_set(monkeypatch):
+    calls = final_calls(monkeypatch)
+    assert bench.FINAL_TIMEOUT_S == 300
+    assert [c["timeout_s"] for c in calls] == [300]
+    assert calls[0]["out_dir"] == bench.RESULTS / "zz-test" / "main"
+    assert calls[0]["run_set"] == "main"
+    assert calls[0]["todo"] == bench.final_grid(SMALL_GRID)["main"]
+    sliced = final_calls(monkeypatch, "--settings", "gecode")
+    assert list(sliced[0]["todo"]) == ["gecode"]
+
+
+@pytest.mark.parametrize("extra", [["--models", "plain"], ["--time-limit", "15"]])
+def test_final_grid_refuses_other_models_and_limits(monkeypatch, extra):
+    with pytest.raises(SystemExit):
+        final_calls(monkeypatch, *extra)
+
+
+def test_the_ablation_is_retired():
+    assert list(bench.RUN_SETS) == ["main"]
+    assert "ablation" not in analysis.SUMMARY_HEADINGS
+
+
 def test_known_crash_is_listed():
     assert ("pb5", "plain", "huub-free") in bench.KNOWN_CRASHES
 
@@ -346,3 +408,21 @@ def test_checks_catch_a_wrong_optimum_and_list_the_known_crash():
     assert any("published optimum 2139" in f for f in fails)
     assert any("known crash" in n for n in notes)
     assert not any("huub-free" in f for f in fails)
+
+
+def test_analysis_reads_a_final_grid_with_one_plain_and_one_blackbox_model():
+    t = runs(
+        [
+            ("cb1-01", "rootcut", "cpsat-free", "solved", 2.0, 20, "OPTIMAL_SOLUTION"),
+            ("cb1-01", "lp-noroot", "cpsat-free", "solved", 4.0, 10, "OPTIMAL_SOLUTION"),
+            ("cb1-01", "rootcut", "gecode", "solved", 4.0, 400, "OPTIMAL_SOLUTION"),
+            ("cb1-01", "lp", "gecode", "solved", 2.0, 4, "OPTIMAL_SOLUTION"),
+        ]
+    )
+    best = analysis.best_table(t).set_index("configuration")
+    assert tuple(best.loc["cpsat-free", ["a", "b"]]) == ("rootcut", "lp-noroot")
+    assert tuple(best.loc["gecode", ["a", "b"]]) == ("rootcut", "lp")
+    pairs = analysis.pairs_table(t)
+    assert list(zip(pairs["configuration"], pairs["a"], pairs["b"], strict=True)) == [
+        ("gecode", "rootcut", "lp")
+    ]
