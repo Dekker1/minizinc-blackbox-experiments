@@ -6,10 +6,11 @@
     uv run python relu/bench.py gaps --name prelim --jobs 4
     uv run python relu/bench.py final --name final --slurm
 
-Two preliminary run sets, each with one time limit:
+Three preliminary run sets, each with one time limit:
 
     main   15 instances x every (model, configuration) cell in CELLS     50 s
     long   the study's decisive pairs (LONG) at a longer limit          300 s
+    highs  15 instances x the HiGHS cells in HIGHS_CELLS                 50 s
 
 `final` runs the final grid instead: one run set, also named main so that
 analysis.py reads it, with the 15 instances and, per configuration, only the
@@ -20,7 +21,10 @@ fixed (`-step`) or as Chuffed's, Huub's and CP-SAT's free search (`-free`,
 -f). `chuffed-nolazy` is Chuffed with --lazy false, which is the best setting
 for the decompositions; the blackbox models cannot run with it (Chuffed
 needs lazy literals for their explanations), so they use plain `chuffed`.
-Gecode has no free search.
+Gecode has no free search. HiGHS ignores search annotations, so it has one
+configuration, `highs`, which runs every model; `highs-noreason` and
+`highs-allreason` are its ablations of the blackbox explanations
+(MZN_MIP_BLACKBOX_REASONS, see highs-blackbox/README.md).
 
 mzn-bench crosses every instance row with every configuration, so a run set
 is one mzn-bench run per configuration, in results/<name>/<run set>/<configuration>/,
@@ -71,6 +75,7 @@ class Setting:
     solver: str
     free: bool = False
     flags: dict = field(default_factory=dict)
+    env: dict = field(default_factory=dict)
 
 
 NOLAZY = {"lazy": "false"}
@@ -84,6 +89,9 @@ SETTINGS = {
     "huub-free": Setting(solvers.HUUB, free=True),
     "cpsat-step": Setting(solvers.CPSAT),
     "cpsat-free": Setting(solvers.CPSAT, free=True),
+    "highs": Setting(solvers.HIGHS),
+    "highs-noreason": Setting(solvers.HIGHS, env={"MZN_MIP_BLACKBOX_REASONS": "none"}),
+    "highs-allreason": Setting(solvers.HIGHS, env={"MZN_MIP_BLACKBOX_REASONS": "all"}),
 }
 
 # The models each configuration runs in `main`. Each solver gets its plain
@@ -98,6 +106,16 @@ CELLS = {
     "huub-free": ["dec-qmax", "dec-bigm", *BLACKBOX],
     "cpsat-step": ["dec-qmax", "dec-bigm", *BLACKBOX],
     "cpsat-free": ["dec-qmax", "dec-bigm", *BLACKBOX],
+}
+
+# HiGHS runs every plain model, since which one a MIP solver does best on is
+# its own question, and every blackbox model. By default it explains the
+# bounds blackboxes and not the value blackbox; each ablation flips one of
+# them.
+HIGHS_CELLS = {
+    "highs": [*PLAIN, *BLACKBOX],
+    "highs-noreason": ["bb-interval", "bb-linear", "bb-linear-back"],
+    "highs-allreason": ["value"],
 }
 
 # Every network and both families, from instances every configuration
@@ -170,7 +188,12 @@ LONG = {
 
 def run_sets() -> dict[str, RunSet]:
     main_cells = {s: [(i, m) for i in MAIN_INSTANCES for m in ms] for s, ms in CELLS.items()}
-    return {"main": RunSet(main_cells, 50), "long": RunSet(LONG, 300)}
+    highs_cells = {s: [(i, m) for i in MAIN_INSTANCES for m in ms] for s, ms in HIGHS_CELLS.items()}
+    return {
+        "main": RunSet(main_cells, 50),
+        "long": RunSet(LONG, 300),
+        "highs": RunSet(highs_cells, 50),
+    }
 
 
 # The final grid's locked variants. For each configuration (a solver and a
@@ -245,7 +268,7 @@ def configuration(name: str, run_dir: Path) -> Configuration:
     s = SETTINGS[name]
     return Configuration(
         name=name,
-        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB),
+        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=s.env),
         free_search=s.free,
         other_flags=dict(s.flags),
         extra_model_files=[MODELS_DIR / "search-step.mzn"],

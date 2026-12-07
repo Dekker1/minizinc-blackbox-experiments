@@ -13,7 +13,7 @@ campaign run set does. Three run sets:
              every configuration, plus each solver's plain baselines
     control  h8x2-t2a, -t3a and -t4c x the interval propagator with an
              incomplete blueprint (tests/relu-bb-incomplete.mzn) x Chuffed,
-             Huub and CP-SAT
+             Huub, CP-SAT and HiGHS
 
 The checks:
 
@@ -27,10 +27,10 @@ The checks:
   reasoning and also propagate back from the temperature limit to the
   inputs. The step search is a static order, so stronger propagation can
   only remove nodes;
-- the control: with the incomplete blueprint, Chuffed, Huub and CP-SAT each
-  give at least one wrong answer (an invalid solution, a wrong optimum,
-  unsatisfiable, or a failed internal solution check), so all three build
-  their explanations, or their wake-ups, from the blueprint.
+- the control: with the incomplete blueprint, Chuffed, Huub, CP-SAT and
+  HiGHS each give at least one wrong answer (an invalid solution, a wrong
+  optimum, unsatisfiable, or a failed internal solution check), so all four
+  build their explanations, or their wake-ups, from the blueprint.
 
 The results go to relu/results/crosscheck/, replaced on each run.
 """
@@ -59,7 +59,7 @@ BASELINES = {
     "cpsat-step": ["dec-qmax", "dec-bigm"],
 }
 CONTROL_MODEL = "bb-incomplete"
-MUST_FAIL_CONTROL = ("chuffed", "huub", "cpsat")
+MUST_FAIL_CONTROL = ("chuffed", "huub", "cpsat", "highs")
 SAME_TREE = ["dec-max", "dec-qmax"]
 WEAKER = "bb-interval"
 
@@ -76,7 +76,10 @@ def run_sets() -> dict[str, bench.RunSet]:
         models = [*BASELINES.get(setting, []), *(bench.BLACKBOX if "nolazy" not in setting else [])]
         if models:
             deep_cells[setting] = [(i, m) for i in deep for m in models]
-    control = {s: [(i, CONTROL_MODEL) for i in ["h8x2-t2a", "h8x2-t3a", "h8x2-t4c"]] for s in LCG}
+    control = {
+        s: [(i, CONTROL_MODEL) for i in ["h8x2-t2a", "h8x2-t3a", "h8x2-t4c"]]
+        for s in [*LCG, "highs"]
+    }
     return {
         "all": bench.RunSet(every, TIMEOUT_S),
         "deep": bench.RunSet(deep_cells, TIMEOUT_S),
