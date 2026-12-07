@@ -120,11 +120,13 @@ output ["objective = \\(sum(y) - x[1])\\n"];
 MZN
 # A library that cannot be loaded must be reported as an error. A solver that
 # reported the model unsatisfiable instead would turn a broken path into a
-# wrong result.
+# wrong result. The marker is read from standard output alone: the loader's
+# message on standard error lists every path it tried, and a long one can
+# land in the middle of the marker's line.
 sed "s#libbbprobe.${ext}#libbbprobe-missing.${ext}#" "${probe}-bb.mzn" > "${probe}-bbmissing.mzn"
 for id in ${BLACKBOX_SOLVERS}; do
   check "solver ${id} rejects a missing blackbox library" \
-    sh -c "minizinc --solver ${id} ${probe}-bbmissing.mzn 2>&1 | grep -q '^=====ERROR=====$'"
+    sh -c "minizinc --solver ${id} ${probe}-bbmissing.mzn 2>/dev/null | grep -q '^=====ERROR=====$'"
   check "solver ${id} calls a value blackbox" \
     sh -c "minizinc --solver ${id} ${probe}-bb.mzn | grep -q 'y = 1'"
   check "solver ${id} optimises through a value blackbox" \
