@@ -1,0 +1,58 @@
+% The common report, small version: hybrid solving in both directions.
+% Input by common-small.tex before the lessons. Numbers marked PRELIM come
+% from the local preliminary runs in lp-auto/README.md and
+% highs-blackbox/README.md; replace them once the cluster runs are in.
+
+\runin{Hybrid solving in both directions.} Two further experiments use the
+interface to cross the line between CP and MIP. In one, the compiler itself
+writes the LP blackbox from any model. In the other, the blackbox
+libraries above run unchanged in HiGHS, a MIP solver.
+
+\runin{Automatic LP relaxation.} The LP blackbox above needs its LP and
+blueprint written by hand. \MiniZinc's linear library already writes an LP
+for any model, with linearisations of the global
+constraints~\cite{belov2016linearization}. With \texttt{--lp-relax}, our
+modified compiler compiles the model a second time with that library,
+extracts the LP relaxation, and adds one blackbox over the variables shared
+by both compilations that solves this LP with HiGHS at every node. The LP
+relaxes every subproblem, and without the flag the compiler writes exactly
+the FlatZinc of the unmodified compiler. The idea goes back to Rodo\v{s}ek,
+Wallace and Hajian~\cite{rodosek1999new}, who transformed constraint logic
+programs automatically into linear constraints for a hybrid of
+\textsc{ECL$^i$PS$^e$} and CPLEX, and to Refalo's linear formulations of
+global constraints~\cite{refalo2000linear}; Nutmeg~\cite{lam2020nutmeg}
+derives a MIP master from a CP model in the same spirit. Here, no solver
+has to change. The linear library states every constraint exactly, which a
+relaxation does not need. On the \MiniZinc Challenge
+problems~\cite{stuckey2014challenge}, solving the root LP with and without
+each part of a model shows that the bound comes from the linear
+constraints, \texttt{element} and \texttt{alldifferent}, while the task decomposition of cumulative, the
+lexicographic orders and \texttt{diffn} take most of the rows and do not
+move the bound. \CPSAT's default LP makes the same choices, and a relaxation library
+that follows them shrinks the LP of rcpsp from 13\,626 rows to 250 without
+weakening any root bound. % PRELIM
+On the knapsacks, the automatic LP searches node for node like the
+hand-written one, for 0.2 to 0.35\,s of extra compilation. On Hooker's
+planning and scheduling instances~\cite{hooker2007planning}, the whole
+linearised model has over a hundred times as many rows as the hand-written LP and
+proves 1 or 2 of 8 instances against 6; restricted to the hand-written
+rows, it also proves 6. % PRELIM: 60 s, shared machine
+
+\runin{Blackboxes in a MIP solver.} A blackbox has no linear description,
+so a MIP solver cannot put it into the LP. SCIP shows that it need not. A
+SCIP constraint handler only has to check solutions and may
+propagate~\cite{achterberg2009scip}. A patch adds user propagators to
+HiGHS. The solver runs them during domain propagation, calls them on every
+candidate solution, and branches on their columns when it rejects an
+integral LP solution. Conflict analysis resolves their bound changes
+through the reason blueprint, as in \Chuffed. \MiniZinc's MIP interface loads the libraries of
+the other experiments unchanged. A brute-force test of the C API and every
+cross-check include HiGHS, and with an incomplete blueprint HiGHS
+returns a wrong answer as the learning CP solvers do. Compared with plain
+HiGHS on the same models, HiGHS with the blackbox finds a tour on 15 of 22
+transition instances against 1 and proves a queueing optimum in 0.4\,s
+where building the policy table takes 112\,s. On the LP relaxation, plain
+HiGHS wins, since it already solves an LP at every node. % PRELIM: local runs
+The same library thus propagates in four CP solvers and a MIP solver, and
+the compiler turns the MIP view of a model into a propagator for the CP
+solvers.

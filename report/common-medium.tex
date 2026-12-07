@@ -32,8 +32,10 @@
   large or cannot state the reasoning, and loses where the plain encoding is
   small or the solver already has that reasoning built in. Unlike a global
   constraint, it is added from outside the solver. In the learning
-  solvers, a dense reason blueprint can cost more than the pruning gains. The runs are
-  preliminary.
+  solvers, a dense reason blueprint can cost more than the pruning gains. Two
+  further experiments cross between CP and MIP: the compiler derives an LP
+  blackbox from any model, and the blackboxes run unchanged in the MIP
+  solver HiGHS. The runs are preliminary.
 \end{abstract}
 
 \section{Question and method}
@@ -88,7 +90,7 @@ cluster.
   \label{tab:overview}
 \end{table}
 
-\section{Results}
+\section{Results}\label{sec:results}
 \runin{Time-dependent transitions.} In the time-dependent travelling
 salesman problem with time windows, a vehicle leaving customer~$i$ at
 time~$t$ reaches customer~$j$ at $\mathit{arr}_{ij}(t)$, a piecewise-linear
@@ -298,6 +300,8 @@ so the blueprint has about $4n^2$ entries for $n$ columns; compiling it takes
 a median of 4.3\,s out of 15\,s, and 74\,s at 1000 columns, so the 12 larger GAP
 instances are skipped.
 
+\input{hybrid-medium}
+
 \section{Lessons}
 The experiments repeat what global constraints taught, with one difference: a blackbox is added from outside the solver, without changing it, and runs in every solver that supports the interface.
 A blackbox pays off in three ways. In transitions and ReLU, it performs the
@@ -334,6 +338,6 @@ models in queueing need widened domains. \Huub crashes on one plain knapsack mod
 free search in the LP cross-check; no timed run crashes.
 
 \bibliographystyle{plainurl}
-\bibliography{references,transitions,relu,energy,packing,dispersion,queueing,lp-relaxation}
+\bibliography{references,transitions,relu,energy,packing,dispersion,queueing,lp-relaxation,hybrid}
 
 \end{document}
