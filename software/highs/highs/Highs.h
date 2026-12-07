@@ -1294,6 +1294,22 @@ class Highs {
   HighsStatus stopCallback(const HighsCallbackType callback_type);
 
   /**
+   * @brief EXPERIMENTAL: Add a user bounds propagator over the given columns
+   * of the incumbent model. The MIP solver calls it during domain propagation
+   * and rejects every candidate solution it declares infeasible. While any
+   * user propagator is present, the MIP solver runs without presolve and
+   * symmetry detection, since neither knows about the propagator.
+   */
+  HighsStatus addUserPropagator(const HighsInt num_col, const HighsInt* cols,
+                                HighsUserPropagatorFunction function,
+                                void* user_data);
+
+  /**
+   * @brief EXPERIMENTAL: Remove all user propagators
+   */
+  HighsStatus clearUserPropagators();
+
+  /**
    * @brief Use the HighsBasis passed to set the internal HighsBasis
    * instance. The origin string is used to identify the source of the
    * HighsBasis instance.

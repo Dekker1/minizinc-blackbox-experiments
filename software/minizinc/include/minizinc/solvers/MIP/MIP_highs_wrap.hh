@@ -118,6 +118,11 @@ public:
   // NOLINTNEXTLINE(readability-identifier-naming)
   const void* (*Highs_getCallbackDataOutItem)(const HighsCallbackDataOut* data_out,
                                               const char* item_name);
+  // EXPERIMENTAL, only in a patched HiGHS: nullptr when the library lacks it
+  // NOLINTNEXTLINE(readability-identifier-naming)
+  HighsInt (*Highs_addUserPropagator)(void* highs, const HighsInt num_col, const HighsInt* cols,
+                                      HighsUserPropagatorFunction function,
+                                      void* user_data) = nullptr;
 
 private:
 #ifdef HIGHS_PLUGIN
@@ -169,6 +174,11 @@ private:
   FactoryOptions& _factoryOptions;
   Options* _options = nullptr;
   HiGHSPlugin* _plugin = nullptr;
+  /// User propagators, registered with HiGHS when solve() starts, once all columns exist
+  std::vector<std::pair<std::vector<HighsInt>, MIPUserPropagator*>> _userPropagators;
+  static HighsInt userPropagatorCallback(void* user_data, HighsInt num_col, const double* lower,
+                                         const double* upper, double* new_lower,
+                                         double* new_upper);
 
 public:
   MIPHiGHSWrapper(FactoryOptions& factoryOpt, Options* opt)
@@ -225,6 +235,9 @@ public:
 
   // Set a (partial) warm-start / MIP-start solution to the current MIP program.
   bool addWarmStart(const std::vector<VarId>& vars, const std::vector<double>& vals) override;
+
+  /// EXPERIMENTAL: needs a HiGHS library built with user propagator support
+  void addUserPropagator(const std::vector<VarId>& cols, MIPUserPropagator* propagator) override;
 
   // Change variable bounds
   void setVarBounds(int iVar, double lb, double ub) override {

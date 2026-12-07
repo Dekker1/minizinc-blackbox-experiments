@@ -13,6 +13,7 @@
 
 #include <minizinc/flattener.hh>
 #include <minizinc/solver.hh>
+#include <minizinc/solvers/MIP/MIP_blackbox.hh>
 #include <minizinc/solvers/MIP/MIP_wrap.hh>
 
 #include <optional>
@@ -83,6 +84,9 @@ class MIPSolverinstance : public SolverInstanceImpl<MIPSolver> {
 protected:
   const std::unique_ptr<MIPWrapper> _mipWrapper;
   std::vector<std::unique_ptr<CutGen> > _cutGenerators;
+  /// EXPERIMENTAL blackbox constraints, posted as user propagators
+  std::unordered_map<std::string, std::shared_ptr<MIPBlackboxLibrary> > _blackboxLibraries;
+  std::vector<std::unique_ptr<MIPBlackbox> > _blackboxes;
   SolveI::SolveType _solveType = SolveI::SolveType::ST_SAT;
 
 public:
@@ -130,6 +134,9 @@ public:
   Ref<Expression> getSolutionValue(Id* id) override;
 
   void registerConstraints();
+
+  /// EXPERIMENTAL: post a blackbox constraint (value or bounds mode) as a user propagator
+  void addBlackbox(const Call* call, bool valueMode);
 };  // MIPSolverinstance
 
 template <class MIPWrapper>

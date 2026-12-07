@@ -1440,6 +1440,34 @@ HighsInt Highs_startCallback(void* highs, const HighsInt callback_type);
 HighsInt Highs_stopCallback(void* highs, const HighsInt callback_type);
 
 /**
+ * EXPERIMENTAL: Add a user bounds propagator over columns of the model. See
+ * `HighsUserPropagatorFunction` for the contract of `function`. While any
+ * user propagator is present, the MIP solver runs without presolve and
+ * symmetry detection.
+ *
+ * @param highs     A pointer to the Highs instance.
+ * @param num_col   The number of columns the propagator reads and bounds.
+ * @param cols      An array of length [num_col] with the column indices.
+ * @param function  The propagator.
+ * @param user_data A pointer passed unchanged to every call of `function`.
+ *
+ * @returns A `kHighsStatus` constant indicating whether the call succeeded.
+ */
+HighsInt Highs_addUserPropagator(void* highs, const HighsInt num_col,
+                                 const HighsInt* cols,
+                                 HighsUserPropagatorFunction function,
+                                 void* user_data);
+
+/**
+ * EXPERIMENTAL: Remove all user propagators.
+ *
+ * @param highs A pointer to the Highs instance.
+ *
+ * @returns A `kHighsStatus` constant indicating whether the call succeeded.
+ */
+HighsInt Highs_clearUserPropagators(void* highs);
+
+/**
  * Return the cumulative wall-clock time spent in `Highs_run`.
  *
  * @param highs     A pointer to the Highs instance.

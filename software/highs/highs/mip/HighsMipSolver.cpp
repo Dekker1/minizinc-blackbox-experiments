@@ -26,6 +26,9 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
 
+#include <cmath>
+#include <mutex>
+
 using std::fabs;
 
 HighsMipSolver::HighsMipSolver(HighsCallback& callback,
@@ -1589,10 +1592,75 @@ bool HighsMipSolver::solutionFeasible(const HighsLp* lp,
       updatePrimalViolationRow(row_value_p[i], i);
   }
 
-  const bool feasible = bound_violation <= mip_feasibility_tolerance &&
-                        integrality_violation <= mip_feasibility_tolerance &&
-                        row_violation <= mip_feasibility_tolerance;
+  bool feasible = bound_violation <= mip_feasibility_tolerance &&
+                  integrality_violation <= mip_feasibility_tolerance &&
+                  row_violation <= mip_feasibility_tolerance;
+
+  // EXPERIMENTAL: a solution that a user propagator rejects is infeasible.
+  // The violation is recorded as a row violation of 1, outside any row, so
+  // that every later feasibility test on the stored violations also fails.
+  if (feasible && lp == orig_model_ && !userPropagatorsAccept(col_value)) {
+    num_row_violations++;
+    row_violation = std::max(row_violation, 1.0);
+    row_of_max_row_violation = -1;
+    feasible = false;
+  }
   return feasible;
+}
+
+const std::vector<HighsUserPropagator>* HighsMipSolver::userPropagators()
+    const {
+  if (submip || callback_ == nullptr || callback_->user_propagators.empty())
+    return nullptr;
+  // Propagation works on the columns of model_, the propagators on those of
+  // orig_model_. Highs::callSolveMip turns presolve off, so they agree; if
+  // they ever do not, propagation is skipped and only the solution check in
+  // solutionFeasible enforces the propagators.
+  if (model_ == nullptr || orig_model_ == nullptr ||
+      model_->num_col_ != orig_model_->num_col_)
+    return nullptr;
+  return &callback_->user_propagators;
+}
+
+bool HighsMipSolver::userPropagatorsAccept(
+    const std::vector<double>& col_value) const {
+  if (submip || callback_ == nullptr) return true;
+  const double tol = options_mip_->mip_feasibility_tolerance;
+  std::vector<double> lower, upper, new_lower, new_upper;
+  for (const HighsUserPropagator& propagator : callback_->user_propagators) {
+    const size_t n = propagator.cols.size();
+    lower.resize(n);
+    for (size_t k = 0; k != n; ++k) {
+      const HighsInt col = propagator.cols[k];
+      double value = col_value[col];
+      if (!orig_model_->integrality_.empty() &&
+          orig_model_->integrality_[col] != HighsVarType::kContinuous)
+        value = std::round(value);
+      lower[k] = value;
+    }
+    upper = lower;
+    new_lower = lower;
+    new_upper = lower;
+    if (callUserPropagator(propagator, lower.data(), upper.data(),
+                           new_lower.data(), new_upper.data()) != 0)
+      return false;
+    for (size_t k = 0; k != n; ++k)
+      if (new_lower[k] > lower[k] + tol || new_upper[k] < upper[k] - tol)
+        return false;
+  }
+  return true;
+}
+
+HighsInt HighsMipSolver::callUserPropagator(
+    const HighsUserPropagator& propagator, const double* lower,
+    const double* upper, double* new_lower, double* new_upper) {
+  // Calls are serialised: the MIP workers and the analytic centre task can
+  // run concurrently, and a propagator need not be thread-safe.
+  static std::mutex mutex;
+  std::lock_guard<std::mutex> lock(mutex);
+  return propagator.function(propagator.user_data,
+                             static_cast<HighsInt>(propagator.cols.size()),
+                             lower, upper, new_lower, new_upper);
 }
 
 std::vector<HighsModelStatus> HighsMipSolver::initialiseTerminatorRecord(

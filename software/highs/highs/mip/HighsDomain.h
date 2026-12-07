@@ -476,6 +476,12 @@ class HighsDomain {
   std::vector<HighsInt> colLowerPos_;
   std::vector<HighsInt> colUpperPos_;
   std::vector<HighsInt> branchPos_;
+  // EXPERIMENTAL: for each user propagator, the bounds of its columns after
+  // its last call in this domain (lower bounds, then upper bounds). A
+  // propagator whose columns still have these bounds is not called again.
+  std::vector<std::vector<double>> userPropagatorBounds_;
+  bool propagateUserPropagators();
+  bool propagateModel();
   HighsHashTable<HighsInt> redundantRows_;
   bool recordRedundantRows_ = false;
   bool dualFixProbingActive_ = false;
@@ -510,7 +516,8 @@ class HighsDomain {
         colUpperPos_(other.colUpperPos_),
         branchPos_(other.branchPos_),
         col_lower_(other.col_lower_),
-        col_upper_(other.col_upper_) {
+        col_upper_(other.col_upper_),
+        userPropagatorBounds_(other.userPropagatorBounds_) {
     for (CutpoolPropagation& cutpoolprop : cutpoolpropagation)
       cutpoolprop.domain = this;
     for (ConflictPoolPropagation& conflictprop : conflictPoolPropagation)
@@ -545,6 +552,7 @@ class HighsDomain {
     branchPos_ = other.branchPos_;
     col_lower_ = other.col_lower_;
     col_upper_ = other.col_upper_;
+    userPropagatorBounds_ = other.userPropagatorBounds_;
     for (CutpoolPropagation& cutpoolprop : cutpoolpropagation)
       cutpoolprop.domain = this;
     for (ConflictPoolPropagation& conflictprop : conflictPoolPropagation)

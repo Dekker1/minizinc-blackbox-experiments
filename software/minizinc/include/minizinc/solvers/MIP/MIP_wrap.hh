@@ -17,6 +17,7 @@
 #include <chrono>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -40,6 +41,16 @@ class MIPWrapper;
 /// An abstract MIP wrapper.
 /// Does not include MZN stuff so can be used independently
 /// although it's limited to the MZN solving needs.
+/// EXPERIMENTAL: a bounds propagator over some columns, for MIP solvers that can call one
+/// during their search. Used for blackbox constraints (see MIP_blackbox.hh).
+class MIPUserPropagator {
+public:
+  virtual ~MIPUserPropagator() = default;
+  /// Read the bounds lb/ub of the propagator's columns and write tightened bounds to nlb/nub,
+  /// which hold lb/ub on entry. Return false if no solution lies within lb/ub.
+  virtual bool propagate(const double* lb, const double* ub, double* nlb, double* nub) = 0;
+};
+
 class MIPWrapper {
 public:
   typedef int VarId;  // CPLEX uses int
@@ -309,6 +320,13 @@ public:
 
   using MultipleObjectives = MiniZinc::MultipleObjectivesTemplate<VarId>;
   virtual bool defineMultipleObjectives(const MultipleObjectives& mo) { return false; }
+
+  /// EXPERIMENTAL: post a user propagator over the given columns. The wrapper does not own
+  /// the propagator, which must outlive solve().
+  virtual void addUserPropagator(const std::vector<VarId>& /*cols*/,
+                                 MIPUserPropagator* /*propagator*/) {
+    throw std::runtime_error("this MIP solver does not support blackbox constraints");
+  }
 
   int nAddedRows = 0;  // for name counting
   int nIndicatorConstr = 0;

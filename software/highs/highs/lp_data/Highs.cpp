@@ -3160,6 +3160,37 @@ HighsStatus Highs::stopCallback(const HighsCallbackType callback_type) {
   return HighsStatus::kOk;
 }
 
+HighsStatus Highs::addUserPropagator(const HighsInt num_col,
+                                     const HighsInt* cols,
+                                     HighsUserPropagatorFunction function,
+                                     void* user_data) {
+  this->logHeader();
+  if (function == nullptr || num_col < 0 || (num_col > 0 && cols == nullptr)) {
+    highsLogUser(options_.log_options, HighsLogType::kError,
+                 "addUserPropagator: invalid arguments\n");
+    return HighsStatus::kError;
+  }
+  HighsUserPropagator propagator;
+  propagator.function = function;
+  propagator.user_data = user_data;
+  propagator.cols.assign(cols, cols + num_col);
+  for (HighsInt col : propagator.cols) {
+    if (col < 0 || col >= model_.lp_.num_col_) {
+      highsLogUser(options_.log_options, HighsLogType::kError,
+                   "addUserPropagator: column %d is not in the model\n",
+                   int(col));
+      return HighsStatus::kError;
+    }
+  }
+  this->callback_.user_propagators.push_back(std::move(propagator));
+  return HighsStatus::kOk;
+}
+
+HighsStatus Highs::clearUserPropagators() {
+  this->callback_.user_propagators.clear();
+  return HighsStatus::kOk;
+}
+
 HighsStatus Highs::setBasis(const HighsBasis& basis,
                             const std::string& origin) {
   this->logHeader();
@@ -4732,6 +4763,23 @@ HighsStatus Highs::callSolveMip(HighsLp& lp, const std::string& message) {
   // Check that the model is column-wise
   assert(lp.a_matrix_.isColwise());
 
+  // EXPERIMENTAL user propagators refer to columns of the original model,
+  // and are invisible to presolve and symmetry detection. Turn both off for
+  // this solve: presolve would renumber or remove the columns, and symmetries
+  // of the rows need not be symmetries of the propagators. With presolve off
+  // the MIP solver also never restarts.
+  const bool have_user_propagators = !callback_.user_propagators.empty();
+  const std::string saved_presolve = options_.presolve;
+  const bool saved_mip_detect_symmetry = options_.mip_detect_symmetry;
+  if (have_user_propagators) {
+    highsLogUser(options_.log_options, HighsLogType::kInfo,
+                 "%d user propagator(s): presolve and symmetry detection are "
+                 "off for this MIP\n",
+                 int(callback_.user_propagators.size()));
+    options_.presolve = kHighsOffString;
+    options_.mip_detect_symmetry = false;
+  }
+
   HighsMipSolverObject solver_object(lp, solution_,
                                      saved_objective_and_solution_, info_,
                                      callback_, options_, timer_);
@@ -4741,6 +4789,11 @@ HighsStatus Highs::callSolveMip(HighsLp& lp, const std::string& message) {
   return_status = solveMip(solver_object, message);
   // Extract the model status
   model_status_ = solver_object.model_status_;
+
+  if (have_user_propagators) {
+    options_.presolve = saved_presolve;
+    options_.mip_detect_symmetry = saved_mip_detect_symmetry;
+  }
 
   return return_status;
 }

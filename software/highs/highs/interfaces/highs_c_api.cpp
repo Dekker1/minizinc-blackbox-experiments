@@ -772,6 +772,18 @@ HighsInt Highs_stopCallback(void* highs, const HighsInt callback_type) {
   return (HighsInt)((Highs*)highs)->stopCallback(callback_type);
 }
 
+HighsInt Highs_addUserPropagator(void* highs, const HighsInt num_col,
+                                 const HighsInt* cols,
+                                 HighsUserPropagatorFunction function,
+                                 void* user_data) {
+  return (HighsInt)((Highs*)highs)
+      ->addUserPropagator(num_col, cols, function, user_data);
+}
+
+HighsInt Highs_clearUserPropagators(void* highs) {
+  return (HighsInt)((Highs*)highs)->clearUserPropagators();
+}
+
 double Highs_getRunTime(const void* highs) {
   return (double)((Highs*)highs)->getRunTime();
 }

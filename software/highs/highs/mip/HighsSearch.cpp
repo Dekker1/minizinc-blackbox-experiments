@@ -1356,7 +1356,22 @@ HighsSearch::NodeResult HighsSearch::branch() {
     // fail in the LP solution process
     pseudocost.setDegeneracyFactor(1e6);
 
-    for (HighsInt i : getIntegralCols()) {
+    // EXPERIMENTAL: an integral LP solution can be open because a user
+    // propagator rejected it. Then branch on an unfixed column of a user
+    // propagator, so that the propagators see more fixed columns.
+    std::vector<HighsInt> userPropagatorCols;
+    if (const std::vector<HighsUserPropagator>* propagators =
+            mipsolver.userPropagators()) {
+      for (const HighsUserPropagator& propagator : *propagators)
+        for (HighsInt col : propagator.cols)
+          if (mipsolver.isColIntegral(col) &&
+              localdom.col_upper_[col] - localdom.col_lower_[col] >= 0.5)
+            userPropagatorCols.push_back(col);
+    }
+    const std::vector<HighsInt>& candidateCols =
+        userPropagatorCols.empty() ? getIntegralCols() : userPropagatorCols;
+
+    for (HighsInt i : candidateCols) {
       if (localdom.col_upper_[i] - localdom.col_lower_[i] < 0.5) continue;
 
       double fracval;

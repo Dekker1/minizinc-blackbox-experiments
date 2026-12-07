@@ -82,6 +82,13 @@ using HighsCallbackFunctionType =
     std::function<void(int, const std::string&, const HighsCallbackOutput*,
                        HighsCallbackInput*, void*)>;
 
+// EXPERIMENTAL: a user bounds propagator over columns of the original model
+struct HighsUserPropagator {
+  std::vector<HighsInt> cols;
+  HighsUserPropagatorFunction function = nullptr;
+  void* user_data = nullptr;
+};
+
 struct HighsCallback {
   HighsCallback(Highs* highs) : highs(highs) {
     data_out.highs = highs;
@@ -97,6 +104,10 @@ struct HighsCallback {
   std::vector<HighsBool> active;
   HighsCallbackOutput data_out;
   HighsCallbackInput data_in;
+  // User propagators are not callbacks in the sense of active[], and clear()
+  // leaves them alone: they belong to the model. They are set with
+  // Highs::addUserPropagator and removed with Highs::clearUserPropagators.
+  std::vector<HighsUserPropagator> user_propagators;
   bool callbackActive(const int callback_type);
   bool callbackAction(const int callback_type, const std::string& message = "");
   void clearHighsCallbackOutput();

@@ -1057,6 +1057,16 @@ void p_sec_cutgen(SolverInstanceBase& si, const Call* call) {
   gi.registerCutGenerator(std::move(pCG));
 }
 
+/// EXPERIMENTAL: blackbox constraints, as user propagators of the MIP solver
+template <class MIPWrapper>
+void p_blackbox(SolverInstanceBase& si, const Call* call) {
+  dynamic_cast<MIPSolverinstance<MIPWrapper>&>(si).addBlackbox(call, true);
+}
+template <class MIPWrapper>
+void p_blackbox_bounds(SolverInstanceBase& si, const Call* call) {
+  dynamic_cast<MIPSolverinstance<MIPWrapper>&>(si).addBlackbox(call, false);
+}
+
 /// SCIP's bound disj
 template <class MIPWrapper>
 void p_bounds_disj(SolverInstanceBase& si, const Call* call) {
@@ -1148,10 +1158,64 @@ void MIPSolverinstance<MIPWrapper>::registerConstraints() {
 
   _constraintRegistry.add("bounds_disj", SCIPConstraints::p_bounds_disj<MIPWrapper>);
 
+  _constraintRegistry.add("mip_blackbox", SCIPConstraints::p_blackbox<MIPWrapper>);
+  _constraintRegistry.add("mip_blackbox_bounds", SCIPConstraints::p_blackbox_bounds<MIPWrapper>);
+
   _constraintRegistry.add("fzn_array_float_minimum", SCIPConstraints::p_array_minimum<MIPWrapper>);
 
   _constraintRegistry.add("fzn_int_times", SCIPConstraints::p_times<MIPWrapper>);
   _constraintRegistry.add("fzn_float_times", SCIPConstraints::p_times<MIPWrapper>);
+}
+
+}  // namespace MiniZinc
+
+namespace MiniZinc {
+
+template <class MIPWrapper>
+void MIPSolverinstance<MIPWrapper>::addBlackbox(const Call* call, bool valueMode) {
+  // value:  mip_blackbox(int_input, float_input, int_output, float_output)
+  // bounds: mip_blackbox_bounds(int_input, float_input, flat_reason)
+  const char* name = valueMode ? "mip_blackbox" : "mip_blackbox_bounds";
+  const auto& c = Constants::constants();
+  if (Expression::ann(call).getCall(c.ann.blackbox_exec) != nullptr) {
+    throw Error(std::string(name) + ": blackbox_exec is not supported by MIP solvers, use blackbox_dll");
+  }
+  Call* source = Expression::ann(call).getCall(c.ann.blackbox_dll);
+  if (source == nullptr) {
+    throw Error(std::string(name) + ": the constraint carries no blackbox_dll annotation");
+  }
+  const std::string path = eval_string(_env.envi(), source->arg(0));
+  std::vector<std::string> args;
+  if (source->argCount() > 1) {
+    Ref<ArrayLit> al = eval_array_lit(_env.envi(), source->arg(1));
+    for (unsigned int i = 0; i < al->size(); ++i) {
+      args.push_back(eval_string(_env.envi(), (*al)[i]));
+    }
+  }
+
+  auto floatsEmpty = [&](Expression* e) { return eval_array_lit(_env.envi(), e)->size() == 0; };
+  if (!floatsEmpty(call->arg(1)) || (valueMode && !floatsEmpty(call->arg(3)))) {
+    throw Error(std::string(name) + ": float variables are not supported by MIP solvers");
+  }
+
+  std::vector<VarId> cols;
+  exprToVarArray(call->arg(0), cols);
+  const size_t nInputs = cols.size();
+  if (valueMode) {
+    std::vector<VarId> outputs;
+    exprToVarArray(call->arg(2), outputs);
+    cols.insert(cols.end(), outputs.begin(), outputs.end());
+  }
+  // The reason blueprint of a bounds blackbox is not used: HiGHS learns no clauses from a
+  // user propagator's bounds, and calls it whenever propagation runs.
+
+  auto& library = _blackboxLibraries[path];
+  if (!library) {
+    library = std::make_shared<MIPBlackboxLibrary>(path);
+  }
+  _blackboxes.push_back(
+      std::make_unique<MIPBlackbox>(library, args, valueMode, cols.size(), nInputs));
+  getMIPWrapper()->addUserPropagator(cols, _blackboxes.back().get());
 }
 
 }  // namespace MiniZinc

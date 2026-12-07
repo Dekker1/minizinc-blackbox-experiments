@@ -80,6 +80,15 @@ HiGHSPlugin::HiGHSPlugin(const std::string& dll) {
   load_symbol(plugin, Highs_startCallback);
   load_symbol(plugin, Highs_stopCallback);
   load_symbol(plugin, Highs_getCallbackDataOutItem);
+#ifdef HIGHS_PLUGIN
+  try {
+    load_symbol(plugin, Highs_addUserPropagator);
+  } catch (PluginError&) {
+    Highs_addUserPropagator = nullptr;
+  }
+#else
+  load_symbol(plugin, Highs_addUserPropagator);
+#endif
 }
 
 std::string MIPHiGHSWrapper::getVersion(FactoryOptions& factoryOpt,
@@ -298,8 +307,42 @@ bool MIPHiGHSWrapper::addWarmStart(const std::vector<VarId>& vars,
   return true;
 }
 
+void MIPHiGHSWrapper::addUserPropagator(const std::vector<VarId>& cols,
+                                        MIPUserPropagator* propagator) {
+  if (_plugin->Highs_addUserPropagator == nullptr) {
+    throw MiniZinc::Error(
+        "blackbox constraints need a HiGHS library with user propagator support "
+        "(Highs_addUserPropagator), and the loaded one lacks it");
+  }
+  _userPropagators.emplace_back(std::vector<HighsInt>(cols.begin(), cols.end()), propagator);
+}
+
+HighsInt MIPHiGHSWrapper::userPropagatorCallback(void* user_data, HighsInt /*num_col*/,
+                                                 const double* lower, const double* upper,
+                                                 double* new_lower, double* new_upper) {
+  // An exception must not unwind through HiGHS, and answering anything would be unsound.
+  try {
+    return static_cast<MIPUserPropagator*>(user_data)->propagate(lower, upper, new_lower,
+                                                                 new_upper)
+               ? 0
+               : 1;
+  } catch (const std::exception& e) {
+    std::cerr << "Error in a blackbox constraint: " << e.what() << std::endl;
+  } catch (...) {
+    std::cerr << "Error in a blackbox constraint" << std::endl;
+  }
+  std::abort();
+}
+
 void MIPHiGHSWrapper::solve() {
   setOptions();
+  for (auto& [cols, propagator] : _userPropagators) {
+    checkHiGHSReturn(
+        _plugin->Highs_addUserPropagator(_highs, static_cast<HighsInt>(cols.size()), cols.data(),
+                                         userPropagatorCallback, propagator),
+        "unable to add a blackbox constraint");
+  }
+  _userPropagators.clear();
 
   output.status = Status::UNKNOWN;
   output.dWallTime0 = std::chrono::steady_clock::now();

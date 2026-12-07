@@ -160,6 +160,16 @@ class HighsMipSolver {
                         const std::vector<double>* pass_row_value,
                         MipViolation& violation, HighsCDouble& obj) const;
 
+  // EXPERIMENTAL user propagators. userPropagators() returns them when
+  // domain propagation may use them: in the top-level solve only, and only
+  // while the column indices of the solved model are those of the original
+  // model. userPropagatorsAccept() checks an original-space solution.
+  const std::vector<HighsUserPropagator>* userPropagators() const;
+  bool userPropagatorsAccept(const std::vector<double>& col_value) const;
+  static HighsInt callUserPropagator(const HighsUserPropagator& propagator,
+                                     const double* lower, const double* upper,
+                                     double* new_lower, double* new_upper);
+
   std::vector<HighsModelStatus> initialiseTerminatorRecord(
       HighsInt num_instance) const;
   void initialiseTerminator(HighsInt num_instance_ = 0,

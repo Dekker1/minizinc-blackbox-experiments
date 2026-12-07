@@ -50,3 +50,8 @@ planning-scheduling/instances/published/
 # LaTeX build output
 **/report/build/
 queueing/instances/paper/
+
+# The HiGHS blackbox prototype builds into its own prefix (highs-blackbox/README.md)
+software/build-poc/
+software/install-poc/
+highs-blackbox/tests/blackbox_libs.mzn

@@ -2608,6 +2608,74 @@ HighsDomainChange HighsDomain::backtrack() {
 }
 
 bool HighsDomain::propagate() {
+  // EXPERIMENTAL: alternate the model's propagation with the user
+  // propagators until neither changes a bound.
+  bool result = propagateModel();
+  while (!infeasible_ && propagateUserPropagators()) {
+    result = true;
+    propagateModel();
+  }
+  return result;
+}
+
+bool HighsDomain::propagateUserPropagators() {
+  const std::vector<HighsUserPropagator>* propagators =
+      mipsolver->userPropagators();
+  if (propagators == nullptr || infeasible_) return false;
+  if (userPropagatorBounds_.size() != propagators->size())
+    userPropagatorBounds_.assign(propagators->size(), std::vector<double>());
+
+  bool changed = false;
+  std::vector<double> bounds, new_lower, new_upper;
+  for (size_t i = 0; i != propagators->size() && !infeasible_; ++i) {
+    const HighsUserPropagator& propagator = (*propagators)[i];
+    const size_t n = propagator.cols.size();
+    bounds.resize(2 * n);
+    for (size_t k = 0; k != n; ++k) {
+      bounds[k] = col_lower_[propagator.cols[k]];
+      bounds[n + k] = col_upper_[propagator.cols[k]];
+    }
+    if (bounds == userPropagatorBounds_[i]) continue;
+
+    new_lower.assign(bounds.begin(), bounds.begin() + n);
+    new_upper.assign(bounds.begin() + n, bounds.end());
+    if (HighsMipSolver::callUserPropagator(propagator, bounds.data(),
+                                           bounds.data() + n, new_lower.data(),
+                                           new_upper.data()) != 0) {
+      userPropagatorBounds_[i].clear();
+      markInfeasible(Reason::unspecified());
+      break;
+    }
+
+    // The bound changes have no explanation, so conflict analysis treats
+    // them like branching decisions and never resolves past them
+    for (size_t k = 0; k != n && !infeasible_; ++k) {
+      const HighsInt col = propagator.cols[k];
+      if (new_lower[k] > col_lower_[col] + feastol()) {
+        changeBound(HighsBoundType::kLower, col, new_lower[k],
+                    Reason::unspecified());
+        changed = true;
+      }
+      if (!infeasible_ && new_upper[k] < col_upper_[col] - feastol()) {
+        changeBound(HighsBoundType::kUpper, col, new_upper[k],
+                    Reason::unspecified());
+        changed = true;
+      }
+    }
+    if (infeasible_) {
+      userPropagatorBounds_[i].clear();
+      break;
+    }
+    for (size_t k = 0; k != n; ++k) {
+      bounds[k] = col_lower_[propagator.cols[k]];
+      bounds[n + k] = col_upper_[propagator.cols[k]];
+    }
+    userPropagatorBounds_[i] = bounds;
+  }
+  return changed;
+}
+
+bool HighsDomain::propagateModel() {
   std::vector<HighsInt> propagateinds;
 
   auto havePropagationRows = [&]() {

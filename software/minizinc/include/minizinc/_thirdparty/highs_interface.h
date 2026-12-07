@@ -93,3 +93,8 @@ const char* const kHighsCallbackDataOutMipSolutionName = "mip_solution";
 
 typedef struct HighsCallbackDataIn HighsCallbackDataIn;
 typedef struct HighsCallbackDataOut HighsCallbackDataOut;
+
+// EXPERIMENTAL user propagators (patched HiGHS only, see Highs_addUserPropagator)
+typedef HighsInt (*HighsUserPropagatorFunction)(void* user_data, HighsInt num_col,
+                                                const double* lower, const double* upper,
+                                                double* new_lower, double* new_upper);
