@@ -233,9 +233,9 @@ def summary_tex(t: pd.DataFrame) -> str:
             name += f" ({tex(run_set)})"
         lines.append(
             f"{name} & {r['instances']} & {tex(r['limit (s)'])}\\,s & "
-            f"{tex_variant(r['best plain'])} & {r['plain solved']} & {r['plain best']} & "
-            f"{tex_variant(r['best blackbox'])} & {r['bb solved']} & {r['bb best']} & "
-            f"{r['both']} & {tex(r['speed-up'])} & {tex(r['node ratio'])} \\\\"
+            f"{tex_variant(r['best plain'])} & {tex(r['plain solved'])} & {tex(r['plain best'])} & "
+            f"{tex_variant(r['best blackbox'])} & {tex(r['bb solved'])} & {tex(r['bb best'])} & "
+            f"{tex(r['both'])} & {tex(r['speed-up'])} & {tex(r['node ratio'])} \\\\"
         )
     lines += [r"\bottomrule", r"\end{tabular}"]
     return "\n".join(lines) + "\n"
