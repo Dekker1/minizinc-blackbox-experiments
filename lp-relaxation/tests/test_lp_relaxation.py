@@ -291,7 +291,7 @@ def test_final_instances_keep_each_sets_range():
 
 
 def test_final_models_are_locked_per_configuration_and_problem():
-    assert set(bench.FINAL_MODELS) == set(bench.SETTINGS)
+    assert set(bench.FINAL_MODELS) == set(bench.prelim_cells("main"))
     for config, by_problem in bench.FINAL_MODELS.items():
         assert set(by_problem) == {"mkp", "gap"}, config
         for plain, lp in by_problem.values():
@@ -303,7 +303,7 @@ def test_final_models_are_locked_per_configuration_and_problem():
 def test_final_grid_runs_exactly_the_locked_keys():
     grid = bench.final_grid(SMALL_GRID)
     assert list(grid) == ["main"]
-    assert set(grid["main"]) == set(bench.SETTINGS)
+    assert set(grid["main"]) == set(bench.prelim_cells("main"))
     for config, rows in grid["main"].items():
         for q in SMALL_GRID:
             keys = [k for p, k in rows if p is q]
@@ -352,7 +352,7 @@ def test_final_grid_refuses_other_models_and_limits(monkeypatch, extra):
 
 
 def test_the_ablation_is_retired():
-    assert list(bench.RUN_SETS) == ["main"]
+    assert list(bench.RUN_SETS) == ["main", "highs"]
     assert "ablation" not in analysis.SUMMARY_HEADINGS
 
 

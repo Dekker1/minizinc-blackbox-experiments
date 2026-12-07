@@ -11,7 +11,9 @@ Run sets:
   S (50 instances, in instances/paper/; run instances/generate.py prepare
   first), 300 s each, compilation included. `final` runs it;
 - `prelim`: the local preliminary subset, the first two instances per
-  capacity S (20 instances, the prototype's), 60 s each.
+  capacity S (20 instances, the prototype's), 60 s each;
+- `highs`: a preliminary run set of HiGHS alone, every paper-style instance
+  x the HiGHS cells in HIGHS_CELLS, 180 s each.
 
 A model key names a formulation of the policy value (MODELS); a
 configuration is a solver with the model's search (the paper's: switching
@@ -24,8 +26,15 @@ formulations (FINAL_MODELS) and the dense blueprint as an ablation
 (ABLATIONS). The preliminary run set, which chose them, runs every
 formulation its solver can run (FORMULATIONS): Gecode the two float models,
 the table and the blackbox with the exact and the dense reason blueprint;
-Chuffed, Huub and CP-SAT the table and both blackboxes. Two filters apply
-per instance:
+Chuffed, Huub and CP-SAT the table and both blackboxes. HiGHS ignores
+search annotations, so it has one configuration, `highs`, which runs only
+in a run set of its own (HIGHS_CELLS): the table and both blackboxes. It
+cannot run the float models, which need quadratic float constraints that
+the linear library does not provide. `highs` explains the blackbox's
+bounds to its conflict analysis from the reason blueprint, exact or dense;
+`highs-noreason` is the ablation without explanations
+(MZN_MIP_BLACKBOX_REASONS, see highs-blackbox/README.md). Neither is in
+the final grid. Two filters apply per instance:
 
 - the table runs only up to TABLE_MAX_POLICIES policies. MiniZinc builds it
   at flattening time, which MiniZinc's -t does not stop; past about 10^6
@@ -45,7 +54,7 @@ from __future__ import annotations
 
 import argparse
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
@@ -60,9 +69,9 @@ MODELS_DIR = HERE / "models"
 RESULTS = HERE / "results"
 
 MEM_CAP_MB = 8_000
-TIMEOUT_S = {"all": 300, "prelim": 60}
+TIMEOUT_S = {"all": 300, "prelim": 60, "highs": 180}
 # Instances per capacity S, the first ones in the generator's order.
-PER_CAPACITY = {"all": 5, "prelim": 2}
+PER_CAPACITY = {"all": 5, "prelim": 2, "highs": 30}
 # The run sets that `final` runs.
 FINAL = ["all"]
 
@@ -90,6 +99,7 @@ class Setting:
 
     solver: str
     free: bool = False
+    env: dict = field(default_factory=dict)
 
 
 SETTINGS = {
@@ -100,16 +110,30 @@ SETTINGS = {
     "huub-free": Setting(solvers.HUUB, free=True),
     "cpsat": Setting(solvers.CPSAT),
     "cpsat-free": Setting(solvers.CPSAT, free=True),
+    "highs": Setting(solvers.HIGHS),
+    "highs-noreason": Setting(solvers.HIGHS, env={"MZN_MIP_BLACKBOX_REASONS": "none"}),
 }
+# The configurations of every run set but `highs`.
+GRID_SETTINGS = [s for s, v in SETTINGS.items() if v.solver != solvers.HIGHS]
 
 # Solvers whose config takes -p; the others are single-threaded anyway.
-TAKES_THREADS = {solvers.GECODE, solvers.CPSAT}
+TAKES_THREADS = {solvers.GECODE, solvers.CPSAT, solvers.HIGHS}
 
 FORMULATIONS = {
     s: (["flow", "psums", "table", "bb", "bb-dense"] if v.solver == solvers.GECODE else
         ["table", "bb", "bb-dense"])
     for s, v in SETTINGS.items()
+    if v.solver != solvers.HIGHS
 }  # fmt: skip
+
+# The formulations HiGHS runs in `highs`: every one it can, the table and
+# both blackboxes. Both blackboxes are bounds blackboxes, which HiGHS
+# explains by default; the ablation runs them without explanations. There
+# is no value blackbox, so no ablation that explains one.
+HIGHS_CELLS = {
+    "highs": ["table", "bb", "bb-dense"],
+    "highs-noreason": ["bb", "bb-dense"],
+}
 
 # The locked variants of the final grid: (plain, blackbox) per configuration.
 # Each is the analysis's best variant in the preliminary run (README,
@@ -137,11 +161,13 @@ FINAL_MODELS = {
 }
 # The blueprint ablation: the dense default blueprint next to the exact one.
 ABLATIONS = ["bb-dense"]
-FINAL_FORMULATIONS = {s: [*FINAL_MODELS[s], *ABLATIONS] for s in SETTINGS}
+FINAL_FORMULATIONS = {s: [*FINAL_MODELS[s], *ABLATIONS] for s in GRID_SETTINGS}
 
 
 def formulations(run_set: str) -> dict[str, list[str]]:
     """The model keys each configuration runs in `run_set`."""
+    if run_set == "highs":
+        return HIGHS_CELLS
     return FINAL_FORMULATIONS if run_set in FINAL else FORMULATIONS
 
 
@@ -206,7 +232,7 @@ def configuration(name: str, run_dir: Path) -> Configuration:
     s = SETTINGS[name]
     return Configuration(
         name=name,
-        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB),
+        solver=solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=s.env),
         free_search=s.free,
         processes=1 if s.solver in TAKES_THREADS else None,
     )

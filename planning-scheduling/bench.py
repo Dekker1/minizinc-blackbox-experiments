@@ -2,21 +2,25 @@
 """Run the planning and scheduling experiment, locally or on SLURM.
 
     uv run python planning-scheduling/bench.py final --name final --slurm
+    uv run python planning-scheduling/bench.py highs --name prelim --slurm
     uv run python planning-scheduling/bench.py main --name try --sets main --settings chuffed
     uv run python planning-scheduling/bench.py main --name try --dry-run
 
 Run `instances/hooker.py prepare` first, and `reference.py` on the same
 instances before the analysis. A model key names a model and its variant
 (MODELS); a configuration is a solver with fixed or free search (SETTINGS).
-The two preliminary run sets:
+The three preliminary run sets:
 
-- `main`: every configuration on `plain` and `rootcut` (the plain model
-  without and with the root cut) and `lp` and `lp-rootcut` (the LP blackbox
-  with reduced-cost fixing and a warm start, without and with the root
-  cut). `lp` against `plain` and `lp-rootcut` against `rootcut` are the
-  like-for-like pairs.
-- `ablation`: `lp-bound` (the LP bound only, no reduced-cost fixing) and
-  `lp-cold` (every LP from scratch), each against `lp` of `main`.
+- `main`: every configuration of the grid (GRID_SETTINGS) on `plain` and
+  `rootcut` (the plain model without and with the root cut) and `lp` and
+  `lp-rootcut` (the LP blackbox with reduced-cost fixing and a warm start,
+  without and with the root cut). `lp` against `plain` and `lp-rootcut`
+  against `rootcut` are the like-for-like pairs.
+- `ablation`: the same configurations on `lp-bound` (the LP bound only, no
+  reduced-cost fixing) and `lp-cold` (every LP from scratch), each against
+  `lp` of `main`.
+- `highs`: the HiGHS configurations on the models in HIGHS_CELLS, which
+  are those of `main`.
 
 `final` is the final grid, at FINAL_TIMEOUT_S: the run set `main` with
 only the plain and the blackbox model locked per configuration
@@ -30,6 +34,15 @@ every run, gives the same run twice. The `gecode` configuration uses the
 `jobs` search for every model (models/search/jobs.dzn), since Gecode finds
 no solution at all with the default search on most instances (README.md);
 `gecode-assign` keeps the default search and is run by the cross-check.
+
+HiGHS ignores search annotations, so it has one configuration, `highs`,
+which runs only in the run set `highs` and is not in the grid or the
+final grid. The linear library decomposes each `cumulative` for it. HiGHS
+solves an LP relaxation of its own at every node, so the blackbox, which
+calls the same HiGHS library, is partly redundant with it. `highs`
+explains the blackbox's bounds to its conflict analysis from the reason
+blueprint; `highs-noreason` is the ablation without explanations
+(MZN_MIP_BLACKBOX_REASONS, see highs-blackbox/README.md).
 
 Instance sets (SETS): `main` (the prototype's main instances), `e35j7`,
 `e40j8` and `e45j9` (all five instances of each size), `crosscheck` (the
@@ -48,7 +61,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
@@ -94,6 +107,7 @@ MODELS = {
 RUN_SETS = {
     "main": ["plain", "rootcut", "lp", "lp-rootcut"],
     "ablation": ["lp-bound", "lp-cold"],
+    "highs": ["plain", "rootcut", "lp", "lp-rootcut"],
 }
 
 
@@ -104,6 +118,7 @@ class Setting:
     solver: str
     free: bool = False
     search: tuple[str, ...] = ()
+    env: dict = field(default_factory=dict)
 
 
 SETTINGS = {
@@ -118,8 +133,23 @@ SETTINGS = {
     "cpsat-free": Setting(solvers.CPSAT, free=True),
     # The default search under Gecode: in the cross-check only (see above).
     "gecode-assign": Setting(solvers.GECODE),
+    "highs": Setting(solvers.HIGHS),
+    "highs-noreason": Setting(solvers.HIGHS, env={"MZN_MIP_BLACKBOX_REASONS": "none"}),
 }
-GRID_SETTINGS = [s for s in SETTINGS if s != "gecode-assign"]
+GRID_SETTINGS = [
+    s for s, v in SETTINGS.items() if s != "gecode-assign" and v.solver != solvers.HIGHS
+]
+
+# The models each HiGHS configuration runs in `highs`. `highs` runs both
+# plain models, since which one a MIP solver does best on is its own
+# question, and both blackbox models. The blackbox is a bounds blackbox,
+# which HiGHS explains by default; the ablation runs it without
+# explanations. There is no value blackbox, so no ablation that explains
+# one.
+HIGHS_CELLS = {
+    "highs": RUN_SETS["highs"],
+    "highs-noreason": ["lp", "lp-rootcut"],
+}
 
 # The prototype's instance lists (blackbox-showcases/14-planning-scheduling/results).
 CROSSCHECK = [
@@ -248,7 +278,8 @@ def write_instance_list(rows: list[tuple[str, str]], setting: str, path: Path) -
 def configuration(name: str, run_dir: Path) -> Configuration:
     s = SETTINGS[name]
     # The library prints its call counters at exit (lpstats.py).
-    solver = solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=lpstats.ENV)
+    env = {**lpstats.ENV, **s.env}
+    solver = solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=env)
     return Configuration(name=name, solver=solver, free_search=s.free, random_seed=SEED)
 
 
@@ -294,9 +325,7 @@ def main() -> None:
         "--sets", nargs="+", choices=sorted(SETS), help="default: " + " ".join(DEFAULT_SETS)
     )
     p.add_argument("--instances", nargs="+", help="these instances (instead of the default sets)")
-    p.add_argument(
-        "--settings", nargs="+", choices=sorted(SETTINGS), help="default: all but gecode-assign"
-    )
+    p.add_argument("--settings", nargs="+", choices=sorted(SETTINGS), help="default: the run set's")
     p.add_argument("--models", nargs="+", choices=sorted(MODELS), help="default: the run set's")
     p.add_argument("--time-limit", type=int, help="seconds (default 180)")
     bench.add_run_arguments(p)
@@ -326,8 +355,13 @@ def main() -> None:
                     run_set=name,
                 )
         return
-    keys = args.models or RUN_SETS[args.run_set]
-    todo = {s: [(n, k) for n in names for k in keys] for s in (args.settings or GRID_SETTINGS)}
+    if args.run_set == "highs":
+        chosen = HIGHS_CELLS
+    else:
+        chosen = {s: RUN_SETS[args.run_set] for s in GRID_SETTINGS}
+    if args.settings:
+        chosen = {s: chosen.get(s, RUN_SETS[args.run_set]) for s in args.settings}
+    todo = {s: [(n, k) for n in names for k in (args.models or ks)] for s, ks in chosen.items()}
     run(
         todo,
         RESULTS / args.name / args.run_set,

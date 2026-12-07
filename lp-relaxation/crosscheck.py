@@ -7,7 +7,8 @@
 The 11 instances of instances/small (mknap1-01 to -05, weing1, pb5, gap1-1,
 gap1-3, gap1-5, gap5-2) run in every configuration of bench.py with every
 model key, 30 s each, through bench.run, common/bench.py and the collector,
-as a campaign run does.
+as a campaign run does. `highs-noreason`, the ablation of HiGHS's
+explanations, runs only the models with the blackbox.
 
 The checks:
 
@@ -153,7 +154,10 @@ def main() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     problems_ = [small_problem(n) for n in names]
     keys = list(bench.MODELS)
-    todo = {s: [(q, k) for q in problems_ for k in keys] for s in bench.SETTINGS}
+    todo = {
+        s: [(q, k) for q in problems_ for k in keys if s != "highs-noreason" or bench.MODELS[k].lp]
+        for s in bench.SETTINGS
+    }
     bench.run(
         todo,
         OUT,

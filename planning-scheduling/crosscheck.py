@@ -6,9 +6,11 @@
 
 The prototype's 10 cross-check instances (bench.CROSSCHECK: c10j2m1,
 c10j2m2, c10j3m1, c10j4m1, de10j3m1, de10j3m2, df14j3m1, df14j3m2, e10j2m1
-and e10j2m2) run in every configuration of bench.py (those of the grid and
-gecode-assign) with every model key, 30 s each, through bench.run,
-common/bench.py and the collector, as a campaign run does.
+and e10j2m2) run in every configuration of bench.py (those of the grid,
+gecode-assign and HiGHS's) with every model key, 30 s each, through
+bench.run, common/bench.py and the collector, as a campaign run does.
+`highs-noreason`, the ablation of HiGHS's explanations, runs only the
+models with the blackbox.
 
 The checks:
 
@@ -145,7 +147,10 @@ def main() -> None:
     keys = list(bench.MODELS)
     if not args.collect_only:
         shutil.rmtree(OUT, ignore_errors=True)
-        todo = {s: [(n, k) for n in names for k in keys] for s in bench.SETTINGS}
+        todo = {
+            s: [(n, k) for n in names for k in keys if s != "highs-noreason" or bench.MODELS[k].lp]
+            for s in bench.SETTINGS
+        }
         bench.run(todo, OUT, slurm=False, jobs=args.jobs, dry_run=False, timeout_s=TIMEOUT_S,
                   run_set="crosscheck")  # fmt: skip
     optima = {n: a["objective"] for n, a in mip.items() if a["status"] == "optimal"}

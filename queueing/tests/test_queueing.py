@@ -681,7 +681,7 @@ def test_final_grid():
     sets = bench.run_sets()
     policies = generate.paper_policies()
     assert bench.FINAL and set(bench.FINAL) <= set(sets)
-    assert set(bench.FINAL_MODELS) == set(bench.SETTINGS)
+    assert set(bench.FINAL_MODELS) == set(bench.GRID_SETTINGS)
     for setting, (plain, bb) in bench.FINAL_MODELS.items():
         assert plain in bench.PLAIN and bb in bench.BLACKBOX
         assert {plain, bb, *bench.ABLATIONS} <= set(bench.FORMULATIONS[setting])
@@ -698,7 +698,7 @@ def test_final_grid():
             assert [s for s in names if analysis.capacity(s) == S] == [
                 generate.name(S, i) for i in range(1, 6)
             ]
-        assert set(spec.cells) == set(bench.SETTINGS)
+        assert set(spec.cells) == set(bench.GRID_SETTINGS)
         for setting, rows in spec.cells.items():
             plain, bb = bench.FINAL_MODELS[setting]
             keys = {m for _, m in rows}

@@ -2,6 +2,7 @@
 """Run the LP-relaxation experiment, locally or on SLURM.
 
     uv run python lp-relaxation/bench.py final --name final --slurm
+    uv run python lp-relaxation/bench.py highs --name prelim --slurm
     uv run python lp-relaxation/bench.py main --name prelim --sets cb1 --settings gecode
     uv run python lp-relaxation/bench.py final --name try --dry-run
 
@@ -9,16 +10,28 @@ Run `instances/published.py prepare` first. A model key names a model and
 its variant (MODELS); a configuration is a solver with fixed or free search
 (SETTINGS).
 
-- `main`, the preliminary run set: every configuration on `plain` and
-  `rootcut` (the plain models without and with the root cut) and `lp` and
-  `lp-noroot` (the blackbox with reduced-cost fixing and a warm start, with
-  and without the root cut). `lp-noroot` against `plain` and `lp` against
-  `rootcut` are the like-for-like pairs. The limit is 180 s.
+- `main`, the preliminary run set: every configuration but HiGHS's on
+  `plain` and `rootcut` (the plain models without and with the root cut)
+  and `lp` and `lp-noroot` (the blackbox with reduced-cost fixing and a
+  warm start, with and without the root cut). `lp-noroot` against `plain`
+  and `lp` against `rootcut` are the like-for-like pairs. The limit is
+  180 s.
 - `final`, the final grid: the instances of `in_final`, a subset of each
   set, and in each configuration the plain and the blackbox model of
   FINAL_MODELS for the instance's problem, at 300 s. It writes the run set
   `main`, which analysis.py reads like the preliminary one. --models and
   --time-limit do not apply to it.
+- `highs`, a preliminary run set of HiGHS alone: the HiGHS configurations
+  on the models in HIGHS_CELLS, which are those of `main`, at 180 s.
+
+HiGHS ignores search annotations, so it has one configuration, `highs`,
+which runs only in the run set `highs`, and is not in the final grid.
+HiGHS solves an LP relaxation of its own at every node, so the blackbox,
+which calls the same HiGHS library, is partly redundant with it; how much
+it still adds is the question. `highs` explains the blackbox's bounds to
+its conflict analysis from the reason blueprint; `highs-noreason` is the
+ablation without explanations (MZN_MIP_BLACKBOX_REASONS, see
+highs-blackbox/README.md).
 
 `lp-bound` (the LP bound only) and `lp-cold` (every call starts from
 scratch) are in no run set. The cross-check runs them, and analysis.py
@@ -41,7 +54,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
@@ -84,6 +97,7 @@ MODELS = {
 }
 RUN_SETS = {
     "main": ["plain", "rootcut", "lp", "lp-noroot"],
+    "highs": ["plain", "rootcut", "lp", "lp-noroot"],
 }
 
 
@@ -93,6 +107,7 @@ class Setting:
 
     solver: str
     free: bool = False
+    env: dict = field(default_factory=dict)
 
 
 SETTINGS = {
@@ -105,7 +120,28 @@ SETTINGS = {
     "huub-free": Setting(solvers.HUUB, free=True),
     "cpsat": Setting(solvers.CPSAT),
     "cpsat-free": Setting(solvers.CPSAT, free=True),
+    "highs": Setting(solvers.HIGHS),
+    "highs-noreason": Setting(solvers.HIGHS, env={"MZN_MIP_BLACKBOX_REASONS": "none"}),
 }
+
+# The models each HiGHS configuration runs in `highs`. `highs` runs both
+# plain models, since which one a MIP solver does best on is its own
+# question, and both blackbox models. The blackbox is a bounds blackbox,
+# which HiGHS explains by default; the ablation runs it without
+# explanations. There is no value blackbox, so no ablation that explains
+# one.
+HIGHS_CELLS = {
+    "highs": RUN_SETS["highs"],
+    "highs-noreason": ["lp", "lp-noroot"],
+}
+
+
+def prelim_cells(run_set: str) -> dict[str, list[str]]:
+    """The model keys each configuration runs in a preliminary run set."""
+    if run_set == "highs":
+        return HIGHS_CELLS
+    return {s: RUN_SETS[run_set] for s, v in SETTINGS.items() if v.solver != solvers.HIGHS}
+
 
 # The final grid's variants: configuration -> problem -> (plain key, blackbox key).
 # Chosen by analysis.py's best variant (instances proved, then mean PAR2) on the
@@ -242,7 +278,8 @@ def write_instance_list(rows: list[tuple[dict, str]], path: Path, directory=None
 def configuration(name: str, run_dir: Path) -> Configuration:
     s = SETTINGS[name]
     # The library prints its call counters at exit (lpstats.py).
-    solver = solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=lpstats.ENV)
+    env = {**lpstats.ENV, **s.env}
+    solver = solvers.wrapped_solver(s.solver, name, run_dir, MEM_CAP_MB, env=env)
     return Configuration(name=name, solver=solver, free_search=s.free)
 
 
@@ -285,7 +322,7 @@ def main() -> None:
     p.add_argument("run_set", choices=[*sorted(RUN_SETS), "final"])
     p.add_argument("--sets", nargs="+", help="instance sets (default: all), e.g. cb1 gap1 gapa")
     p.add_argument("--instances", nargs="+", help="only these instances, e.g. cb1-01")
-    p.add_argument("--settings", nargs="+", choices=sorted(SETTINGS), help="default: all")
+    p.add_argument("--settings", nargs="+", choices=sorted(SETTINGS), help="default: the run set's")
     p.add_argument("--models", nargs="+", choices=sorted(MODELS), help="default: the run set's")
     p.add_argument("--time-limit", type=int, help="seconds (default 180; not with final)")
     bench.add_run_arguments(p)
@@ -308,8 +345,12 @@ def main() -> None:
         sets = final_grid(grid)
         timeout_s = FINAL_TIMEOUT_S
     else:
-        keys = args.models or RUN_SETS[args.run_set]
-        sets = {args.run_set: {s: [(q, k) for q in grid for k in keys] for s in SETTINGS}}
+        sets = {
+            args.run_set: {
+                s: [(q, k) for q in grid for k in (args.models or ks)]
+                for s, ks in prelim_cells(args.run_set).items()
+            }
+        }
         timeout_s = args.time_limit or TIMEOUT_S
     for name, cells in sets.items():
         todo = {s: rows for s, rows in cells.items() if not args.settings or s in args.settings}

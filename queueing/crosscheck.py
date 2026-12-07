@@ -6,8 +6,9 @@
 The 12 small instances of instances/small (S = 6, 8, 10, 12; at most 924
 policies) run in every configuration of bench.py with every formulation it
 runs (both float models, the table and both blackboxes in Gecode; the table
-and both blackboxes in Chuffed, Huub and CP-SAT; the model's search for
-every solver and free search for all but Gecode), 20 s each, through
+and both blackboxes in Chuffed, Huub, CP-SAT and HiGHS, with and without
+HiGHS's explanations; the model's search for every solver and free search
+for all but Gecode and HiGHS), 20 s each, through
 bench.run, common/bench.py and the collector, as a campaign run does.
 
 The checks:
@@ -80,7 +81,8 @@ def main() -> None:
         optima[stem] = result[0]
 
     shutil.rmtree(OUT, ignore_errors=True)
-    cells = {s: [(i, m) for i in stems for m in ms] for s, ms in bench.FORMULATIONS.items()}
+    formulations = {**bench.FORMULATIONS, **bench.HIGHS_CELLS}
+    cells = {s: [(i, m) for i in stems for m in ms] for s, ms in formulations.items()}
     bench.run(
         RunSet(cells, TIMEOUT_S),
         OUT,
