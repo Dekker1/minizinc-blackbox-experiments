@@ -61,9 +61,11 @@ which flattens its blueprint in \MiniZinc (2.2\,s against 35\,s on the
 largest GAP set). % PRELIM
 On Hooker's planning and scheduling instances~\cite{hooker2007planning},
 the whole linearised model gives LPs of 15\,000 to 62\,000 rows, against
-50 to 110 by hand, and proves 1 or 2 of 8 instances against 6. Restricted
-to the hand-written rows, it also proves 6; the relaxation library brings
-the LP down to 187 rows with the same root bound. % PRELIM: 60 s, shared machine
+50 to 110 by hand, and proves 1 of 8 instances against 6. Restricted
+to the hand-written rows, it also proves 6. The relaxation library brings
+the LP down to 187 rows with the same root bound, and with it and the
+back-off, the automatic LP proves 4 of 8 in \Chuffed and 3 in
+\Huub. % PRELIM: short local runs under load
 A screen over the challenge archive, running each solver with and without
 the automatic LP, selects candidates for the final runs; its baseline is the
 submitted model, not the strongest one.
@@ -92,7 +94,8 @@ which HiGHS reported a rejected candidate as a solution. We compare HiGHS
 with the blackbox against plain HiGHS on the same models. On transitions,
 the blackbox model finds a tour on 15 of 22 instances against 1 for either
 plain encoding. In ReLU, explanations cut
-the nodes of the interval blackbox about 6-fold. In queueing control,
+the nodes of the interval blackbox about 6-fold, and in energy the table
+blackbox solves 16 of 17 instances with them against 7 without. In queueing control,
 building the table of policies takes 112\,s of the 180\,s limit on the
 largest instance, while the blackbox model proves the optimum in
 0.4\,s. % PRELIM: local runs

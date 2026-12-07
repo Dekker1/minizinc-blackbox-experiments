@@ -62,7 +62,7 @@ weak, and checks its solutions in a CP subproblem. Here, no solver
 has to change. The compiler produces an ordinary blackbox, so every solver that
 supports the interface gets the LP.
 
-\emph{How it works.} The pass is about 2\,000 lines of C++ in the
+\emph{How it works.} The pass is about 2\,200 lines of C++ in the
 \MiniZinc compiler, with small hooks in the flattener. It runs in four steps.
 \begin{enumerate}
   \item \emph{Side compilation.} The model is compiled in a separate
@@ -176,10 +176,12 @@ Where the linear library's model is larger than the LP needs, the whole
 model hurts. On planning and scheduling, its linearisation of the
 cumulatives gives LPs of 15\,000 to 62\,000 rows against 50 to 110 written
 by hand, each call costs 17 to 53\,ms against 0.2\,ms, and \model{auto}
-proves 1 or 2 of 8 instances against 6 for \model{hand}. With the hand-written rows,
+proves 1 of 8 instances against 6 for \model{hand}. With the hand-written rows,
 \model{matched} also proves 6. % PRELIM: 60 s, shared machine
 The relaxation library shrinks that LP from 20\,500 rows to 187 with the
-same root bound. On the challenge problems, a screen compares each
+same root bound, and with it and the back-off, the automatic LP proves 4 of
+8 instances in \Chuffed and 3 in \Huub. % PRELIM: short local runs under load
+On the challenge problems, a screen compares each
 solver with and without the automatic LP on the instances whose LP fits;
 its baseline is the model as submitted, not the strongest model, so it
 selects candidates rather than proving a gain.
@@ -190,9 +192,11 @@ selects candidates rather than proving a gain.
   \footnotesize
   \setlength{\tabcolsep}{3pt}
   \fitwidth{\generated{../highs-blackbox/report/data/summary.tex}}
-  \caption{HiGHS with blackboxes against plain HiGHS, per experiment: the
-    best plain model against the best blackbox model, with explanations
-    from the reason blueprint.}
+  \caption{HiGHS with blackboxes against plain HiGHS, per experiment and
+    run set: the best plain model against the best blackbox model, both
+    with bounds blackboxes explained, by instances solved and instances
+    where it finds the best solution of any HiGHS run, and, on the
+    instances both solve, the blackbox model's speed-up and node ratio.}
   \label{tab:highs}
 \end{table}
 
@@ -265,6 +269,8 @@ explanations), against 1 for either plain encoding. % PRELIM: 20-60 s, local
 In ReLU, explanations cut the nodes of the interval blackbox about
 6-fold and those of the linear-relaxation blackbox about 2.6-fold, but slow
 down a variant of the latter whose reasons are dense. % PRELIM
+In energy, the table blackbox solves 16 of 17 instances with explanations
+and 7 without. % PRELIM
 In p-dispersion, on the small instances of the cross-check, both blackbox
 models prove all 12 against 4 for the tuple model, at a median solver
 memory of 27\,MB against 406\,MB; for HiGHS, \MiniZinc turns each table
