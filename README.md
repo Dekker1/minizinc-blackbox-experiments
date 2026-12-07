@@ -207,6 +207,15 @@ export BB_SLURM_NODELIST=<node>[,<node>...]
 Without either, `--slurm` refuses to start: mzn-bench would otherwise run the
 whole set on the login node.
 
+The sbatch options the harness does not set, such as an account or a QOS,
+come from sbatch's own environment variables (`SBATCH_ACCOUNT`,
+`SBATCH_QOS`, `SBATCH_CONSTRAINT`).
+
+The final runs use each experiment's whole grid under a new name, not
+`gaps`, and the analysis leaves out the study's imported runs
+(`--no-import`). Otherwise a cluster run that failed would be filled in
+silently with a run from the laptop.
+
 ### Wind farm
 
 ```sh

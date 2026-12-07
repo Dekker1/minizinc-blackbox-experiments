@@ -119,12 +119,13 @@ def collect_runs(name: str) -> pd.DataFrame:
     return t
 
 
-def load(names: list[str]) -> pd.DataFrame:
+def load(names: list[str], imported: bool = True) -> pd.DataFrame:
     """New runs and imported runs; a cell in both comes from the new runs."""
     new = pd.concat([collect_runs(n) for n in names], ignore_index=True) if names else None
     if new is None or new.empty:
         new = pd.DataFrame()
-    table = collect.merge_imported(new, study.load(), ["problem", "model_key", "configuration"])
+    old = study.load() if imported else pd.DataFrame()
+    table = collect.merge_imported(new, old, ["problem", "model_key", "configuration"])
     if table.empty:
         return table
     table["k"] = table["problem"].map(precision)
@@ -436,9 +437,10 @@ def main() -> None:
     )
     p.add_argument("--name", action="append", default=[], help="a run under results/")
     p.add_argument("--report", type=Path, help="write the LaTeX tables and CSVs here")
+    p.add_argument("--no-import", action="store_true", help="leave out the study's imported runs")
     args = p.parse_args()
 
-    table = load(args.name)
+    table = load(args.name, imported=not args.no_import)
     if table.empty:
         raise SystemExit("no runs: run study.py and/or bench.py first")
     problems = checks(table)
