@@ -267,9 +267,27 @@ def test_columns_and_the_grid_cap():
 
 
 SMALL_GRID = [
-    {"name": "weing1", "problem": "mkp"},
-    {"name": "gap1-1", "problem": "gap", "maximise": True},
+    {"name": "weing1", "set": "mknap2", "problem": "mkp"},
+    {"name": "gap1-1", "set": "gap1", "problem": "gap", "maximise": True},
 ]
+
+
+def test_final_instances_keep_each_sets_range():
+    def names(s: str, ids) -> list[dict]:
+        return [{"set": s, "name": f"{s}-{i}"} for i in ids]
+
+    grid = [
+        *names("mknap1", ["01", "07"]),
+        *[{"set": "mknap2", "name": n} for n in ["weing1", "weing2", "weing8", "weish15", "hp2"]],
+        *names("cb4", [f"{i:02}" for i in range(1, 31)]),
+        *names("gap12", range(1, 6)),
+        *names("gapd", range(1, 4)),
+    ]
+    kept = [q["name"] for q in grid if bench.in_final(q)]
+    assert kept == [
+        "mknap1-01", "mknap1-07", "weing1", "weing8", "hp2", "cb4-01", "cb4-11", "cb4-21",
+        "gap12-1", "gapd-1", "gapd-2", "gapd-3",
+    ]  # fmt: skip
 
 
 def test_final_models_are_locked_per_configuration_and_problem():
@@ -315,6 +333,16 @@ def test_final_grid_runs_at_300_s_into_the_main_run_set(monkeypatch):
     assert calls[0]["todo"] == bench.final_grid(SMALL_GRID)["main"]
     sliced = final_calls(monkeypatch, "--settings", "gecode")
     assert list(sliced[0]["todo"]) == ["gecode"]
+
+
+def test_final_grid_leaves_out_instances_outside_the_subset(monkeypatch):
+    grid = [*SMALL_GRID, {"name": "weing2", "set": "mknap2", "problem": "mkp"}]
+    monkeypatch.setattr(bench, "grid_instances", lambda sets=None: (grid, []))
+    monkeypatch.setattr(bench, "run", lambda todo, out_dir, **kw: calls.append(todo))
+    monkeypatch.setattr("sys.argv", ["bench.py", "final", "--name", "zz-test"])
+    calls = []
+    bench.main()
+    assert {q["name"] for q, _ in calls[0]["gecode"]} == {"weing1", "gap1-1"}
 
 
 @pytest.mark.parametrize("extra", [["--models", "plain"], ["--time-limit", "15"]])

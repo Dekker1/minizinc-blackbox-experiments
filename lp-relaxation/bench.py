@@ -14,10 +14,11 @@ its variant (MODELS); a configuration is a solver with fixed or free search
   `lp-noroot` (the blackbox with reduced-cost fixing and a warm start, with
   and without the root cut). `lp-noroot` against `plain` and `lp` against
   `rootcut` are the like-for-like pairs. The limit is 180 s.
-- `final`, the final grid: in each configuration, the plain and the
-  blackbox model of FINAL_MODELS for the instance's problem, at 300 s. It
-  writes the run set `main`, which analysis.py reads like the preliminary
-  one. --models and --time-limit do not apply to it.
+- `final`, the final grid: the instances of `in_final`, a subset of each
+  set, and in each configuration the plain and the blackbox model of
+  FINAL_MODELS for the instance's problem, at 300 s. It writes the run set
+  `main`, which analysis.py reads like the preliminary one. --models and
+  --time-limit do not apply to it.
 
 `lp-bound` (the LP bound only) and `lp-cold` (every call starts from
 scratch) are in no run set. The cross-check runs them, and analysis.py
@@ -134,6 +135,30 @@ FINAL_MODELS = {
     # against 1.14); lp 14 against lp-noroot 12.
     "cpsat-free": {"mkp": ("rootcut", "lp-noroot"), "gap": ("rootcut", "lp")},
 }
+
+
+# The final grid's instances, a subset of the grid that keeps each set's range:
+# - cb1 to cb9: Chu and Beasley built each set as three tightness ratios (0.25,
+#   0.5, 0.75) of ten instances, so the first instance of each ratio;
+# - gap1 to gap12: each set is five instances of one size, so the first;
+# - mknap2: the first and the last instance of each family, which spans its
+#   sizes (weing and weish grow with the index);
+# - mknap1 and gapa to gapd: every instance under the column cap.
+FINAL_CB_SUFFIXES = ("-01", "-11", "-21")
+FINAL_MKNAP2 = {"sento1", "sento2", "weing1", "weing8", "weish01", "weish30", "pb1", "pb7",
+                "hp1", "hp2"}  # fmt: skip
+
+
+def in_final(q: dict) -> bool:
+    """Whether instance q is in the final grid."""
+    s, name = q["set"], q["name"]
+    if s.startswith("cb"):
+        return name.endswith(FINAL_CB_SUFFIXES)
+    if s == "mknap2":
+        return name in FINAL_MKNAP2
+    if s[3:].isdigit():  # gap1 to gap12
+        return name.endswith("-1")
+    return True
 
 
 def final_grid(grid: list[dict]) -> dict[str, dict[str, list[tuple[dict, str]]]]:
@@ -272,6 +297,8 @@ def main() -> None:
     args = p.parse_args()
 
     grid, left_out = grid_instances(args.sets)
+    if args.run_set == "final":
+        grid = [q for q in grid if in_final(q)]
     if args.instances:
         grid = [q for q in grid if q["name"] in args.instances]
     missing = [q["name"] for q in grid if not published.path_of(q["name"]).exists()]

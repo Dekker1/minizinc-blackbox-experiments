@@ -268,12 +268,14 @@ configuration would repeat `gecode`. `bench.py` runs two grids:
   `lp-noroot` in all 7 configurations, at 180 s unless `--time-limit` says
   otherwise. The like-for-like pairs are `plain` against `lp-noroot` and
   `rootcut` against `lp`.
-- `final`, the final grid: in each configuration, one plain and one
-  blackbox model per problem, at 300 s. It writes its runs as the run set
-  `main`, so the analysis reads them as it reads the preliminary ones.
+- `final`, the final grid: one plain and one blackbox model per problem
+  in each configuration, on a subset of the instances (see below), at
+  300 s. It writes its runs as the run set `main`, so the analysis reads
+  them as it reads the preliminary ones.
 
-Both cover every instance under the column cap, single-threaded, with an
-8 GB cap on the solver's memory. The limit includes compilation.
+`main` covers every instance under the column cap. Both grids run
+single-threaded, with an 8 GB cap on the solver's memory. The limit
+includes compilation.
 
 `lp-bound` (reduced-cost fixing off) and `lp-cold` (no warm start) were the
 preliminary ablations. The final grid does not repeat them, and no run set
@@ -297,6 +299,18 @@ and `cb`; the GAP choice covers `gap` and `gapad`.
 | `huub-free` | `rootcut`, `lp` | `rootcut`, `lp` |
 | `cpsat` | `rootcut`, `lp-noroot` | `rootcut`, `lp` |
 | `cpsat-free` | `rootcut`, `lp-noroot` | `rootcut`, `lp` |
+
+The final grid runs 68 of the 397 instances under the column cap, chosen
+to cover each set's range (`in_final` in `bench.py`):
+
+- cb1 to cb9: Chu and Beasley built each set from three tightness ratios
+  (0.25 for instances 1 to 10, 0.5 for 11 to 20 and 0.75 for 21 to 30).
+  The final grid takes the first instance at each ratio: -01, -11 and -21.
+- gap1 to gap12: each set has five instances of the same size; the final
+  grid takes the first.
+- mknap2: the first and last instance of each group (sento, weing,
+  weish, pb, hp). Within weing and weish, the size grows with the index.
+- mknap1 and gapa to gapd: every instance. Sizes differ within these sets.
 
 The root cut won the plain side everywhere. Without it, no configuration
 except CP-SAT proved a cb1 instance; with it, Gecode proved 27, Chuffed 12
