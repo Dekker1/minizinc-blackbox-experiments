@@ -25,6 +25,7 @@ import csv
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -44,6 +45,20 @@ SLURM_NODELIST = os.environ.get("BB_SLURM_NODELIST")
 # that the cgroup limit SLURM enforces is never what stops a solver: a solver
 # over the cap is stopped by the wrapper and recorded as a memout.
 SLURM_MEMORY_HEADROOM_MB = 2048
+
+# mzn-bench runs whichever `minizinc` is first on PATH. Without `source env.sh`
+# that can be another installation, such as the MiniZinc IDE's, and every run
+# would silently use it.
+PINNED_MINIZINC = Path(__file__).resolve().parents[1] / "software" / "install" / "bin" / "minizinc"
+
+
+def check_pinned_minizinc() -> None:
+    """Refuse to run unless the `minizinc` on PATH is the pinned one."""
+    found = shutil.which("minizinc")
+    if found is None or Path(found).resolve() != PINNED_MINIZINC.resolve():
+        raise SystemExit(
+            f"minizinc on PATH is {found or 'missing'}, not {PINNED_MINIZINC}: source ./env.sh"
+        )
 
 
 # (instance, model key) cells per configuration.
@@ -176,6 +191,8 @@ def run(
     `dry_run`, everything is staged and recorded, and the scheduler command is
     printed instead of run.
     """
+    if not dry_run:
+        check_pinned_minizinc()
     out_dir = out_dir.resolve()
     staged = stage_instances(instances, out_dir, base)
     with staged.open(newline="") as fh:
@@ -292,6 +309,7 @@ def run_local_parallel(
 
     Each task is mzn-bench's own task script in a process of its own, with
     the environment a SLURM task gets. One job at a time is the same loop.
+    Tasks whose statistics file exists are skipped, so a rerun resumes.
     """
     with staged.open(newline="") as fh:
         n_tasks = sum(1 for _ in csv.DictReader(fh)) * len(configurations)
@@ -300,7 +318,17 @@ def run_local_parallel(
     logs = out_dir / "task-logs"
     logs.mkdir(exist_ok=True)
 
-    pending = list(range(1, n_tasks + 1))
+    # A task is done when mzn-bench has written its statistics, which it does
+    # last; an interrupted run set resumes with the tasks that lack them.
+    names = [c.name for c in configurations]
+
+    def done(task: int) -> bool:
+        row, c = divmod(task - 1, len(names))
+        return (out_dir / f"{row + 1}_{names[c]}_stats.yml").exists()
+
+    pending = [t for t in range(1, n_tasks + 1) if not done(t)]
+    if len(pending) < n_tasks:
+        print(f"{n_tasks - len(pending)} of {n_tasks} tasks already done", file=sys.stderr)
     running: dict[int, tuple[subprocess.Popen, object]] = {}
     failed = []
     while pending or running:

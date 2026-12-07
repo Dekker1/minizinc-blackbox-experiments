@@ -1,7 +1,7 @@
 # Top-level checks. Each experiment has its own run and analysis commands; see README.md.
-.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check queueing-check lp-relaxation-check lp-relax-check planning-scheduling-check highs-blackbox-check
+.PHONY: check software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check queueing-check lp-relaxation-check lp-relax-check lp-auto-check planning-scheduling-check highs-blackbox-check
 
-check: software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check queueing-check lp-relaxation-check lp-relax-check planning-scheduling-check highs-blackbox-check
+check: software-check common-check windfarm-check gini-spread-check transitions-check relu-check energy-check packing-check dispersion-check queueing-check lp-relaxation-check lp-relax-check lp-auto-check planning-scheduling-check highs-blackbox-check
 
 software-check:
 	./software/check.sh
@@ -42,6 +42,9 @@ lp-relaxation-check:
 # The propagator of the compiler's automatic LP relaxation: its unit test and unsound mutants.
 lp-relax-check:
 	$(MAKE) -C software/lp-relax check
+
+lp-auto-check:
+	$(MAKE) -C lp-auto check
 
 planning-scheduling-check:
 	$(MAKE) -C planning-scheduling check

@@ -16,6 +16,7 @@ step that reads only the raw result files.
 | `queueing/`    | Queueing control (Terekhov and Beck, JAIR 2008) on instances redrawn with the paper's generator. A blackbox that bounds the expected waiting time and back-room staffing of a policy, against Gecode's float models and a table of every policy, in Gecode, Chuffed, Huub and CP-SAT. |
 | `lp-relaxation/` | Multidimensional knapsack and generalised assignment on OR-Library instances. A HiGHS LP-relaxation blackbox (safe bound, Farkas infeasibility, reduced-cost fixing), compared with plain models that include a root-LP reduced-cost cut, in Gecode, Chuffed, Huub and CP-SAT. |
 | `planning-scheduling/` | Hooker's minimum-cost planning and scheduling instances, where the LP covers the assignment and CP handles the cumulative scheduling. `lp-relaxation/`'s LP blackbox at every node, compared with plain models that include its root cut, in Gecode, Chuffed, Huub and CP-SAT. |
+| `lp-auto/` | MiniZinc's automatic LP relaxation (`--lp-relax`), which builds the same LP propagator from any model's linearisation. It is compared with the hand-written LP on the `lp-relaxation/` and `planning-scheduling/` models, and screened on the MiniZinc Challenge archive, in Gecode, Chuffed and Huub. |
 | `software/`    | The pinned solver stack, and the build script for it. |
 | `common/`      | The shared harness: pinned and measured solvers, scheduling on top of mzn-bench, and the collector that turns a run set into one table. See `common/README.md`. |
 | `report/`      | The LIPIcs class, preamble, stack bibliography and preliminary-report template shared by all reports. See `report/README.md`. |
@@ -544,6 +545,17 @@ uv run python planning-scheduling/reference.py --sets main e35j7 e40j8 e45j9 cro
 The models include `lp-relaxation/`'s blackbox, so `install.sh` must have
 built it. `planning-scheduling/README.md` describes the models, the
 instances, the prototype's preliminary results and the checks.
+
+### Automatic LP relaxation
+
+```sh
+uv run python lp-relaxation/instances/published.py prepare
+uv run python planning-scheduling/instances/hooker.py prepare
+uv run python lp-auto/challenge/corpus.py fetch                 # the MiniZinc Challenge archive; once per machine
+```
+
+`lp-auto/README.md` describes the compiler pass, the model families, the
+challenge screen, the preliminary runs with their commands, and the checks.
 
 ## Results
 

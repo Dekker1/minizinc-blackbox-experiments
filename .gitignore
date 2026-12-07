@@ -56,3 +56,6 @@ highs-blackbox/tests/blackbox_libs.mzn
 
 # The build directory of software/lp-relax (make -C software/lp-relax)
 software/lp-relax/build/
+
+# The MiniZinc Challenge archive (lp-auto/challenge/corpus.py fetch)
+lp-auto/challenge/corpus/
