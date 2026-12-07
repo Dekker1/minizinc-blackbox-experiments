@@ -127,7 +127,10 @@ def load_windfarm(name: str) -> tuple[pd.DataFrame, dict[str, str]]:
         status = stats.get("status", "MISSING")
         rows.append(
             {
-                "problem": stats.get("problem") or stats_path.stem.split("_")[0],
+                # Every run's problem is `windfarm`; the instance is its data file.
+                "problem": Path(stats["data_file"]).stem
+                if stats.get("data_file")
+                else stats_path.stem.split("_")[0],
                 "model_key": "bb",
                 "configuration": config.removeprefix("mzn-"),
                 "status": status,
