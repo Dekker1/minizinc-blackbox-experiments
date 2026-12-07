@@ -539,7 +539,8 @@ void MIPSolverinstance<MIPWrapper>::printStatistics() {
           (status == MIPWrapper::OPT || status == MIPWrapper::SAT)) {
         ss.add("objective", _mipWrapper->getObjValue());
       }
-      if (!std::isnan(_mipWrapper->getBestBound())) {
+      // An infinite bound (no bound yet) would be printed as -infinity, which is not JSON.
+      if (std::isfinite(_mipWrapper->getBestBound())) {
         ss.add("objectiveBound", _mipWrapper->getBestBound());
       }
     }
@@ -632,6 +633,11 @@ SolverInstance::Status MIPSolverinstance<MIPWrapper>::solve() {
     getMIPWrapper()->solve();
     //   printStatistics(cout, 1);   MznSolver does this (if it wants)
     sw = getMIPWrapper()->getStatus();
+    // Free the blackbox instances (fzn_free) and unload their libraries now: this solver
+    // instance is only destroyed at exit, after a loaded library's own static objects, which
+    // its fzn_free may still use. The solver keeps the propagators but never calls them again.
+    _blackboxes.clear();
+    _blackboxLibraries.clear();
   } else {
     if (_mipWrapper->fVerbose) {
       std::cerr << "  MIPSolverinstance: no constraints - skipping actual solution phase.\n";
