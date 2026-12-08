@@ -360,6 +360,13 @@ export BB_SLURM_NODELIST=<node>[,<node>...]
 Without either, `--slurm` refuses to start: mzn-bench would otherwise run the
 whole set on the login node.
 
+Each SLURM task runs from a copy on the node's local disk (`TMPDIR`), so the
+timed run does not read the solvers, their libraries or the blackboxes from
+shared storage (common/README.md). The binaries load their libraries from
+the copy only if `software/install.sh` built them with a relative run path,
+which it does on Linux. Rebuild a `software/install` that is older than
+`common/task.py` before a timed run.
+
 The sbatch options the harness does not set, such as an account or a QOS,
 come from sbatch's own environment variables (`SBATCH_ACCOUNT`,
 `SBATCH_QOS`, `SBATCH_CONSTRAINT`).

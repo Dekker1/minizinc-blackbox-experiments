@@ -52,9 +52,26 @@ the solver. If it forwarded them, the solver would get each signal twice.
 `--slurm` guard, and `run`. `run` writes `run.json` (the record the collector
 needs) and refuses to mix two run sets in one directory. It then submits the
 set to SLURM as one array job, or runs it locally with `jobs` runs at a time.
-Either way it starts mzn-bench's own task script once per task, with the
-`SLURM_ARRAY_TASK_ID` that SLURM gives it, so local and SLURM run sets have the
-same layout. On SLURM, `run` returns once sbatch has accepted the job, so an
+Either way it starts `task.py` once per task, with the `SLURM_ARRAY_TASK_ID`
+that SLURM gives it, so local and SLURM run sets have the same layout. A
+task's output goes to `task-logs/<task index>.log` in the run set's directory.
+
+`task.py` calls mzn-bench's task function for the run. Under SLURM (or with
+`BB_STAGE=1`) it first copies to the node's `TMPDIR` everything the timed run
+reads: `software/install` without headers and static libraries, the solver
+config, shim and wrapper, the task's model and data files, and the `.mzn`
+files of every experiment's `models/` directory. Paths to these files in the
+copied text files, the configuration, the instance list and `PATH`,
+`LD_LIBRARY_PATH` and `MZN_SOLVER_PATH` are changed to the copy, and the
+results come back to the run set's directory when the run ends. A task whose
+copy still names `software/install` on shared storage fails with an `_err.txt`
+file. mzn-bench's own staging is off: it copies only the model's own
+directory, so an include from another experiment fails, and it leaves the
+solver and the blackboxes on shared storage. Two things still load from shared
+storage: the Python interpreter that runs the wrapper, and a blackbox that is
+a program of its own (windfarm's). On macOS, a run from the copy starts
+seconds later than a run from the repository (probably the system's scan of
+a new binary), so do not use `BB_STAGE=1` for timings there. On SLURM, `run` returns once sbatch has accepted the job, so an
 experiment's `bench.py` can submit its run sets one after another. It does not
 go through mzn-bench's `schedule`, which ends by replacing the Python process
 with sbatch. A dry run stages and records everything, checks that each

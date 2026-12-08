@@ -114,7 +114,13 @@ def test_each_configuration_is_its_own_run_set(monkeypatch, tmp_path):
     """One array job per configuration: four together are over M3's MaxArraySize of 1001."""
     commands, scheduled = [], []
     monkeypatch.setattr(bench.subprocess, "run", lambda cmd, check: commands.append(cmd))
-    monkeypatch.setattr(bench, "schedule", lambda **kw: scheduled.append(kw))
+    monkeypatch.setattr(
+        bench.harness,
+        "submit",
+        lambda staged, configs, out, timeout, **kw: scheduled.append(
+            {"instances": staged, "configurations": configs, "output_dir": out, **kw}
+        ),
+    )
     monkeypatch.setattr(bench, "SLURM_PARTITION", "test")
     argv = ["bench.py", "MinDis", "--slurm", "--out", str(tmp_path), "--timeout", "300"]
     monkeypatch.setattr("sys.argv", argv)

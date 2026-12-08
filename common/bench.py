@@ -3,8 +3,8 @@
 An experiment's bench.py builds its mzn-bench Configurations (with solvers from
 `common.solvers`) and calls `run`. That stages the instance list, writes
 `run.json` (the record the collector needs to map SLURM task indices back to
-runs), and starts mzn-bench's task script, either as a SLURM array job or
-locally.
+runs), and starts the task script (common/task.py, which runs mzn-bench's task from a copy on
+the node's local disk), either as a SLURM array job or locally.
 
 Locally, `run` starts the task script in `jobs` processes at a time, each with
 the SLURM_ARRAY_TASK_ID that SLURM would give it, so a local run set and a
@@ -35,8 +35,12 @@ from pathlib import Path
 
 from mzn_bench import Configuration, mzn_slurm
 
+from common import task
+
 RUN_RECORD = "run.json"
 STAGED_INSTANCES = "instances-submitted.csv"
+TASK_LOGS = "task-logs"
+TASK_SCRIPT = Path(task.__file__).resolve()
 
 SLURM_PARTITION = os.environ.get("BB_SLURM_PARTITION")
 SLURM_NODELIST = os.environ.get("BB_SLURM_NODELIST")
@@ -257,18 +261,21 @@ def sbatch_command(
     timeout: timedelta,
     nodelist: list[str] | None,
     partition: list[str] | None,
+    cpus: int = 1,
 ) -> list[str]:
     """The array job that mzn-bench's `schedule` would submit, one task per run.
 
-    The same options as mzn-bench 7b34485: one CPU per task, the memory
-    request, and a hard limit of the time limit plus three minutes.
+    The same options as mzn-bench 7b34485: one CPU per task (unless `cpus`
+    says otherwise), the memory request, and a hard limit of the time limit
+    plus three minutes. Each task runs common/task.py, and its output goes to
+    task-logs/<task index>.log, as a local run's does.
     """
     hard_limit = math.ceil((timeout + timedelta(minutes=3)) / timedelta(minutes=1))
     cmd = [
         "sbatch",
-        "--output=/dev/null",
+        f"--output={out_dir / TASK_LOGS}/%a.log",
         f"--job-name={job_name}",
-        "--cpus-per-task=1",
+        f"--cpus-per-task={cpus}",
         f"--mem={memory}",
         f"--array=1-{n_tasks}",
         f"--time={hard_limit}",
@@ -277,7 +284,7 @@ def sbatch_command(
         cmd.append(f"--nodelist={','.join(nodelist)}")
     if partition:
         cmd.append(f"--partition={','.join(partition)}")
-    return [*cmd, str(Path(mzn_slurm.__file__).resolve()), str(staged), str(out_dir)]
+    return [*cmd, str(TASK_SCRIPT), str(staged), str(out_dir)]
 
 
 def submit(
@@ -289,11 +296,16 @@ def submit(
     memory: int,
     nodelist: list[str] | None,
     partition: list[str] | None,
+    cpus: int = 1,
 ) -> None:
     """Submit one run set as a SLURM array job, and return once sbatch has accepted it."""
     with staged.open(newline="") as fh:
         n_tasks = sum(1 for _ in csv.DictReader(fh)) * len(configurations)
-    cmd = sbatch_command(staged, out_dir, job_name, n_tasks, memory, timeout, nodelist, partition)
+    # SLURM does not make the directory of --output: without it, every task fails.
+    (out_dir / TASK_LOGS).mkdir(parents=True, exist_ok=True)
+    cmd = sbatch_command(
+        staged, out_dir, job_name, n_tasks, memory, timeout, nodelist, partition, cpus
+    )
     env = {**os.environ, **task_environment(configurations, timeout)}
     subprocess.run(cmd, env=env, check=True)
 
@@ -307,16 +319,16 @@ def run_local_parallel(
 ) -> None:
     """Run every task of a run set locally, `jobs` at a time.
 
-    Each task is mzn-bench's own task script in a process of its own, with
-    the environment a SLURM task gets. One job at a time is the same loop.
+    Each task is common/task.py in a process of its own, with the environment
+    a SLURM task gets. One job at a time is the same loop.
     Tasks whose statistics file exists are skipped, so a rerun resumes.
     """
     with staged.open(newline="") as fh:
         n_tasks = sum(1 for _ in csv.DictReader(fh)) * len(configurations)
     env = {**os.environ, **task_environment(configurations, timeout)}
-    script = Path(mzn_slurm.__file__).resolve()
-    logs = out_dir / "task-logs"
-    logs.mkdir(exist_ok=True)
+    script = TASK_SCRIPT
+    logs = out_dir / TASK_LOGS
+    logs.mkdir(parents=True, exist_ok=True)
 
     # A task is done when mzn-bench has written its statistics, which it does
     # last; an interrupted run set resumes with the tasks that lack them.

@@ -7,9 +7,8 @@
     uv run python bench.py windfarm baselines --slurm    # baselines, on SLURM
     uv run python bench.py windfarm highs                # HiGHS, locally
 
-`mzn`, `highs` and `baselines` are separate subcommands on purpose:
-`mzn_bench.schedule` replaces the current process with `sbatch` (os.execvpe), so
-nothing after it in the same process would ever run.
+`mzn`, `highs` and `baselines` are separate subcommands: each is one run set,
+submitted as an array job of its own.
 
 `highs` runs HiGHS on the same model and instances, at the same limit, as a run
 of its own. HiGHS ignores search annotations, so it has one configuration,
@@ -18,8 +17,9 @@ its conflict analysis by default; `mzn-highs-allreason` is the ablation that
 does (MZN_MIP_BLACKBOX_REASONS, see highs-blackbox/README.md). There is no plain
 model to run: the wake model exists only as the blackbox.
 
-Locally, mzn-bench runs the instances sequentially in-process whenever both
-`nodelist` and `partition` are None -- no SLURM needed, same code path.
+`mzn` and `highs` run each task through common/task.py, as the other
+experiments do: locally one after another, and on SLURM from a copy on the
+node's local disk.
 
 Raw results go to results/<benchmark>/, and HiGHS's to results/<benchmark>-highs/;
 nothing here aggregates or plots. That is `analysis/`'s job, run separately once
@@ -37,10 +37,11 @@ from datetime import timedelta
 from pathlib import Path
 
 import minizinc
-from mzn_bench import Configuration, schedule
-
-from common import solvers
 from harness import read_instances, write_instances
+from mzn_bench import Configuration
+
+from common import bench as harness
+from common import solvers
 
 ROOT = Path(__file__).parent
 
@@ -200,19 +201,17 @@ def stage_instances(csv: Path, out_dir: Path) -> Path:
 
 
 def check_slurm_placement(use_slurm: bool) -> None:
-    """`mzn_bench.schedule` runs locally when given neither a nodelist nor a partition.
+    """Refuse `--slurm` without a partition or a node list.
 
-    That is the documented behaviour and it is what makes `--slurm` optional
-    locally, but on a cluster it means `--slurm` with nothing configured
-    sequentially solves the whole benchmark on the login node while looking like
-    a submission. The baseline path would meanwhile call sbatch and succeed, so
+    sbatch would place the jobs on the default partition, which on a cluster
+    is not the one the experiments are timed on. The baseline path would meanwhile call sbatch and succeed, so
     the two halves of one experiment would run in different places.
     """
     if use_slurm and not (SLURM_PARTITION or SLURM_NODELIST):
         raise SystemExit(
             "--slurm needs a placement: set BB_SLURM_PARTITION and/or "
-            "BB_SLURM_NODELIST.\nWithout one, mzn-bench would run the whole "
-            "benchmark locally instead of submitting it."
+            "BB_SLURM_NODELIST.\nWithout one, sbatch would place the tasks on "
+            "the default partition."
         )
 
 
@@ -262,16 +261,24 @@ def run_mzn(args: argparse.Namespace) -> None:
     # and analysis/collect_bb.py folds them back in. Inherited through
     # minizinc -> fzn-gecode -> the blackbox, in both local and SLURM modes.
     os.environ["BB_STATS_DIR"] = str((out / "bbstats").resolve())
-    schedule(
-        instances=staged,
-        timeout=timedelta(seconds=args.timeout),
-        configurations=configurations,
-        output_dir=out,
+    # common/task.py runs each task, from a copy on the node's local disk
+    # under SLURM (see its docstring). The blackbox program, bb/windfarm.py,
+    # still runs from shared storage.
+    timeout = timedelta(seconds=args.timeout)
+    out = out.resolve()
+    if not args.slurm:
+        harness.run_local_parallel(staged, configurations, out, timeout, jobs=1)
+        return
+    harness.submit(
+        staged,
+        configurations,
+        out,
+        timeout,
         job_name=f"bb-{name}",
         memory=args.memory,
-        cpus_per_task=args.cpus,
-        nodelist=SLURM_NODELIST.split(",") if (args.slurm and SLURM_NODELIST) else None,
-        partition=SLURM_PARTITION.split(",") if (args.slurm and SLURM_PARTITION) else None,
+        nodelist=SLURM_NODELIST.split(",") if SLURM_NODELIST else None,
+        partition=SLURM_PARTITION.split(",") if SLURM_PARTITION else None,
+        cpus=args.cpus,
     )
 
 

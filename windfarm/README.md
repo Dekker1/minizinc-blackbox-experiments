@@ -44,8 +44,8 @@ uv run python bench.py windfarm baselines --slurm --timeout 900
 ```
 
 `--instances subset.csv`, `--timeout` and `--seeds` cut a run down for testing.
-`mzn` and `baselines` are separate commands because `mzn_bench.schedule` replaces
-the process with `sbatch`.
+`mzn` and `baselines` are separate commands: each is one run set, submitted as
+an array job of its own.
 
 `gen_data.py` must run again on every machine. The `.dzn` files carry
 *absolute* paths to the shim and the blackbox program, because the annotation's

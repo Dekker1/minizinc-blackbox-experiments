@@ -40,11 +40,26 @@
 # Set JOBS to limit build parallelism. Set CMAKE_GENERATOR (e.g. Ninja) as usual.
 set -euo pipefail
 
-SOFTWARE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "${SOFTWARE}/.." && pwd)"
+# pwd -P: the generated files (blackbox_libs.mzn, fzn-highs, env.sh) name the
+# physical path. A SLURM task rewrites the paths into its local copy of
+# software/install (common/task.py), and one spelling per file is simpler to
+# check than a symlink and its target.
+SOFTWARE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+ROOT="$(cd "${SOFTWARE}/.." && pwd -P)"
 PREFIX="${SOFTWARE}/install"
 BUILD="${SOFTWARE}/build"
 JOBS="${JOBS:-}"
+
+# The run path of the installed binaries and libraries. On Linux it is relative
+# ($ORIGIN, the directory of the file itself), so that a copy of
+# software/install on a node's local disk loads its libraries from the copy,
+# not from shared storage (common/task.py). An absolute DT_RPATH comes before
+# LD_LIBRARY_PATH, so the environment cannot change it later.
+if [[ "$(uname -s)" == Darwin ]]; then
+  INSTALL_RPATH="${PREFIX}/lib"
+else
+  INSTALL_RPATH='$ORIGIN/../lib'
+fi
 
 command -v cmake >/dev/null || { echo "error: cmake is required" >&2; exit 1; }
 
@@ -60,7 +75,7 @@ build() { # build <name> <source dir> [cmake args...]
     -DCMAKE_PREFIX_PATH="${PREFIX}" \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DCMAKE_INSTALL_LIBDIR=lib \
-    -DCMAKE_INSTALL_RPATH="${PREFIX}/lib" \
+    -DCMAKE_INSTALL_RPATH="${INSTALL_RPATH}" \
     "$@"
   cmake --build "${BUILD}/${name}" --config Release --parallel ${JOBS}
   cmake --install "${BUILD}/${name}" --config Release

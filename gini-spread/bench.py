@@ -33,7 +33,9 @@ from datetime import timedelta
 from pathlib import Path
 
 import minizinc
-from mzn_bench import Configuration, schedule
+from mzn_bench import Configuration
+
+from common import bench as harness
 
 ROOT = Path(__file__).resolve().parent
 
@@ -161,12 +163,11 @@ def main() -> None:
     if args.instances:
         args.instances = args.instances.resolve()
 
-    # One run set per configuration, each in its own directory. On SLURM,
-    # mzn-bench submits a run set as one array job, and all four
-    # configurations together (4 x 320 tasks) are over a MaxArraySize of 1001.
-    # mzn-bench's schedule ends by replacing the process with sbatch, so each
-    # configuration gets a process of its own. analysis.py collects the
-    # result files recursively, so it reads the directories together.
+    # One run set per configuration, each in its own directory. On SLURM, a
+    # run set is one array job, and all four configurations together
+    # (4 x 320 tasks) are over a MaxArraySize of 1001. Each configuration gets
+    # a process of its own. analysis.py collects the result files
+    # recursively, so it reads the directories together.
     if len(args.configurations) > 1:
         for name in args.configurations:
             subprocess.run(one_configuration_command(args, name), check=True)
@@ -176,15 +177,22 @@ def main() -> None:
     out = args.out / name
     instances = args.instances or ROOT / "instances" / f"{args.objective}.csv"
     staged = stage_instances(instances, out)
-    schedule(
-        instances=staged,
-        timeout=timedelta(seconds=args.timeout),
-        configurations=configurations(args.objective, [name]),
-        output_dir=out,
+    # common/task.py runs each task, from a copy on the node's local disk
+    # under SLURM (see its docstring).
+    timeout = timedelta(seconds=args.timeout)
+    configs = configurations(args.objective, [name])
+    if not args.slurm:
+        harness.run_local_parallel(staged, configs, out, timeout, jobs=1)
+        return
+    harness.submit(
+        staged,
+        configs,
+        out,
+        timeout,
         job_name=f"gini-spread-{args.objective}-{name}",
         memory=args.memory,
-        nodelist=SLURM_NODELIST.split(",") if (args.slurm and SLURM_NODELIST) else None,
-        partition=SLURM_PARTITION.split(",") if (args.slurm and SLURM_PARTITION) else None,
+        nodelist=SLURM_NODELIST.split(",") if SLURM_NODELIST else None,
+        partition=SLURM_PARTITION.split(",") if SLURM_PARTITION else None,
     )
 
 
