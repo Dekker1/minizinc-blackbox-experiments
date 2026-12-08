@@ -18,6 +18,14 @@ add_compile_options(-Wall -Wextra)
 
 add_library(lp_relax SHARED lp_relax.cpp)
 target_link_libraries(lp_relax PRIVATE highs::highs)
+# Never unload this library, nor libhighs with it. A solver such as Gecode
+# unloads a blackbox library with dlclose once the search ends. On Linux,
+# that also unmaps libhighs, whose code still runs at exit, and the solver
+# crashes with SIGSEGV after it has printed its answer. macOS does not unmap
+# it, so the crash shows only on Linux.
+if(UNIX AND NOT APPLE)
+  target_link_options(lp_relax PRIVATE "LINKER:-z,nodelete")
+endif()
 install(TARGETS lp_relax LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
 
 option(LP_RELAX_TESTS "Build the unit test and its mutants" OFF)
