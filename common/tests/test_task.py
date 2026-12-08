@@ -181,10 +181,10 @@ def test_sbatch_runs_the_task_script_and_keeps_its_output(tmp_path):
     cmd = bench.sbatch_command(
         tmp_path / "i.csv", tmp_path, "j", 4, 2048, timedelta(seconds=60), None, ["fitc"]
     )
-    assert cmd[-3:] == [
-        str(task.Path(task.__file__).resolve()),
-        str(tmp_path / "i.csv"),
-        str(tmp_path),
-    ]
+    # sbatch runs a script from a copy in its spool directory, so the task
+    # script goes through --wrap with its own path.
+    wrap = cmd[-1]
+    assert wrap.startswith("--wrap=exec ")
+    assert wrap.endswith(f"{task.Path(task.__file__).resolve()} {tmp_path / 'i.csv'} {tmp_path}")
     assert f"--output={tmp_path}/task-logs/%a.log" in cmd
     assert "--cpus-per-task=1" in cmd and "--partition=fitc" in cmd

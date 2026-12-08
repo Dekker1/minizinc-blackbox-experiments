@@ -39,8 +39,8 @@ make check                                    # interface + unit checks
 
 uv run python bench.py windfarm mzn                   # MiniZinc, locally
 uv run python bench.py windfarm baselines             # baselines, locally
-uv run python bench.py windfarm mzn --slurm --timeout 900
-uv run python bench.py windfarm baselines --slurm --timeout 900
+uv run python bench.py windfarm mzn --slurm --timeout 300
+uv run python bench.py windfarm baselines --slurm --timeout 300
 ```
 
 `--instances subset.csv`, `--timeout` and `--seeds` cut a run down for testing.

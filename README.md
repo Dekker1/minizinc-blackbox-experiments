@@ -445,8 +445,8 @@ uv run python highs-blackbox/analysis.py --name final-highs --report highs-black
 cd windfarm
 make shim
 uv run python gen_data.py windfarm                          # instances; once per machine
-uv run python bench.py windfarm mzn --slurm --timeout 900
-uv run python bench.py windfarm baselines --slurm --timeout 900
+uv run python bench.py windfarm mzn --slurm --timeout 300
+uv run python bench.py windfarm baselines --slurm --timeout 300
 make analyse                                                # after all jobs finish
 ```
 
@@ -457,7 +457,7 @@ MiniZinc side: several failure modes of the interface are silent.
 
 ```sh
 cd gini-spread
-uv run python bench.py MinDis --slurm       # 4 array jobs, one per configuration: 320 instances, 20 min each
+uv run python bench.py MinDis --slurm       # 4 array jobs, one per configuration: 320 instances, 5 min each
 uv run python bench.py MaxEff --slurm
 uv run python analysis.py                   # after all jobs finish
 ```

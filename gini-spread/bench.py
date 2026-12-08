@@ -150,7 +150,7 @@ def main() -> None:
                    help="instance list (default: instances/<objective>.csv)")
     p.add_argument("--configurations", nargs="+", choices=list(CONFIGURATIONS),
                    default=list(CONFIGURATIONS))
-    p.add_argument("--timeout", type=float, default=1200, help="seconds per run")
+    p.add_argument("--timeout", type=float, default=300, help="seconds per run")
     p.add_argument("--memory", type=int, default=8192, help="MB")
     p.add_argument("--out", type=Path, default=None,
                    help="results directory (default: results/<objective>)")

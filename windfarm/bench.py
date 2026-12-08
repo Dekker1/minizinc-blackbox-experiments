@@ -359,7 +359,7 @@ def main() -> None:
     p.add_argument("--slurm", action="store_true")
     p.add_argument("--instances", type=Path, default=None,
                    help="override instances.csv, e.g. to run a subset")
-    p.add_argument("--timeout", type=float, default=900, help="seconds per run")
+    p.add_argument("--timeout", type=float, default=300, help="seconds per run")
     p.add_argument("--memory", type=int, default=8192, help="MB")
     p.add_argument("--cpus", type=int, default=1)
     p.add_argument("--seeds", type=int, default=BASELINE_SEEDS,

@@ -25,6 +25,7 @@ import csv
 import json
 import math
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -284,7 +285,10 @@ def sbatch_command(
         cmd.append(f"--nodelist={','.join(nodelist)}")
     if partition:
         cmd.append(f"--partition={','.join(partition)}")
-    return [*cmd, str(TASK_SCRIPT), str(staged), str(out_dir)]
+    # --wrap, not the script itself: sbatch runs a copy of a script from its
+    # spool directory, where task.py cannot find the repository.
+    task_cmd = [sys.executable, str(TASK_SCRIPT), str(staged), str(out_dir)]
+    return [*cmd, f"--wrap=exec {shlex.join(task_cmd)}"]
 
 
 def submit(

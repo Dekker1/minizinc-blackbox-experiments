@@ -126,7 +126,7 @@ def test_slurm_submits_every_run_set_from_one_process(tmp_path, monkeypatch):
     cmd, kw = calls[1]
     assert "--job-name=job-b" in cmd and "--array=1-1" in cmd and "--partition=p" in cmd
     assert "--time=4" in cmd  # the 10 s limit plus three minutes, rounded up
-    assert cmd[-1] == str((tmp_path / "b").resolve())
+    assert cmd[-1].endswith(" " + str((tmp_path / "b").resolve()))
     assert json.loads(kw["env"]["MZN_SLURM_CONFIGS"])[0]["name"] == "b"
     assert kw["env"]["MZN_SLURM_TIMEOUT"] == "10000"
 
