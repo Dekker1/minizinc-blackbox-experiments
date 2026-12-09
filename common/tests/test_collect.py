@@ -129,6 +129,31 @@ def test_outcomes_and_side_files(tmp_path):
     assert not table["optimum_conflict"].any()
 
 
+def test_a_task_killed_by_slurms_memory_limit_is_a_memout(tmp_path):
+    """MiniZinc's compilation, outside the wrapper's cap, ran past the SLURM request."""
+    run_dir = make_run_set(
+        tmp_path,
+        {
+            (1, "plain"): {
+                "stats": {
+                    "status": "ERROR",
+                    "time": 417.0,
+                    "error": "MiniZinc stopped with a non-zero exit code",
+                },
+            },
+            (1, "bb"): {"stats": {"status": "ERROR", "time": 3.0}},
+        },
+    )
+    (run_dir / "task-logs").mkdir()
+    (run_dir / "task-logs" / "1.log").write_text(
+        "[2026-12-08T20:38:14.004] error: Detected 1 oom_kill event in StepId=1.batch.\n"
+    )
+    (run_dir / "task-logs" / "2.log").write_text("")
+    runs = by_run(collect.collect(run_dir))
+    assert runs[(1, "plain")].outcome == "memout" and runs[(1, "plain")].memout
+    assert runs[(1, "bb")].outcome == "error"
+
+
 def test_validator_marks_a_run_invalid(tmp_path):
     run_dir = make_run_set(
         tmp_path,

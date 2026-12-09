@@ -29,7 +29,7 @@ instances/dzn/     480 jobshop instances (160 with *_alloc1 are used)
 instances/bounds/  per-instance horizon and bound, written by make_instances.py
 instances/*.csv    the instance lists for MinDis and MaxEff
 bench.py           runs one objective, locally or on SLURM
-analysis.py        summary table and primal-integral figure from the raw results
+analysis.py        summary table and objective figure (primal_all.pgf) from the raw results
 ```
 
 ## Running

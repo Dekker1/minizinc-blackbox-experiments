@@ -3,7 +3,7 @@
 % Build with `make -C report`. The overview table is report/common-overview.tex,
 % with its caption in report/common-caption.tex;
 % the per-experiment tables are each experiment's generated
-% <experiment>/report/data/summary.tex, and print a placeholder until its
+% <experiment>/report/final/summary.tex from the final runs, and print a placeholder until its
 % analysis has run.
 \documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
 \input{preamble}
@@ -112,7 +112,7 @@ memory.
   \centering
   \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \fitwidth{\generated{../transitions/report/data/summary.tex}}
+  \fitwidth{\generated{../transitions/report/final/summary.tex}}
   \caption{Transitions: best plain against best blackbox variant, per
     solver and set. Speed-up and Effort are geometric means of plain over
     blackbox wall time and nodes (\Gecode, \Chuffed) or failures (\Huub,
@@ -171,7 +171,7 @@ models.
   \centering
   \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \fitwidth{\generated{../relu/report/data/summary.tex}}
+  \fitwidth{\generated{../relu/report/final/summary.tex}}
   \caption{ReLU network: best plain against best blackbox variant, per
     solver, at 50\,s. $^\dagger$\,\Chuffed without lazy clause generation. Variants: the
     decompositions \model{dec-max} and \model{dec-qmax} (ReLU as
@@ -230,7 +230,7 @@ one place where a linear relaxation helps: with backward tightening
   \centering
   \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \fitwidth{\generated{../energy/report/data/summary.tex}}
+  \fitwidth{\generated{../energy/report/final/summary.tex}}
   \caption{Fixed energy: best plain against best blackbox variant, per
     solver and family, at 60\,s. Sol.\ is the number proved and Best the number ending on the best
     known objective. A variant is a model and search: \texttt{pos} branches on start
@@ -285,7 +285,7 @@ with \texttt{wdeg} proves two more packings in 78 and 80\,s;
   \centering
   \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \fitwidth{\generated{../packing/report/data/summary.tex}}
+  \fitwidth{\generated{../packing/report/final/summary.tex}}
   \caption{Square packing: best plain against best blackbox variant, per
     solver and family, at 60\,s. $^{\mathrm{f}}$ marks free search; Sol.\
     is the number proved or decided and Best the number ending on the
@@ -342,7 +342,7 @@ it proves the optimum for $N = 8$ in about half the time.
   \centering
   \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \fitwidth{\generated{../dispersion/report/data/summary.tex}}
+  \fitwidth{\generated{../dispersion/report/final/summary.tex}}
   \caption{p-dispersion: per configuration and model, on 50 instances at
     180\,s. Compiling counts runs still in \MiniZinc's compiler at the limit;
     Peak and Max are the median and maximum solver peak memory over
@@ -395,7 +395,7 @@ precision.
   \centering
   \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \fitwidth{\generated{../queueing/report/data/summary.tex}}
+  \fitwidth{\generated{../queueing/report/final/summary.tex}}
   \caption{Queueing control: best plain against best blackbox variant,
     per solver, on 20 instances at 60\,s. Total time counts the time limit for each
     unproved run. Time and Effort are geometric means of plain over
@@ -456,7 +456,7 @@ released.
   \centering
   \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \fitwidth{\generated{../lp-relaxation/report/data/best.tex}}
+  \fitwidth{\generated{../lp-relaxation/report/final/best.tex}}
   \caption{LP relaxation: best plain (A) against best blackbox (B) model,
     per configuration and family, at 15\,s. Ratios are geometric means of A
     over B on the instances both prove; Time includes compilation and Solve

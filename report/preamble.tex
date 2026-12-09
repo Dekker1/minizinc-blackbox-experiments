@@ -26,7 +26,8 @@
 % The repository with each experiment's own report.
 \newcommand{\repository}{\url{https://github.com/Dekker1/minizinc-blackbox-experiments}}
 
-% Input a generated file (a table or figure from <experiment>/report/data/),
+% Input a generated file (a table or figure from <experiment>/report/data/ or
+% <experiment>/report/final/),
 % or print a visible placeholder when the analysis has not been run yet.
 \newcommand{\generated}[1]{%
   \IfFileExists{#1}{\input{#1}}{\fbox{\texttt{\detokenize{#1}} not generated yet}}}

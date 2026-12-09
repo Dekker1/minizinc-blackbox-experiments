@@ -24,7 +24,7 @@ control and the LP relaxation) in three lengths.
 report into `report/build/`. The template checks that the class, the preamble
 and the bibliography work together.
 
-The large version inputs each experiment's `report/data/summary.tex` (`best.tex`
+The large version inputs each experiment's `report/final/summary.tex` (`best.tex`
 for the LP relaxation), written by that experiment's analysis step, and prints a
 placeholder for any that is missing.
 The overview table is transcribed from those summary tables by

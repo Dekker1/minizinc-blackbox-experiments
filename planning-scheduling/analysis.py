@@ -3,6 +3,7 @@
 
     uv run python planning-scheduling/analysis.py --name prelim
     uv run python planning-scheduling/analysis.py --name final --report planning-scheduling/report/data
+    uv run python planning-scheduling/analysis.py --tex planning-scheduling/report/final
 
 Reads only raw results: the run sets under results/<name>/<run set>/,
 through the collector, with validate.py on every solution and the
@@ -17,7 +18,8 @@ Gecode and Chuffed and failures for Huub and CP-SAT.
 Instances are grouped by size: the name without its number, so e35j7m1 to
 e35j7m5 form `e35j7`.
 
-The tables (each as .csv):
+The tables (each as .csv, all but `instances` also as .tex, and those in
+summary.tex):
 
 - `best`: per size and configuration, the best plain model (plain or
   rootcut) against the best blackbox model (lp or lp-rootcut), each chosen
@@ -49,6 +51,9 @@ optimum equals the reference MIP's where there is one, an unsatisfiable
 answer comes only for an instance the reference finds infeasible, no two
 runs prove different answers, and no run fails other than the known
 crashes in bench.KNOWN_CRASHES, which are listed.
+
+`--tex DIR` writes the .tex tables again from the .csv tables in DIR, without
+reading the raw results.
 """
 
 from __future__ import annotations
@@ -399,6 +404,156 @@ def tables(t: pd.DataFrame) -> dict[str, pd.DataFrame]:
     }
 
 
+# --- LaTeX ---------------------------------------------------------------------------
+
+CONFIG_TEX = {
+    "gecode": r"\Gecode",
+    "chuffed": r"\Chuffed",
+    "chuffed-free": r"\Chuffed{} (free)",
+    "huub": r"\Huub",
+    "huub-free": r"\Huub{} (free)",
+    "cpsat": r"\CPSAT",
+    "cpsat-free": r"\CPSAT{} (free)",
+}
+
+
+def _missing(x) -> bool:
+    return x is None or (isinstance(x, float) and math.isnan(x))
+
+
+def _num(x, fmt="{:.2f}") -> str:
+    return "--" if _missing(x) else fmt.format(x)
+
+
+def _big(x) -> str:
+    return "--" if _missing(x) else f"{x:,.0f}".replace(",", r"\,")
+
+
+def _tabular(spec: str, head: str, body: list[str]) -> str:
+    return "\n".join(
+        [rf"\begin{{tabular}}{{@{{}}{spec}@{{}}}}", r"\toprule", head + r" \\", r"\midrule"]
+        + body
+        + [r"\bottomrule", r"\end{tabular}", ""]
+    )
+
+
+def _rows(frame: pd.DataFrame, ncols: int, line) -> list[str]:
+    """One block of rows per instance size, under the size's name."""
+    body, last = [], None
+    for r in frame.itertuples():
+        if r.size != last:
+            if last is not None:
+                body.append(r"\midrule")
+            body.append(rf"\multicolumn{{{ncols}}}{{@{{}}l}}{{\texttt{{{r.size}}}}} \\")
+            last = r.size
+        body.append(line(r) + r" \\")
+    return body
+
+
+def _effort_ratio(r) -> float:
+    """Nodes for Gecode and Chuffed, failures for Huub and CP-SAT."""
+    return r.nodes_ratio if r.configuration.startswith(("gecode", "chuffed")) else r.failures_ratio
+
+
+def compare_tex(frame: pd.DataFrame) -> str:
+    """best and pairs: A against B."""
+
+    def line(r):
+        return (
+            f"{CONFIG_TEX[r.configuration]} & \\texttt{{{r.a}}} & \\texttt{{{r.b}}} & "
+            f"{r.solved_a}/{r.solved_b} of {r.instances} & {r.both} & "
+            f"{_num(r.wall_ratio)} & {_num(r.solve_ratio)} & {_num(_effort_ratio(r), '{:.3g}')} & "
+            f"{r.better_a}/{r.better_b}"
+        )
+
+    head = (
+        r"Solver & A & B & Proved A/B & Both & Time A/B & Solve A/B & Effort A/B & "
+        r"Better A/B"
+    )
+    return _tabular("lllrrrrrr", head, _rows(frame, 9, line) if not frame.empty else [])
+
+
+def ablation_tex(frame: pd.DataFrame) -> str:
+    def line(r):
+        return (
+            f"{CONFIG_TEX[r.configuration]} & \\texttt{{{r.b}}} & "
+            f"{r.solved_a}/{r.solved_b} of {r.instances} & {r.both} & "
+            f"{_num(r.wall_ratio)} & {_num(_effort_ratio(r), '{:.3g}')} & "
+            f"{_num(r.iterations_per_call_a, '{:.1f}')}/{_num(r.iterations_per_call_b, '{:.1f}')} & "
+            f"{_num(r.fixings_per_call_a, '{:.1f}')}/{_num(r.fixings_per_call_b, '{:.1f}')}"
+        )
+
+    head = (
+        r"Solver & B & Proved A/B & Both & Time A/B & Effort A/B & Iterations/call & "
+        r"Fixings/call"
+    )
+    return _tabular("llrrrrrr", head, _rows(frame, 8, line) if not frame.empty else [])
+
+
+def effort_tex(frame: pd.DataFrame) -> str:
+    def line(r):
+        return (
+            f"{CONFIG_TEX[r.configuration]} & \\texttt{{{r.model}}} & {r.solved}/{r.runs} & "
+            f"{r.common} & {_num(r.wall)} & {_num(r.solve)} & {_num(r.flat)} & "
+            f"{_big(r.nodes)} & {_big(r.failures)}"
+        )
+
+    head = (
+        r"Solver & Model & Proved & Common & Time (s) & Solve (s) & Flatten (s) & Nodes & "
+        r"Failures"
+    )
+    return _tabular("llrrrrrrr", head, _rows(frame, 9, line) if not frame.empty else [])
+
+
+def lpcost_tex(frame: pd.DataFrame) -> str:
+    def line(r):
+        return (
+            f"{CONFIG_TEX[r.configuration]} & \\texttt{{{r.model}}} & {_big(r.calls)} & "
+            f"{_num(r.us_per_call, '{:.0f}')} & {_num(r.iterations_per_call, '{:.1f}')} & "
+            f"{_num(r.fixings_per_call, '{:.1f}')} & {_num(r.share_of_solve)}"
+        )
+
+    head = (
+        r"Solver & Model & Calls & \textmu s/call & Iterations/call & Fixings/call & "
+        r"Share of solve"
+    )
+    return _tabular("llrrrrr", head, _rows(frame, 7, line) if not frame.empty else [])
+
+
+TEX = {"best": compare_tex, "pairs": compare_tex, "ablation": ablation_tex,
+       "effort": effort_tex, "lpcost": lpcost_tex}  # fmt: skip
+SUMMARY_HEADINGS = {
+    "best": "Best plain (A) against best blackbox (B) per solver",
+    "pairs": "Like-for-like pairs",
+    "ablation": "The \\texttt{lp} blackbox (A) against its ablations (B)",
+    "effort": "Times, nodes and failures on the common instances",
+    "lpcost": "Per-call cost of the blackbox",
+}
+
+
+def write_tex(frames: dict[str, pd.DataFrame], out: Path) -> None:
+    """Each table in TEX as <name>.tex, and the ones with rows in summary.tex."""
+    parts = []
+    for name, to_tex in TEX.items():
+        frame = frames[name]
+        tex = to_tex(frame)
+        (out / f"{name}.tex").write_text(tex)
+        if not frame.empty:
+            parts.append(f"\\paragraph{{{SUMMARY_HEADINGS[name]}.}}\n\n\\smallskip\n{tex}")
+    (out / "summary.tex").write_text("\n\\medskip\n".join(parts))
+
+
+def read_tables(out: Path) -> dict[str, pd.DataFrame]:
+    """The .csv tables that write_report wrote to out."""
+    frames = {}
+    for name in TEX:
+        try:
+            frames[name] = pd.read_csv(out / f"{name}.csv")
+        except pd.errors.EmptyDataError:  # an empty table is written as an empty file
+            frames[name] = pd.DataFrame()
+    return frames
+
+
 RUN_COLUMNS = [
     "problem", "size", "configuration", "model_key", "run_set", "status", "outcome",
     "objective", "time_s", "flat_time_s", "solve_time_s", "nodes", "failures", "lp_calls",
@@ -408,8 +563,10 @@ RUN_COLUMNS = [
 
 def write_report(t: pd.DataFrame, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    for name, frame in tables(t).items():
+    frames = tables(t)
+    for name, frame in frames.items():
         frame.to_csv(out / f"{name}.csv", index=False)
+    write_tex(frames, out)
     t[RUN_COLUMNS].sort_values(["problem", "configuration", "model_key"]).to_csv(
         out / "runs.csv", index=False
     )
@@ -419,12 +576,17 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument(
-        "--name", action="append", required=True, help="a run under results/ (repeatable)"
-    )
+    p.add_argument("--name", action="append", help="a run under results/ (repeatable)")
     p.add_argument("--reference", type=Path, default=reference.OUT, help="reference.py's answers")
-    p.add_argument("--report", type=Path, help="write the CSV tables here")
+    p.add_argument("--report", type=Path, help="write the CSV and LaTeX tables here")
+    p.add_argument("--tex", type=Path, help="write the LaTeX tables from the CSV tables here")
     args = p.parse_args()
+    if args.tex:
+        write_tex(read_tables(args.tex), args.tex)
+        print(f"wrote the LaTeX tables in {args.tex}")
+        return
+    if not args.name:
+        p.error("--name is required, unless --tex is given")
 
     ref = reference.load(args.reference)
     t = load(args.name, reference.optima(args.reference))

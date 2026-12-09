@@ -28,7 +28,10 @@ The table's columns:
   after it), memout, error, invalid, or missing
 - effort: nodes or failures, whichever common.solvers.EFFORT_STATISTIC names
   for the solver; nodes and failures as reported
-- peak_rss_mb (from the wrapper's wait4), memout, returncode, stderr_tail
+- peak_rss_mb (from the wrapper's wait4), memout, returncode, stderr_tail.
+  memout is also set when SLURM's memory limit killed the task (its task log
+  reports an oom_kill), such as when MiniZinc's compilation, which the
+  wrapper's cap does not cover, grew past the SLURM request
 - valid, invalid_reason: from the experiment's validator, run on every solution
 - optimum_conflict: True when two configurations claim different optima for
   the same instance, which means one of them is wrong
@@ -41,14 +44,15 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
-from ruamel.yaml import YAML
+import yaml
 
-from common.bench import RUN_RECORD
+from common.bench import RUN_RECORD, TASK_LOGS
 from common.solvers import EFFORT_STATISTIC
 
 # A validator gets the instance's row (problem, model, data_file) and one
@@ -61,12 +65,26 @@ StderrParser = Callable[[str], dict]
 
 PROVED = {"OPTIMAL_SOLUTION", "UNSATISFIABLE", "ALL_SOLUTIONS"}
 
-_yaml = YAML(typ="safe")
+
+# PyYAML's C parser: on a 27 MB solution file it takes 12 s, ruamel's safe
+# parser 98 s. PyYAML follows YAML 1.1, where a float needs a dot, so it reads
+# a statistic such as `solveTime: 2e-05` as a string. The loader adds YAML
+# 1.2's float rule, and then reads mzn-bench's files as ruamel does.
+class _Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    pass
+
+
+_Loader.add_implicit_resolver(
+    "tag:yaml.org,2002:float",
+    re.compile(r"^[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[eE][-+]?[0-9]+$"),
+    list("-+0123456789."),
+)
+_LOADER = _Loader
 
 
 def _load_yaml(path: Path):
     try:
-        return _yaml.load(path.read_text())
+        return yaml.load(path.read_text(), Loader=_LOADER)
     except Exception as err:  # noqa: BLE001  (any parse error: a task killed mid-write)
         return {"_unreadable": f"{path.name}: {err}"}
 
@@ -182,9 +200,11 @@ def collect(
                     f"{run_dir}: task {task} side file is for {s['configuration']}, "
                     f"but run.json maps it to {name}"
                 )
+            log = run_dir / TASK_LOGS / f"{task}.log"
+            oom_killed = log.exists() and "oom_kill" in log.read_text(errors="replace")
             out |= {
                 "peak_rss_mb": s["peak_rss_bytes"] / 2**20 if s else None,
-                "memout": bool(s and s["memout"]),
+                "memout": bool(s and s["memout"]) or oom_killed,
                 "returncode": s["returncode"] if s else None,
                 "stderr_tail": s["stderr_tail"] if s else None,
             }
@@ -204,12 +224,12 @@ def collect(
             out["solved_within_limit"] = bool(
                 proved and time_s is not None and time_s <= limit_s and not reasons
             )
-            if stats is None and not err_path.exists():
-                outcome = "missing"
-            elif reasons:
+            if reasons:
                 outcome = "invalid"
             elif out["memout"]:
                 outcome = "memout"
+            elif stats is None and not err_path.exists():
+                outcome = "missing"
             elif status == "ERROR" or err_path.exists() or "_unreadable" in (stats or {}):
                 outcome = "error"
             elif out["solved_within_limit"]:
