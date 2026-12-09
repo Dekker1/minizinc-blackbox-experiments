@@ -4,7 +4,8 @@
   missing parameter or a broken blackbox annotation before a cluster run does
 - the C++ value blackboxes compute the same numbers as the decompositions
 - Chuffed loads every blackbox library and solves with it, and the MiniZinc
-  bounds propagators agree with the value blackboxes once X is fixed
+  bounds propagators agree with the value blackboxes once X is fixed, and fix v
+  there
 """
 
 from __future__ import annotations
@@ -73,8 +74,8 @@ def test_value_blackboxes_match_decompositions(xs):
     assert call_value_blackbox("gini_val", xs + [10000]) == gini
 
 
-def solve_with(predicate: str, xs: list[int], tmp_path: Path) -> int:
-    """Fix X, minimise v under `predicate`, and return v. Runs fzn-chuffed, so the
+def solve_with(predicate: str, xs: list[int], tmp_path: Path, goal: str = "minimize") -> int:
+    """Fix X, minimise (or maximise) v under `predicate`, and return v. Runs fzn-chuffed, so the
     library goes through the solver's own dlopen, as in a real run."""
     model = tmp_path / "probe.mzn"
     n = len(xs)
@@ -90,7 +91,7 @@ def solve_with(predicate: str, xs: list[int], tmp_path: Path) -> int:
         f"array[1..{n}] of var 0..20: X = {xs};\n"
         "var 0..1000000: v;\n"
         f"constraint {call};\n"
-        "solve minimize v;\n"
+        f"solve {goal} v;\n"
         'output ["\\(v)"];\n'
     )
     result = subprocess.run(
@@ -108,6 +109,15 @@ def test_chuffed_loads_blackboxes(measure, xs, tmp_path):
     bounds = solve_with(f"{measure}_BB", xs, tmp_path)
     value = solve_with(f"{measure}_BB_val", xs, tmp_path)
     assert bounds == value
+
+
+@pytest.mark.parametrize("measure", ["spread", "gini"])
+@pytest.mark.parametrize("xs", [[1, 5, 9, 2], [4, 4, 4]])
+def test_bounds_blackbox_fixes_v_once_x_is_fixed(measure, xs, tmp_path):
+    # A lower bound alone lets v take any larger value, which maximising shows.
+    assert solve_with(f"{measure}_BB", xs, tmp_path, "maximize") == solve_with(
+        f"{measure}_BB_val", xs, tmp_path
+    )
 
 
 def test_each_configuration_is_its_own_run_set(monkeypatch, tmp_path):

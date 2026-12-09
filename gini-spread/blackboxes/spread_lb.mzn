@@ -40,8 +40,8 @@ function int: spread_lb(array[int] of tuple(int, int): X, tuple(int, int): M, in
 
 % Entry point for mzn_bounds_propagator.cpp. `x` holds the current bounds of
 % the propagator's variables, two entries (lb, ub) each, for X ++ [S, v] where
-% S = sum(X). Returns the new bounds in the same layout: only the lower bound of
-% v changes. The scale is fixed at 1; blackbox_impl.mzn asserts the model uses it.
+% S = sum(X). Returns the new bounds in the same layout: the lower bound of v
+% rises, and once X is fixed both bounds of v are its value. The scale is fixed at 1; blackbox_impl.mzn asserts the model uses it.
 function tuple(array[int] of int, array[int] of float): main(
   array[int] of int: x,
   array[int] of float: y
@@ -49,5 +49,13 @@ function tuple(array[int] of int, array[int] of float): main(
   int: n = length(x) div 2;                         % |X| + 2
   array[int] of tuple(int, int): X = [(x[2*i - 1], x[2*i]) | i in 1..n - 2];
   tuple(int, int): M = (x[2*n - 3], x[2*n - 2]);
-  int: lb = spread_lb(X, M, 1);
-} in (x[1..2*n - 2] ++ [max(x[2*n - 1], lb), x[2*n]], []);
+  bool: fixed = forall(i in index_set(X))(X[i].1 = X[i].2);
+  int: k = n - 2;                                   % |X|
+  int: t = sum(i in index_set(X))(X[i].1);
+  % Once X is fixed, v is fixed to the value spread_val computes. A lower bound
+  % alone leaves v free above it, and free search then finds "solutions" whose
+  % v is far above the real Spread.
+  int: lb = if fixed then sum(i in index_set(X))((k * X[i].1 - t) * (k * X[i].1 - t)) div (k * k * k)
+            else spread_lb(X, M, 1) endif;
+  int: ub = if fixed then lb else x[2*n] endif;
+} in (x[1..2*n - 2] ++ [max(x[2*n - 1], lb), min(x[2*n], ub)], []);
