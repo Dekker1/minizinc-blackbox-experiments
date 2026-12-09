@@ -1,0 +1,18 @@
+\begin{tabular}{llr lrr lrr rrr}
+\toprule
+ & & & \multicolumn{3}{c}{Best plain} & \multicolumn{3}{c}{Best blackbox} & \multicolumn{3}{c}{Both solved} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}
+Solver & Family & $n$ & Variant & Sol. & Best & Variant & Sol. & Best & $n$ & Speed-up & Effort \\
+\midrule
+Gecode & squares & 6 & \texttt{so-split} & 5 & 5 & \texttt{so-split-strip} & 6 & 6 & 5 & 1.7 & 2.3 \\
+ & rectangles & 14 & \texttt{so-split} & 11 & 11 & \texttt{so-split-strip} & 14 & 14 & 11 & 3.5 & 4.4 \\
+ & partridge & 3 & \texttt{cheb-shell} & 0 & 0 & \texttt{bb-chebyshev} & 0 & 0 & 0 & -- & -- \\
+Chuffed & squares & 5 & \texttt{so-split}$^{\mathrm{f}}$ & 5 & 5 & \texttt{so-split-strip} & 5 & 5 & 5 & 1.4 & 1.3 \\
+ & rectangles & 8 & \texttt{so-split}$^{\mathrm{f}}$ & 8 & 8 & \texttt{so-split-strip}$^{\mathrm{f}}$ & 8 & 8 & 8 & 1.1 & 1.1 \\
+ & partridge & 3 & \texttt{so-split} & 1 & 3 & \texttt{so-split-strip} & 1 & 3 & 1 & 0.9 & 0.9 \\
+Huub & squares & 5 & \texttt{so-split}$^{\mathrm{f}}$ & 5 & 5 & \texttt{so-split-strip}$^{\mathrm{f}}$ & 5 & 5 & 5 & 0.6 & 0.5 \\
+ & rectangles & 8 & \texttt{so-split}$^{\mathrm{f}}$ & 8 & 8 & \texttt{so-split-strip}$^{\mathrm{f}}$ & 8 & 8 & 8 & 0.8 & 0.7 \\
+CP-SAT & squares & 5 & \texttt{so-split} & 4 & 4 & \texttt{so-split-strip} & 4 & 4 & 4 & 0.9 & 1.1 \\
+ & rectangles & 8 & \texttt{so-split}$^{\mathrm{f}}$ & 7 & 7 & \texttt{so-split-strip}$^{\mathrm{f}}$ & 7 & 7 & 7 & 1.6 & 1.4 \\
+\bottomrule
+\end{tabular}

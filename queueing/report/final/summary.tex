@@ -1,0 +1,12 @@
+\begin{tabular}{@{}lllrrrrrr@{}}
+\toprule
+ & & & \multicolumn{2}{c}{Proved} & \multicolumn{2}{c}{Total time (s)} & \multicolumn{2}{c}{Plain/blackbox} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
+Solver & Plain & Blackbox & Plain & Bb & Plain & Bb & Time & Effort \\
+\midrule
+\Gecode & \texttt{flow} & \texttt{bb} & 17/50 & 37/50 & 10{,}070 & 4{,}035 & 4.6 & 729 \\
+\Chuffed & \texttt{table} & \texttt{bb} (free) & 15/50 & 50/50 & 10{,}724 & 30 & 11.0 & 0.71 \\
+\Huub & \texttt{table} & \texttt{bb} (free) & 15/50 & 50/50 & 10{,}708 & 34 & 7.3 & 0.54 \\
+\CPSAT & \texttt{table} (free) & \texttt{bb-dense} (free) & 14/50 & 50/50 & 11{,}149 & 36 & 6.7 & 0.95 \\
+\bottomrule
+\end{tabular}

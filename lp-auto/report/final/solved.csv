@@ -1,0 +1,16 @@
+group,setting,instances,plain,rootcut,hand,auto,autoadapt,matched,relax,relaxadapt,handcut
+mknap,gecode,4,,4,4,,4.0,4,,,4.0
+mknap,chuffed-free,4,,4,4,,4.0,4,,,4.0
+mknap,huub-free,4,,4,4,,4.0,4,,,4.0
+cb,gecode,3,,1,1,,1.0,1,,,1.0
+cb,chuffed-free,3,,1,1,,1.0,1,,,1.0
+cb,huub-free,3,,0,1,,1.0,1,,,1.0
+gap,gecode,3,,1,1,,1.0,1,,,1.0
+gap,chuffed-free,3,,1,3,,1.0,3,,,3.0
+gap,huub-free,3,,2,3,,2.0,3,,,3.0
+gapad,gecode,2,,1,1,,1.0,1,,,1.0
+gapad,chuffed-free,2,,1,1,,1.0,1,,,1.0
+gapad,huub-free,2,,1,1,,1.0,1,,,1.0
+ps,gecode,6,,0,0,,,0,,0.0,
+ps,chuffed-free,6,,5,5,,,5,,5.0,
+ps,huub-free,6,,5,5,,,5,,5.0,

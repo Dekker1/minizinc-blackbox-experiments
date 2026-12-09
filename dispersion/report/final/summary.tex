@@ -1,0 +1,21 @@
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+Solver & Model & Solution & Memout & Compiling & Peak (MB) & Max (MB) & Gap & PI \\
+\midrule
+\Gecode & \texttt{tuple} & 16/50 & 0 & 14 & 337 & 1{,}983 & 1.00 & 1.00 \\
+ & \texttt{native} & 50/50 & 0 & 0 & 22 & 233 & 0.00 & 0.06 \\
+ & \texttt{bbpair} & 32/50 & 0 & 18 & 378 & 2{,}113 & 0.12 & 0.41 \\
+\addlinespace
+\Chuffed & \texttt{tuple} & 2/50 & 34 & 14 & 10{,}007 & 10{,}102 & 1.00 & 1.00 \\
+ & \texttt{bbpair} & 31/50 & 0 & 18 & 622 & 1{,}573 & 0.10 & 0.49 \\
+\addlinespace
+\Chuffed{} (free) & \texttt{tuple} & 2/50 & 34 & 14 & 10{,}009 & 10{,}074 & 1.00 & 1.00 \\
+ & \texttt{bbpair} & 30/50 & 0 & 18 & 417 & 1{,}270 & 0.03 & 0.52 \\
+\addlinespace
+\Huub{} (free) & \texttt{tuple} & 0/50 & 36 & 14 & 10{,}009 & 10{,}107 & 1.00 & 1.00 \\
+ & \texttt{bbpair} & 32/50 & 0 & 18 & 390 & 2{,}191 & 0.03 & 0.53 \\
+\addlinespace
+\CPSAT & \texttt{tuple} & 0/50 & 34 & 14 & 10{,}027 & 10{,}070 & 1.00 & 1.00 \\
+ & \texttt{bbpair} & 26/50 & 0 & 18 & 1{,}262 & 5{,}064 & 0.86 & 0.99 \\
+\bottomrule
+\end{tabular}

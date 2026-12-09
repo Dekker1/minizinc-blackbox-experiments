@@ -1,0 +1,15 @@
+\begin{tabular}{@{}lllrrrrrr@{}}
+\toprule
+ & & & \multicolumn{3}{c}{Proved} & \multicolumn{3}{c}{A/Bb} \\
+\cmidrule(lr){4-6}\cmidrule(l){7-9}
+Solver & A & Bb & A & Bb & Both & Time & Nodes & Failures \\
+\midrule
+\Gecode & \texttt{flow} & \texttt{bb} & 17/50 & 37/50 & 17 & 4.6 & 729 & 1{,}333 \\
+\Chuffed & \texttt{table} & \texttt{bb} & 15/50 & 37/50 & 15 & 10.8 & 0.71 & 0.59 \\
+\Chuffed & \texttt{table} (free) & \texttt{bb} (free) & 15/50 & 50/50 & 15 & 10.8 & 0.71 & 0.59 \\
+\Huub & \texttt{table} & \texttt{bb} & 15/50 & 37/50 & 15 & 7.7 & -- & 0.54 \\
+\Huub & \texttt{table} (free) & \texttt{bb} (free) & 15/50 & 50/50 & 15 & 7.6 & -- & 0.54 \\
+\CPSAT & \texttt{table} & \texttt{bb} & 13/50 & 44/50 & 13 & 5.5 & 35.4 & 0.75 \\
+\CPSAT & \texttt{table} (free) & \texttt{bb} (free) & 14/50 & 50/50 & 14 & 6.8 & 15.1 & 0.95 \\
+\bottomrule
+\end{tabular}

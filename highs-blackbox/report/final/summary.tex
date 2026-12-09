@@ -1,0 +1,18 @@
+\begin{tabular}{lrr lrr lrr rrr}
+\toprule
+ & & & \multicolumn{3}{c}{Best plain} & \multicolumn{3}{c}{Best blackbox} & \multicolumn{3}{c}{Both solved} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}
+Experiment & $n$ & Limit & Variant & Sol. & Best & Variant & Sol. & Best & $n$ & Speed-up & Nodes \\
+\midrule
+Transitions (ari15) & 2 & 300\,s & \texttt{pwl} & 1 & 2 & \texttt{bb-pwl} & 0 & 1 & 0 & -- & -- \\
+Transitions (ari18r) & 5 & 300\,s & \texttt{pwl} & 0 & 0 & \texttt{bb-pwl} & 0 & 5 & 0 & -- & -- \\
+Transitions (sine) & 3 & 300\,s & \texttt{pwl} & 0 & 0 & \texttt{bb-sine} & 0 & 2 & 0 & -- & -- \\
+ReLU & 10 & 300\,s & \texttt{dec-bigm} & 6 & 8 & \texttt{bb-linear-back} & 4 & 9 & 3 & 5.40 & 0.36 \\
+Energy & 12 & 300\,s & \texttt{table} & 0 & 3 & \texttt{table-bb} & 2 & 6 & 0 & -- & -- \\
+Packing & 15 & 300\,s & \texttt{so-interval} & 9 & 9 & \texttt{bb-colmajor} & 10 & 9 & 9 & 1.24 & 1.27 \\
+p-dispersion & 8 & 300\,s & \texttt{tuple} & 0 & 0 & \texttt{bb} & 0 & 4 & 0 & -- & -- \\
+Queueing & 8 & 300\,s & \texttt{table} & 8 & 8 & \texttt{bb} & 8 & 8 & 8 & 12.45 & 0.49 \\
+LP relaxation & 4 & 300\,s & \texttt{plain} & 3 & 4 & \texttt{lp-noroot} & 3 & 4 & 3 & 0.14 & 0.78 \\
+Planning & 6 & 300\,s & \texttt{plain} & 2 & 5 & \texttt{lp} & 1 & 3 & 1 & 1.46 & 2.21 \\
+\bottomrule
+\end{tabular}

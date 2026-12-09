@@ -1,0 +1,3 @@
+model,configuration,runs,memout,with_solution,peak_mb
+tuple,gecode,50,0,16,337.37890625
+bbpair,gecode,50,0,32,377.59375

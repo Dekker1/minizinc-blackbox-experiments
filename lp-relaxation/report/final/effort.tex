@@ -1,0 +1,69 @@
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Solver & Model & Solved & Common & Time (s) & Nodes & Failures \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{OR-Library knapsack}} \\
+\Gecode & \texttt{rootcut} & 17/17 & 17 & 0.65 & 550 & 241 \\
+\Gecode & \texttt{lp} & 17/17 & 17 & 0.78 & 181 & 76 \\
+\Chuffed & \texttt{rootcut} & 17/17 & 17 & 0.68 & 412 & 207 \\
+\Chuffed & \texttt{lp} & 17/17 & 17 & 0.76 & 168 & 62 \\
+\Chuffed{} (free) & \texttt{rootcut} & 17/17 & 17 & 0.63 & 288 & 135 \\
+\Chuffed{} (free) & \texttt{lp} & 17/17 & 17 & 0.71 & 134 & 42 \\
+\Huub & \texttt{rootcut} & 17/17 & 17 & 0.78 & -- & 225 \\
+\Huub & \texttt{lp} & 17/17 & 17 & 0.78 & -- & 70 \\
+\Huub{} (free) & \texttt{rootcut} & 17/17 & 17 & 0.70 & -- & 167 \\
+\Huub{} (free) & \texttt{lp} & 17/17 & 17 & 0.76 & -- & 63 \\
+\CPSAT & \texttt{rootcut} & 17/17 & 17 & 0.75 & 525 & 47 \\
+\CPSAT & \texttt{lp-noroot} & 17/17 & 17 & 0.88 & 536 & 31 \\
+\CPSAT{} (free) & \texttt{rootcut} & 17/17 & 17 & 0.79 & 257 & 15 \\
+\CPSAT{} (free) & \texttt{lp-noroot} & 17/17 & 17 & 1.03 & 278 & 13 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Chu and Beasley knapsack}} \\
+\Gecode & \texttt{rootcut} & 4/27 & 4 & 10.12 & 3\,233\,100 & 1\,616\,534 \\
+\Gecode & \texttt{lp} & 6/27 & 4 & 7.13 & 29\,461 & 14\,717 \\
+\Chuffed & \texttt{rootcut} & 3/27 & 3 & 16.13 & 596\,524 & 587\,105 \\
+\Chuffed & \texttt{lp} & 7/27 & 3 & 4.03 & 9\,837 & 9\,145 \\
+\Chuffed{} (free) & \texttt{rootcut} & 3/27 & 3 & 12.65 & 363\,473 & 326\,933 \\
+\Chuffed{} (free) & \texttt{lp} & 5/27 & 3 & 3.81 & 11\,884 & 10\,199 \\
+\Huub & \texttt{rootcut} & 2/27 & 2 & 54.62 & -- & 294\,099 \\
+\Huub & \texttt{lp} & 6/27 & 2 & 2.59 & -- & 3\,709 \\
+\Huub{} (free) & \texttt{rootcut} & 2/27 & 2 & 33.08 & -- & 103\,564 \\
+\Huub{} (free) & \texttt{lp} & 4/27 & 2 & 3.17 & -- & 6\,035 \\
+\CPSAT & \texttt{rootcut} & 10/27 & 6 & 11.27 & 73\,606 & 35\,516 \\
+\CPSAT & \texttt{lp-noroot} & 6/27 & 6 & 24.43 & 61\,003 & 34\,617 \\
+\CPSAT{} (free) & \texttt{rootcut} & 6/27 & 4 & 6.79 & 29\,228 & 7\,807 \\
+\CPSAT{} (free) & \texttt{lp-noroot} & 4/27 & 4 & 15.96 & 14\,205 & 4\,919 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{OR-Library GAP}} \\
+\Gecode & \texttt{rootcut} & 9/12 & 9 & 5.46 & 171\,714 & 85\,488 \\
+\Gecode & \texttt{lp} & 10/12 & 9 & 5.50 & 5\,857 & 2\,884 \\
+\Chuffed & \texttt{rootcut} & 9/12 & 9 & 5.88 & 47\,623 & 40\,188 \\
+\Chuffed & \texttt{lp} & 10/12 & 9 & 5.48 & 4\,009 & 3\,165 \\
+\Chuffed{} (free) & \texttt{rootcut} & 9/12 & 9 & 2.15 & 8\,163 & 6\,046 \\
+\Chuffed{} (free) & \texttt{lp} & 12/12 & 9 & 3.80 & 2\,129 & 1\,435 \\
+\Huub & \texttt{rootcut} & 8/12 & 8 & 6.65 & -- & 38\,578 \\
+\Huub & \texttt{lp} & 9/12 & 8 & 4.95 & -- & 2\,733 \\
+\Huub{} (free) & \texttt{rootcut} & 11/12 & 11 & 8.53 & -- & 33\,246 \\
+\Huub{} (free) & \texttt{lp} & 12/12 & 11 & 7.52 & -- & 3\,669 \\
+\CPSAT & \texttt{rootcut} & 11/12 & 10 & 4.07 & 25\,274 & 1\,789 \\
+\CPSAT & \texttt{lp} & 10/12 & 10 & 11.27 & 24\,593 & 1\,478 \\
+\CPSAT{} (free) & \texttt{rootcut} & 12/12 & 12 & 1.40 & 6\,697 & 70 \\
+\CPSAT{} (free) & \texttt{lp} & 12/12 & 12 & 6.01 & 5\,477 & 99 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{GAP A to D}} \\
+\Gecode & \texttt{rootcut} & 3/12 & 3 & 0.65 & 162 & 31 \\
+\Gecode & \texttt{lp} & 4/12 & 3 & 20.35 & 134 & 17 \\
+\Chuffed & \texttt{rootcut} & 4/12 & 4 & 2.62 & 1\,369 & 48 \\
+\Chuffed & \texttt{lp} & 4/12 & 4 & 26.51 & 459 & 14 \\
+\Chuffed{} (free) & \texttt{rootcut} & 4/12 & 4 & 2.49 & 1\,269 & 43 \\
+\Chuffed{} (free) & \texttt{lp} & 7/12 & 4 & 28.60 & 548 & 17 \\
+\Huub & \texttt{rootcut} & 3/12 & 3 & 1.00 & -- & 29 \\
+\Huub & \texttt{lp} & 3/12 & 3 & 23.27 & -- & 13 \\
+\Huub{} (free) & \texttt{rootcut} & 3/12 & 3 & 1.08 & -- & 29 \\
+\Huub{} (free) & \texttt{lp} & 6/12 & 3 & 24.65 & -- & 13 \\
+\CPSAT & \texttt{rootcut} & 4/12 & 4 & 3.26 & 16\,696 & 89 \\
+\CPSAT & \texttt{lp} & 4/12 & 4 & 49.84 & 19\,591 & 44 \\
+\CPSAT{} (free) & \texttt{rootcut} & 9/12 & 8 & 6.52 & 15\,532 & 105 \\
+\CPSAT{} (free) & \texttt{lp} & 8/12 & 8 & 46.40 & 12\,079 & 43 \\
+\bottomrule
+\end{tabular}

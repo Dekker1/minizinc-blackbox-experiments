@@ -1,0 +1,188 @@
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Solver & Model & Calls & \textmu s/call & Iterations/call & Fixings/call & Share of solve \\
+\midrule
+\multicolumn{7}{@{}l}{\texttt{c24j3}} \\
+\Gecode & \texttt{lp} & 1\,951\,269 & 71 & 1.5 & 0.0 & 0.46 \\
+\Gecode & \texttt{lp-bound} & 1\,710\,066 & 71 & 1.3 & 0.0 & 0.41 \\
+\Gecode & \texttt{lp-cold} & 2\,075\,340 & 63 & 2.1 & 0.0 & 0.43 \\
+\Chuffed & \texttt{lp} & 31\,183 & 95 & 4.6 & 0.7 & 0.22 \\
+\Chuffed & \texttt{lp-bound} & 81\,659 & 93 & 5.2 & 0.0 & 0.39 \\
+\Chuffed & \texttt{lp-cold} & 31\,432 & 80 & 7.1 & 0.7 & 0.19 \\
+\Chuffed{} (free) & \texttt{lp} & 28\,362 & 95 & 5.4 & 0.9 & 0.54 \\
+\Chuffed{} (free) & \texttt{lp-bound} & 49\,231 & 94 & 4.7 & 0.0 & 0.54 \\
+\Chuffed{} (free) & \texttt{lp-cold} & 32\,622 & 101 & 13.0 & 1.0 & 0.49 \\
+\Huub & \texttt{lp} & 8\,900 & 100 & 4.8 & 1.4 & 0.12 \\
+\Huub & \texttt{lp-bound} & 29\,144 & 93 & 5.6 & 0.0 & 0.28 \\
+\Huub & \texttt{lp-cold} & 8\,708 & 101 & 11.0 & 1.3 & 0.12 \\
+\Huub{} (free) & \texttt{lp} & 20\,738 & 90 & 3.5 & 1.2 & 0.44 \\
+\Huub{} (free) & \texttt{lp-bound} & 32\,546 & 90 & 4.1 & 0.0 & 0.52 \\
+\Huub{} (free) & \texttt{lp-cold} & 19\,421 & 118 & 16.5 & 1.0 & 0.55 \\
+\CPSAT & \texttt{lp} & 820 & 61 & 1.8 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-bound} & 820 & 60 & 1.8 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-cold} & 820 & 161 & 30.9 & 0.0 & 0.00 \\
+\CPSAT{} (free) & \texttt{lp} & 1\,235\,928 & 93 & 3.1 & 1.2 & 0.39 \\
+\CPSAT{} (free) & \texttt{lp-bound} & 1\,415\,613 & 92 & 3.2 & 0.0 & 0.44 \\
+\CPSAT{} (free) & \texttt{lp-cold} & 1\,161\,737 & 115 & 14.1 & 1.2 & 0.45 \\
+\midrule
+\multicolumn{7}{@{}l}{\texttt{de24j3}} \\
+\Gecode & \texttt{lp} & 1\,939\,908 & 121 & 2.0 & 1.0 & 0.79 \\
+\Gecode & \texttt{lp-bound} & 2\,072\,928 & 121 & 2.1 & 0.0 & 0.84 \\
+\Gecode & \texttt{lp-cold} & 2\,300\,712 & 97 & 3.0 & 1.0 & 0.74 \\
+\Chuffed & \texttt{lp} & 971 & 147 & 3.5 & 0.5 & 0.56 \\
+\Chuffed & \texttt{lp-bound} & 1\,391 & 148 & 4.0 & 0.0 & 0.64 \\
+\Chuffed & \texttt{lp-cold} & 971 & 111 & 5.4 & 0.5 & 0.49 \\
+\Chuffed{} (free) & \texttt{lp} & 1\,273 & 139 & 2.8 & 0.7 & 0.58 \\
+\Chuffed{} (free) & \texttt{lp-bound} & 3\,402 & 138 & 2.8 & 0.0 & 0.73 \\
+\Chuffed{} (free) & \texttt{lp-cold} & 1\,374 & 128 & 9.7 & 1.0 & 0.57 \\
+\Huub & \texttt{lp} & 413 & 154 & 3.4 & 1.1 & 0.42 \\
+\Huub & \texttt{lp-bound} & 732 & 153 & 4.2 & 0.0 & 0.54 \\
+\Huub & \texttt{lp-cold} & 413 & 137 & 8.7 & 1.1 & 0.39 \\
+\Huub{} (free) & \texttt{lp} & 1\,153 & 138 & 2.8 & 1.0 & 0.49 \\
+\Huub{} (free) & \texttt{lp-bound} & 1\,666 & 145 & 3.6 & 0.0 & 0.61 \\
+\Huub{} (free) & \texttt{lp-cold} & 1\,262 & 144 & 11.8 & 1.3 & 0.51 \\
+\CPSAT & \texttt{lp} & 1\,491 & 142 & 1.8 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-bound} & 1\,491 & 145 & 1.8 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-cold} & 1\,491 & 145 & 13.9 & 0.0 & 0.00 \\
+\CPSAT{} (free) & \texttt{lp} & 4\,707 & 114 & 1.6 & 1.1 & 0.51 \\
+\CPSAT{} (free) & \texttt{lp-bound} & 6\,354 & 118 & 1.8 & 0.0 & 0.61 \\
+\CPSAT{} (free) & \texttt{lp-cold} & 4\,984 & 153 & 17.6 & 1.2 & 0.60 \\
+\midrule
+\multicolumn{7}{@{}l}{\texttt{df26j3}} \\
+\Gecode & \texttt{lp} & 734\,388 & 269 & 1.0 & 1.0 & 0.66 \\
+\Gecode & \texttt{lp-bound} & 1\,031\,639 & 258 & 2.0 & 0.0 & 0.89 \\
+\Gecode & \texttt{lp-cold} & 933\,973 & 185 & 2.0 & 1.0 & 0.58 \\
+\Chuffed & \texttt{lp} & 484 & 284 & 2.4 & 0.7 & 0.70 \\
+\Chuffed & \texttt{lp-bound} & 762 & 295 & 3.2 & 0.0 & 0.78 \\
+\Chuffed & \texttt{lp-cold} & 484 & 213 & 7.5 & 0.7 & 0.64 \\
+\Chuffed{} (free) & \texttt{lp} & 587 & 284 & 2.1 & 1.1 & 0.63 \\
+\Chuffed{} (free) & \texttt{lp-bound} & 1\,393 & 283 & 2.5 & 0.0 & 0.83 \\
+\Chuffed{} (free) & \texttt{lp-cold} & 707 & 223 & 9.2 & 1.3 & 0.59 \\
+\Huub & \texttt{lp} & 340 & 296 & 2.4 & 0.6 & 0.58 \\
+\Huub & \texttt{lp-bound} & 595 & 297 & 3.2 & 0.0 & 0.68 \\
+\Huub & \texttt{lp-cold} & 340 & 228 & 8.3 & 0.6 & 0.52 \\
+\Huub{} (free) & \texttt{lp} & 565 & 285 & 2.3 & 0.5 & 0.66 \\
+\Huub{} (free) & \texttt{lp-bound} & 722 & 291 & 3.0 & 0.0 & 0.70 \\
+\Huub{} (free) & \texttt{lp-cold} & 565 & 230 & 10.3 & 0.5 & 0.62 \\
+\CPSAT & \texttt{lp} & 3\,440 & 283 & 1.8 & 0.6 & 0.26 \\
+\CPSAT & \texttt{lp-bound} & 3\,655 & 276 & 1.9 & 0.0 & 0.27 \\
+\CPSAT & \texttt{lp-cold} & 3\,440 & 257 & 16.9 & 0.6 & 0.24 \\
+\CPSAT{} (free) & \texttt{lp} & 4\,070 & 270 & 1.7 & 0.8 & 0.68 \\
+\CPSAT{} (free) & \texttt{lp-bound} & 5\,944 & 273 & 2.2 & 0.0 & 0.75 \\
+\CPSAT{} (free) & \texttt{lp-cold} & 4\,074 & 265 & 19.8 & 0.8 & 0.68 \\
+\midrule
+\multicolumn{7}{@{}l}{\texttt{e30j6}} \\
+\Gecode & \texttt{lp} & 1\,972\,619 & 117 & 3.1 & 3.1 & 0.77 \\
+\Gecode & \texttt{lp-bound} & 2\,049\,500 & 111 & 2.7 & 0.0 & 0.76 \\
+\Gecode & \texttt{lp-cold} & 2\,196\,735 & 103 & 5.4 & 3.2 & 0.76 \\
+\Chuffed & \texttt{lp} & 1\,313 & 126 & 4.0 & 1.5 & 0.51 \\
+\Chuffed & \texttt{lp-bound} & 4\,005 & 132 & 5.0 & 0.0 & 0.73 \\
+\Chuffed & \texttt{lp-cold} & 1\,313 & 120 & 9.5 & 1.5 & 0.50 \\
+\Chuffed{} (free) & \texttt{lp} & 1\,621 & 125 & 3.6 & 1.9 & 0.65 \\
+\Chuffed{} (free) & \texttt{lp-bound} & 13\,443 & 125 & 3.3 & 0.0 & 0.84 \\
+\Chuffed{} (free) & \texttt{lp-cold} & 2\,250 & 133 & 13.2 & 3.0 & 0.67 \\
+\Huub & \texttt{lp} & 564 & 132 & 3.4 & 3.3 & 0.31 \\
+\Huub & \texttt{lp-bound} & 3\,256 & 136 & 5.2 & 0.0 & 0.64 \\
+\Huub & \texttt{lp-cold} & 564 & 141 & 13.4 & 3.2 & 0.33 \\
+\Huub{} (free) & \texttt{lp} & 2\,023 & 113 & 2.5 & 1.3 & 0.51 \\
+\Huub{} (free) & \texttt{lp-bound} & 6\,043 & 122 & 3.6 & 0.0 & 0.69 \\
+\Huub{} (free) & \texttt{lp-cold} & 2\,423 & 146 & 17.4 & 1.8 & 0.59 \\
+\CPSAT & \texttt{lp} & 2\,195 & 83 & 1.0 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-bound} & 2\,195 & 82 & 1.0 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-cold} & 2\,195 & 176 & 33.8 & 0.0 & 0.00 \\
+\CPSAT{} (free) & \texttt{lp} & 24\,883 & 114 & 2.5 & 2.7 & 0.52 \\
+\CPSAT{} (free) & \texttt{lp-bound} & 156\,031 & 113 & 2.4 & 0.0 & 0.60 \\
+\CPSAT{} (free) & \texttt{lp-cold} & 21\,213 & 163 & 24.0 & 2.1 & 0.56 \\
+\midrule
+\multicolumn{7}{@{}l}{\texttt{e35j7}} \\
+\Gecode & \texttt{lp} & 7\,629\,562 & 147 & 4.5 & 2.1 & 0.75 \\
+\Gecode & \texttt{lp-bound} & 7\,358\,682 & 149 & 4.8 & 0.0 & 0.73 \\
+\Gecode & \texttt{lp-cold} & 9\,172\,419 & 117 & 3.4 & 2.1 & 0.72 \\
+\Chuffed & \texttt{lp} & 292\,541 & 202 & 8.2 & 7.4 & 0.74 \\
+\Chuffed & \texttt{lp-bound} & 1\,618\,954 & 216 & 11.0 & 0.0 & 0.86 \\
+\Chuffed & \texttt{lp-cold} & 285\,864 & 213 & 22.8 & 7.3 & 0.75 \\
+\Chuffed{} (free) & \texttt{lp} & 533\,238 & 188 & 5.5 & 7.8 & 0.71 \\
+\Chuffed{} (free) & \texttt{lp-bound} & 3\,026\,090 & 187 & 6.8 & 0.0 & 0.85 \\
+\Chuffed{} (free) & \texttt{lp-cold} & 574\,302 & 221 & 25.3 & 8.4 & 0.73 \\
+\Huub & \texttt{lp} & 281\,314 & 214 & 8.4 & 7.8 & 0.52 \\
+\Huub & \texttt{lp-bound} & 1\,487\,190 & 216 & 11.0 & 0.0 & 0.78 \\
+\Huub & \texttt{lp-cold} & 276\,707 & 229 & 24.2 & 7.6 & 0.54 \\
+\Huub{} (free) & \texttt{lp} & 352\,479 & 182 & 5.2 & 8.7 & 0.48 \\
+\Huub{} (free) & \texttt{lp-bound} & 4\,298\,395 & 181 & 5.9 & 0.0 & 0.75 \\
+\Huub{} (free) & \texttt{lp-cold} & 413\,493 & 222 & 25.6 & 7.9 & 0.52 \\
+\CPSAT & \texttt{lp} & 19\,824 & 129 & 2.5 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-bound} & 19\,824 & 124 & 2.5 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-cold} & 19\,842 & 263 & 37.0 & 0.0 & 0.00 \\
+\CPSAT{} (free) & \texttt{lp} & 3\,158\,400 & 173 & 5.6 & 4.8 & 0.57 \\
+\CPSAT{} (free) & \texttt{lp-bound} & 4\,652\,250 & 168 & 5.6 & 0.0 & 0.76 \\
+\CPSAT{} (free) & \texttt{lp-cold} & 2\,679\,499 & 230 & 29.0 & 5.1 & 0.63 \\
+\midrule
+\multicolumn{7}{@{}l}{\texttt{e40j8}} \\
+\Gecode & \texttt{lp} & 6\,441\,595 & 176 & 5.3 & 1.7 & 0.77 \\
+\Gecode & \texttt{lp-bound} & 6\,700\,459 & 176 & 5.3 & 0.0 & 0.79 \\
+\Gecode & \texttt{lp-cold} & 7\,751\,977 & 138 & 3.2 & 1.7 & 0.72 \\
+\Chuffed & \texttt{lp} & 2\,466\,846 & 274 & 12.3 & 8.1 & 0.75 \\
+\Chuffed & \texttt{lp-bound} & 2\,962\,692 & 277 & 15.7 & 0.0 & 0.87 \\
+\Chuffed & \texttt{lp-cold} & 2\,801\,460 & 236 & 22.4 & 8.2 & 0.74 \\
+\Chuffed{} (free) & \texttt{lp} & 2\,590\,244 & 245 & 8.2 & 10.8 & 0.69 \\
+\Chuffed{} (free) & \texttt{lp-bound} & 4\,601\,264 & 233 & 8.6 & 0.0 & 0.86 \\
+\Chuffed{} (free) & \texttt{lp-cold} & 2\,443\,192 & 278 & 30.2 & 10.5 & 0.73 \\
+\Huub & \texttt{lp} & 1\,587\,096 & 284 & 13.1 & 7.4 & 0.50 \\
+\Huub & \texttt{lp-bound} & 2\,709\,223 & 275 & 15.6 & 0.0 & 0.79 \\
+\Huub & \texttt{lp-cold} & 1\,727\,802 & 241 & 21.6 & 7.2 & 0.46 \\
+\Huub{} (free) & \texttt{lp} & 1\,406\,390 & 248 & 7.8 & 8.5 & 0.46 \\
+\Huub{} (free) & \texttt{lp-bound} & 4\,029\,257 & 231 & 8.9 & 0.0 & 0.74 \\
+\Huub{} (free) & \texttt{lp-cold} & 1\,531\,109 & 280 & 30.4 & 8.8 & 0.46 \\
+\CPSAT & \texttt{lp} & 22\,026 & 145 & 2.1 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-bound} & 22\,026 & 141 & 2.1 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-cold} & 22\,026 & 371 & 50.9 & 0.0 & 0.01 \\
+\CPSAT{} (free) & \texttt{lp} & 3\,224\,825 & 221 & 7.0 & 5.0 & 0.59 \\
+\CPSAT{} (free) & \texttt{lp-bound} & 4\,755\,072 & 212 & 7.1 & 0.0 & 0.79 \\
+\CPSAT{} (free) & \texttt{lp-cold} & 2\,853\,019 & 273 & 32.0 & 4.9 & 0.64 \\
+\midrule
+\multicolumn{7}{@{}l}{\texttt{e45j9}} \\
+\Gecode & \texttt{lp} & 4\,738\,729 & 224 & 6.9 & 1.4 & 0.72 \\
+\Gecode & \texttt{lp-bound} & 5\,313\,940 & 218 & 6.9 & 0.0 & 0.77 \\
+\Gecode & \texttt{lp-cold} & 5\,837\,309 & 162 & 3.2 & 1.3 & 0.64 \\
+\Chuffed & \texttt{lp} & 2\,752\,227 & 312 & 13.0 & 10.1 & 0.74 \\
+\Chuffed & \texttt{lp-bound} & 4\,200\,265 & 312 & 16.0 & 0.0 & 0.87 \\
+\Chuffed & \texttt{lp-cold} & 2\,964\,831 & 282 & 26.8 & 9.9 & 0.74 \\
+\Chuffed{} (free) & \texttt{lp} & 3\,722\,626 & 280 & 8.3 & 10.8 & 0.71 \\
+\Chuffed{} (free) & \texttt{lp-bound} & 4\,531\,719 & 290 & 10.2 & 0.0 & 0.88 \\
+\Chuffed{} (free) & \texttt{lp-cold} & 3\,301\,402 & 326 & 31.4 & 10.6 & 0.73 \\
+\Huub & \texttt{lp} & 1\,721\,346 & 326 & 13.3 & 10.3 & 0.45 \\
+\Huub & \texttt{lp-bound} & 3\,618\,263 & 321 & 16.1 & 0.0 & 0.77 \\
+\Huub & \texttt{lp-cold} & 1\,349\,848 & 306 & 27.3 & 9.8 & 0.43 \\
+\Huub{} (free) & \texttt{lp} & 2\,328\,607 & 282 & 7.4 & 8.1 & 0.45 \\
+\Huub{} (free) & \texttt{lp-bound} & 4\,057\,424 & 270 & 10.1 & 0.0 & 0.73 \\
+\Huub{} (free) & \texttt{lp-cold} & 2\,253\,423 & 297 & 28.0 & 7.3 & 0.45 \\
+\CPSAT & \texttt{lp} & 36\,694 & 175 & 2.6 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-bound} & 36\,694 & 180 & 2.6 & 0.0 & 0.00 \\
+\CPSAT & \texttt{lp-cold} & 36\,690 & 508 & 58.3 & 0.0 & 0.01 \\
+\CPSAT{} (free) & \texttt{lp} & 3\,451\,341 & 252 & 7.6 & 5.6 & 0.60 \\
+\CPSAT{} (free) & \texttt{lp-bound} & 4\,601\,755 & 252 & 7.7 & 0.0 & 0.78 \\
+\CPSAT{} (free) & \texttt{lp-cold} & 2\,769\,326 & 346 & 38.9 & 5.2 & 0.65 \\
+\midrule
+\multicolumn{7}{@{}l}{\texttt{e50j10}} \\
+\Gecode & \texttt{lp} & 748\,364 & 266 & 6.5 & 0.7 & 0.68 \\
+\Gecode & \texttt{lp-bound} & 863\,154 & 263 & 6.8 & 0.0 & 0.76 \\
+\Gecode & \texttt{lp-cold} & 913\,428 & 193 & 2.0 & 0.7 & 0.60 \\
+\Chuffed & \texttt{lp} & 538\,634 & 404 & 20.9 & 12.5 & 0.74 \\
+\Chuffed & \texttt{lp-bound} & 617\,085 & 424 & 22.3 & 0.0 & 0.87 \\
+\Chuffed & \texttt{lp-cold} & 604\,788 & 341 & 28.4 & 12.0 & 0.71 \\
+\Chuffed{} (free) & \texttt{lp} & 549\,569 & 373 & 13.1 & 15.0 & 0.70 \\
+\Chuffed{} (free) & \texttt{lp-bound} & 700\,217 & 375 & 12.8 & 0.0 & 0.88 \\
+\Chuffed{} (free) & \texttt{lp-cold} & 542\,670 & 378 & 34.6 & 13.8 & 0.70 \\
+\Huub & \texttt{lp} & 294\,864 & 437 & 21.7 & 12.6 & 0.44 \\
+\Huub & \texttt{lp-bound} & 578\,941 & 403 & 22.2 & 0.0 & 0.78 \\
+\Huub & \texttt{lp-cold} & 301\,009 & 349 & 28.7 & 12.2 & 0.36 \\
+\Huub{} (free) & \texttt{lp} & 329\,418 & 346 & 9.2 & 11.3 & 0.39 \\
+\Huub{} (free) & \texttt{lp-bound} & 701\,032 & 307 & 10.0 & 0.0 & 0.72 \\
+\Huub{} (free) & \texttt{lp-cold} & 333\,240 & 361 & 33.6 & 9.6 & 0.41 \\
+\CPSAT & \texttt{lp-bound} & 7\,221 & 210 & 3.6 & 0.0 & 0.01 \\
+\CPSAT & \texttt{lp-cold} & 7\,221 & 485 & 62.4 & 0.0 & 0.01 \\
+\CPSAT{} (free) & \texttt{lp} & 627\,997 & 282 & 8.1 & 4.6 & 0.61 \\
+\CPSAT{} (free) & \texttt{lp-bound} & 784\,849 & 298 & 10.0 & 0.0 & 0.79 \\
+\CPSAT{} (free) & \texttt{lp-cold} & 489\,311 & 375 & 43.7 & 5.9 & 0.63 \\
+\bottomrule
+\end{tabular}

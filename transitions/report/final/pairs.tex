@@ -1,0 +1,31 @@
+\begin{tabular}{ll rrr rr rr}
+\toprule
+ & & \multicolumn{3}{c}{Solved} & \multicolumn{2}{c}{vs \texttt{table}} & \multicolumn{2}{c}{vs \texttt{pwl}} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Set & Configuration & \texttt{table} & \texttt{pwl} & bb & $n$ & Speed-up & $n$ & Speed-up \\
+\midrule
+IGP-18 & gecode-fixed & 3 & -- & 9 & 3 & 8.4 & -- & -- \\
+ & chuffed-fixed & 2 & -- & 9 & 2 & 6.5 & -- & -- \\
+ & chuffed-free & 0 & -- & 5 & 0 & -- & -- & -- \\
+ & huub-fixed & -- & 0 & 9 & -- & -- & 0 & -- \\
+ & huub-free & -- & 0 & 9 & -- & -- & 0 & -- \\
+ & cpsat-fixed & -- & 0 & 6 & -- & -- & 0 & -- \\
+ & cpsat-free & -- & 0 & 3 & -- & -- & 0 & -- \\
+\midrule
+IGP-15 & gecode-fixed & -- & 6 & 6 & -- & -- & 6 & 0.9 \\
+ & chuffed-fixed & -- & 6 & 6 & -- & -- & 6 & 1.2 \\
+ & chuffed-free & -- & 6 & 6 & -- & -- & 6 & 1.2 \\
+ & huub-fixed & -- & 6 & 6 & -- & -- & 6 & 1.0 \\
+ & huub-free & -- & 6 & 6 & -- & -- & 6 & 0.9 \\
+ & cpsat-fixed & -- & 6 & 6 & -- & -- & 6 & 0.4 \\
+ & cpsat-free & -- & 6 & 6 & -- & -- & 6 & 0.6 \\
+\midrule
+Sine & gecode-fixed & 2 & -- & 3 & 2 & 2.3 & -- & -- \\
+ & chuffed-fixed & 1 & -- & 1 & 1 & 3.3 & -- & -- \\
+ & chuffed-free & 1 & -- & 2 & 1 & 2.1 & -- & -- \\
+ & huub-fixed & 1 & -- & 3 & 1 & 11.3 & -- & -- \\
+ & huub-free & 1 & -- & 3 & 1 & 32.3 & -- & -- \\
+ & cpsat-fixed & 1 & -- & 1 & 1 & 7.0 & -- & -- \\
+ & cpsat-free & 0 & -- & 1 & 0 & -- & -- & -- \\
+\bottomrule
+\end{tabular}

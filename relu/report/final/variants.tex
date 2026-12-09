@@ -1,0 +1,28 @@
+\begin{tabular}{ll l rrrr rrr}
+\toprule
+ & & & & & & & \multicolumn{3}{c}{vs best plain} \\
+\cmidrule(lr){8-10}
+Solver & Search & Model & Sol. & Best & PAR2 & Rate & $n$ & Speed-up & Effort \\
+\midrule
+Gecode & step & \texttt{dec-max} & 10 & 13 & 232 & 28.2 & \multicolumn{3}{c}{baseline} \\
+ &  & \texttt{value} & 14 & 14 & 71 & 317.8 & 10 & 4.4 & 0.5 \\
+\midrule
+Chuffed & step & \texttt{dec-qmax}$^\dagger$ & 8 & 10 & 301 & 6.3 & \multicolumn{3}{c}{baseline} \\
+ &  & \texttt{value} & 14 & 15 & 47 & 24.5 & 8 & 18.4 & 14.0 \\
+\midrule
+Chuffed & free & \texttt{dec-qmax}$^\dagger$ & 3 & 8 & 487 & 6.0 & \multicolumn{3}{c}{baseline} \\
+ &  & \texttt{bb-interval} & 14 & 15 & 55 & 19.2 & 3 & 18.6 & 26.4 \\
+\midrule
+Huub & step & \texttt{dec-qmax} & 5 & 9 & 431 & 0.1 & \multicolumn{3}{c}{baseline} \\
+ &  & \texttt{value} & 14 & 14 & 70 & 10.7 & 5 & 72.4 & 1.5 \\
+\midrule
+Huub & free & \texttt{dec-qmax} & 3 & 6 & 497 & 0.1 & \multicolumn{3}{c}{baseline} \\
+ &  & \texttt{value} & 14 & 15 & 53 & 19.6 & 3 & 91.0 & 1.4 \\
+\midrule
+CP-SAT & step & \texttt{dec-bigm} & 7 & 11 & 359 & 0.3 & \multicolumn{3}{c}{baseline} \\
+ &  & \texttt{bb-interval} & 12 & 14 & 140 & 40.9 & 7 & 15.6 & 0.2 \\
+\midrule
+CP-SAT & free & \texttt{dec-bigm} & 4 & 10 & 462 & 0.0 & \multicolumn{3}{c}{baseline} \\
+ &  & \texttt{bb-linear-back} & 8 & 15 & 283 & 0.7 & 4 & 10.1 & 0.3 \\
+\bottomrule
+\end{tabular}

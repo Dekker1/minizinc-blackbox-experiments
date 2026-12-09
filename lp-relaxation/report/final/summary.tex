@@ -1,0 +1,206 @@
+\paragraph{Best plain (A) against best blackbox (B) per solver.}
+
+\smallskip
+\begin{tabular}{@{}lllrrrrrr@{}}
+\toprule
+Solver & A & B & Solved A/B & Both & Time A/B & Solve A/B & Effort A/B & A faster \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{OR-Library knapsack}} \\
+\Gecode & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 0.83 & 0.51 & 3.04 & 16/17 \\
+\Chuffed & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 0.89 & 0.68 & 2.45 & 16/17 \\
+\Chuffed{} (free) & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 0.89 & 0.63 & 2.14 & 15/17 \\
+\Huub & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 1.00 & 1.06 & 3.19 & 14/17 \\
+\Huub{} (free) & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 0.92 & 0.90 & 2.67 & 15/17 \\
+\CPSAT & \texttt{rootcut} & \texttt{lp-noroot} & 17/17 of 17 & 17 & 0.85 & 0.52 & 1.49 & 17/17 \\
+\CPSAT{} (free) & \texttt{rootcut} & \texttt{lp-noroot} & 17/17 of 17 & 17 & 0.76 & 0.39 & 1.12 & 16/17 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{Chu and Beasley knapsack}} \\
+\Gecode & \texttt{rootcut} & \texttt{lp} & 4/6 of 27 & 4 & 1.42 & 1.73 & 110 & 2/4 \\
+\Chuffed & \texttt{rootcut} & \texttt{lp} & 3/7 of 27 & 3 & 4.00 & 6.60 & 60.6 & 0/3 \\
+\Chuffed{} (free) & \texttt{rootcut} & \texttt{lp} & 3/5 of 27 & 3 & 3.32 & 4.87 & 30.6 & 0/3 \\
+\Huub & \texttt{rootcut} & \texttt{lp} & 2/6 of 27 & 2 & 21.09 & 39.39 & 79.3 & 0/2 \\
+\Huub{} (free) & \texttt{rootcut} & \texttt{lp} & 2/4 of 27 & 2 & 10.43 & 16.85 & 17.2 & 0/2 \\
+\CPSAT & \texttt{rootcut} & \texttt{lp-noroot} & 10/6 of 27 & 6 & 0.46 & 0.41 & 1.03 & 6/6 \\
+\CPSAT{} (free) & \texttt{rootcut} & \texttt{lp-noroot} & 6/4 of 27 & 4 & 0.43 & 0.40 & 1.59 & 4/4 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{OR-Library GAP}} \\
+\Gecode & \texttt{rootcut} & \texttt{lp} & 9/10 of 12 & 9 & 0.99 & 1.33 & 29.3 & 5/9 \\
+\Chuffed & \texttt{rootcut} & \texttt{lp} & 9/10 of 12 & 9 & 1.07 & 1.50 & 11.9 & 5/9 \\
+\Chuffed{} (free) & \texttt{rootcut} & \texttt{lp} & 9/12 of 12 & 9 & 0.57 & 0.60 & 3.83 & 8/9 \\
+\Huub & \texttt{rootcut} & \texttt{lp} & 8/9 of 12 & 8 & 1.34 & 1.86 & 14.1 & 3/8 \\
+\Huub{} (free) & \texttt{rootcut} & \texttt{lp} & 11/12 of 12 & 11 & 1.13 & 1.47 & 9.06 & 5/11 \\
+\CPSAT & \texttt{rootcut} & \texttt{lp} & 11/10 of 12 & 10 & 0.36 & 0.33 & 1.21 & 10/10 \\
+\CPSAT{} (free) & \texttt{rootcut} & \texttt{lp} & 12/12 of 12 & 12 & 0.23 & 0.22 & 0.709 & 12/12 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{GAP A to D}} \\
+\Gecode & \texttt{rootcut} & \texttt{lp} & 3/4 of 12 & 3 & 0.03 & 0.38 & 1.21 & 3/3 \\
+\Chuffed & \texttt{rootcut} & \texttt{lp} & 4/4 of 12 & 4 & 0.10 & 0.62 & 2.98 & 3/4 \\
+\Chuffed{} (free) & \texttt{rootcut} & \texttt{lp} & 4/7 of 12 & 4 & 0.09 & 0.62 & 2.32 & 3/4 \\
+\Huub & \texttt{rootcut} & \texttt{lp} & 3/3 of 12 & 3 & 0.04 & 0.24 & 2.2 & 3/3 \\
+\Huub{} (free) & \texttt{rootcut} & \texttt{lp} & 3/6 of 12 & 3 & 0.04 & 0.25 & 2.2 & 3/3 \\
+\CPSAT & \texttt{rootcut} & \texttt{lp} & 4/4 of 12 & 4 & 0.07 & 0.11 & 2.04 & 4/4 \\
+\CPSAT{} (free) & \texttt{rootcut} & \texttt{lp} & 9/8 of 12 & 8 & 0.14 & 0.22 & 2.42 & 7/8 \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\paragraph{Like-for-like pairs.}
+
+\smallskip
+\begin{tabular}{@{}lllrrrrrr@{}}
+\toprule
+Solver & A & B & Solved A/B & Both & Time A/B & Solve A/B & Effort A/B & A faster \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{OR-Library knapsack}} \\
+\Gecode & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 0.83 & 0.51 & 3.04 & 16/17 \\
+\Chuffed & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 0.89 & 0.68 & 2.45 & 16/17 \\
+\Chuffed{} (free) & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 0.89 & 0.63 & 2.14 & 15/17 \\
+\Huub & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 1.00 & 1.06 & 3.19 & 14/17 \\
+\Huub{} (free) & \texttt{rootcut} & \texttt{lp} & 17/17 of 17 & 17 & 0.92 & 0.90 & 2.67 & 15/17 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{Chu and Beasley knapsack}} \\
+\Gecode & \texttt{rootcut} & \texttt{lp} & 4/6 of 27 & 4 & 1.42 & 1.73 & 110 & 2/4 \\
+\Chuffed & \texttt{rootcut} & \texttt{lp} & 3/7 of 27 & 3 & 4.00 & 6.60 & 60.6 & 0/3 \\
+\Chuffed{} (free) & \texttt{rootcut} & \texttt{lp} & 3/5 of 27 & 3 & 3.32 & 4.87 & 30.6 & 0/3 \\
+\Huub & \texttt{rootcut} & \texttt{lp} & 2/6 of 27 & 2 & 21.09 & 39.39 & 79.3 & 0/2 \\
+\Huub{} (free) & \texttt{rootcut} & \texttt{lp} & 2/4 of 27 & 2 & 10.43 & 16.85 & 17.2 & 0/2 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{OR-Library GAP}} \\
+\Gecode & \texttt{rootcut} & \texttt{lp} & 9/10 of 12 & 9 & 0.99 & 1.33 & 29.3 & 5/9 \\
+\Chuffed & \texttt{rootcut} & \texttt{lp} & 9/10 of 12 & 9 & 1.07 & 1.50 & 11.9 & 5/9 \\
+\Chuffed{} (free) & \texttt{rootcut} & \texttt{lp} & 9/12 of 12 & 9 & 0.57 & 0.60 & 3.83 & 8/9 \\
+\Huub & \texttt{rootcut} & \texttt{lp} & 8/9 of 12 & 8 & 1.34 & 1.86 & 14.1 & 3/8 \\
+\Huub{} (free) & \texttt{rootcut} & \texttt{lp} & 11/12 of 12 & 11 & 1.13 & 1.47 & 9.06 & 5/11 \\
+\CPSAT & \texttt{rootcut} & \texttt{lp} & 11/10 of 12 & 10 & 0.36 & 0.33 & 1.21 & 10/10 \\
+\CPSAT{} (free) & \texttt{rootcut} & \texttt{lp} & 12/12 of 12 & 12 & 0.23 & 0.22 & 0.709 & 12/12 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{GAP A to D}} \\
+\Gecode & \texttt{rootcut} & \texttt{lp} & 3/4 of 12 & 3 & 0.03 & 0.38 & 1.21 & 3/3 \\
+\Chuffed & \texttt{rootcut} & \texttt{lp} & 4/4 of 12 & 4 & 0.10 & 0.62 & 2.98 & 3/4 \\
+\Chuffed{} (free) & \texttt{rootcut} & \texttt{lp} & 4/7 of 12 & 4 & 0.09 & 0.62 & 2.32 & 3/4 \\
+\Huub & \texttt{rootcut} & \texttt{lp} & 3/3 of 12 & 3 & 0.04 & 0.24 & 2.2 & 3/3 \\
+\Huub{} (free) & \texttt{rootcut} & \texttt{lp} & 3/6 of 12 & 3 & 0.04 & 0.25 & 2.2 & 3/3 \\
+\CPSAT & \texttt{rootcut} & \texttt{lp} & 4/4 of 12 & 4 & 0.07 & 0.11 & 2.04 & 4/4 \\
+\CPSAT{} (free) & \texttt{rootcut} & \texttt{lp} & 9/8 of 12 & 8 & 0.14 & 0.22 & 2.42 & 7/8 \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\paragraph{Nodes and failures with times, on the common instances.}
+
+\smallskip
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Solver & Model & Solved & Common & Time (s) & Nodes & Failures \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{OR-Library knapsack}} \\
+\Gecode & \texttt{rootcut} & 17/17 & 17 & 0.65 & 550 & 241 \\
+\Gecode & \texttt{lp} & 17/17 & 17 & 0.78 & 181 & 76 \\
+\Chuffed & \texttt{rootcut} & 17/17 & 17 & 0.68 & 412 & 207 \\
+\Chuffed & \texttt{lp} & 17/17 & 17 & 0.76 & 168 & 62 \\
+\Chuffed{} (free) & \texttt{rootcut} & 17/17 & 17 & 0.63 & 288 & 135 \\
+\Chuffed{} (free) & \texttt{lp} & 17/17 & 17 & 0.71 & 134 & 42 \\
+\Huub & \texttt{rootcut} & 17/17 & 17 & 0.78 & -- & 225 \\
+\Huub & \texttt{lp} & 17/17 & 17 & 0.78 & -- & 70 \\
+\Huub{} (free) & \texttt{rootcut} & 17/17 & 17 & 0.70 & -- & 167 \\
+\Huub{} (free) & \texttt{lp} & 17/17 & 17 & 0.76 & -- & 63 \\
+\CPSAT & \texttt{rootcut} & 17/17 & 17 & 0.75 & 525 & 47 \\
+\CPSAT & \texttt{lp-noroot} & 17/17 & 17 & 0.88 & 536 & 31 \\
+\CPSAT{} (free) & \texttt{rootcut} & 17/17 & 17 & 0.79 & 257 & 15 \\
+\CPSAT{} (free) & \texttt{lp-noroot} & 17/17 & 17 & 1.03 & 278 & 13 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Chu and Beasley knapsack}} \\
+\Gecode & \texttt{rootcut} & 4/27 & 4 & 10.12 & 3\,233\,100 & 1\,616\,534 \\
+\Gecode & \texttt{lp} & 6/27 & 4 & 7.13 & 29\,461 & 14\,717 \\
+\Chuffed & \texttt{rootcut} & 3/27 & 3 & 16.13 & 596\,524 & 587\,105 \\
+\Chuffed & \texttt{lp} & 7/27 & 3 & 4.03 & 9\,837 & 9\,145 \\
+\Chuffed{} (free) & \texttt{rootcut} & 3/27 & 3 & 12.65 & 363\,473 & 326\,933 \\
+\Chuffed{} (free) & \texttt{lp} & 5/27 & 3 & 3.81 & 11\,884 & 10\,199 \\
+\Huub & \texttt{rootcut} & 2/27 & 2 & 54.62 & -- & 294\,099 \\
+\Huub & \texttt{lp} & 6/27 & 2 & 2.59 & -- & 3\,709 \\
+\Huub{} (free) & \texttt{rootcut} & 2/27 & 2 & 33.08 & -- & 103\,564 \\
+\Huub{} (free) & \texttt{lp} & 4/27 & 2 & 3.17 & -- & 6\,035 \\
+\CPSAT & \texttt{rootcut} & 10/27 & 6 & 11.27 & 73\,606 & 35\,516 \\
+\CPSAT & \texttt{lp-noroot} & 6/27 & 6 & 24.43 & 61\,003 & 34\,617 \\
+\CPSAT{} (free) & \texttt{rootcut} & 6/27 & 4 & 6.79 & 29\,228 & 7\,807 \\
+\CPSAT{} (free) & \texttt{lp-noroot} & 4/27 & 4 & 15.96 & 14\,205 & 4\,919 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{OR-Library GAP}} \\
+\Gecode & \texttt{rootcut} & 9/12 & 9 & 5.46 & 171\,714 & 85\,488 \\
+\Gecode & \texttt{lp} & 10/12 & 9 & 5.50 & 5\,857 & 2\,884 \\
+\Chuffed & \texttt{rootcut} & 9/12 & 9 & 5.88 & 47\,623 & 40\,188 \\
+\Chuffed & \texttt{lp} & 10/12 & 9 & 5.48 & 4\,009 & 3\,165 \\
+\Chuffed{} (free) & \texttt{rootcut} & 9/12 & 9 & 2.15 & 8\,163 & 6\,046 \\
+\Chuffed{} (free) & \texttt{lp} & 12/12 & 9 & 3.80 & 2\,129 & 1\,435 \\
+\Huub & \texttt{rootcut} & 8/12 & 8 & 6.65 & -- & 38\,578 \\
+\Huub & \texttt{lp} & 9/12 & 8 & 4.95 & -- & 2\,733 \\
+\Huub{} (free) & \texttt{rootcut} & 11/12 & 11 & 8.53 & -- & 33\,246 \\
+\Huub{} (free) & \texttt{lp} & 12/12 & 11 & 7.52 & -- & 3\,669 \\
+\CPSAT & \texttt{rootcut} & 11/12 & 10 & 4.07 & 25\,274 & 1\,789 \\
+\CPSAT & \texttt{lp} & 10/12 & 10 & 11.27 & 24\,593 & 1\,478 \\
+\CPSAT{} (free) & \texttt{rootcut} & 12/12 & 12 & 1.40 & 6\,697 & 70 \\
+\CPSAT{} (free) & \texttt{lp} & 12/12 & 12 & 6.01 & 5\,477 & 99 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{GAP A to D}} \\
+\Gecode & \texttt{rootcut} & 3/12 & 3 & 0.65 & 162 & 31 \\
+\Gecode & \texttt{lp} & 4/12 & 3 & 20.35 & 134 & 17 \\
+\Chuffed & \texttt{rootcut} & 4/12 & 4 & 2.62 & 1\,369 & 48 \\
+\Chuffed & \texttt{lp} & 4/12 & 4 & 26.51 & 459 & 14 \\
+\Chuffed{} (free) & \texttt{rootcut} & 4/12 & 4 & 2.49 & 1\,269 & 43 \\
+\Chuffed{} (free) & \texttt{lp} & 7/12 & 4 & 28.60 & 548 & 17 \\
+\Huub & \texttt{rootcut} & 3/12 & 3 & 1.00 & -- & 29 \\
+\Huub & \texttt{lp} & 3/12 & 3 & 23.27 & -- & 13 \\
+\Huub{} (free) & \texttt{rootcut} & 3/12 & 3 & 1.08 & -- & 29 \\
+\Huub{} (free) & \texttt{lp} & 6/12 & 3 & 24.65 & -- & 13 \\
+\CPSAT & \texttt{rootcut} & 4/12 & 4 & 3.26 & 16\,696 & 89 \\
+\CPSAT & \texttt{lp} & 4/12 & 4 & 49.84 & 19\,591 & 44 \\
+\CPSAT{} (free) & \texttt{rootcut} & 9/12 & 8 & 6.52 & 15\,532 & 105 \\
+\CPSAT{} (free) & \texttt{lp} & 8/12 & 8 & 46.40 & 12\,079 & 43 \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\paragraph{Per-call cost of the blackbox.}
+
+\smallskip
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Solver & Model & Calls & \textmu s/call & Iterations/call & Fixings/call & Share of solve \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{OR-Library knapsack}} \\
+\Gecode & \texttt{lp} & 27\,608 & 72 & 3.1 & 0.8 & 0.77 \\
+\Chuffed & \texttt{lp} & 22\,896 & 65 & 3.0 & 0.8 & 0.71 \\
+\Chuffed{} (free) & \texttt{lp} & 6\,668 & 72 & 3.0 & 0.7 & 0.50 \\
+\Huub & \texttt{lp} & 22\,419 & 67 & 3.0 & 0.8 & 0.57 \\
+\Huub{} (free) & \texttt{lp} & 11\,776 & 71 & 3.1 & 0.7 & 0.52 \\
+\CPSAT & \texttt{lp-noroot} & 22\,522 & 66 & 1.7 & 0.2 & 0.41 \\
+\CPSAT{} (free) & \texttt{lp-noroot} & 27\,646 & 90 & 3.0 & 0.2 & 0.41 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Chu and Beasley knapsack}} \\
+\Gecode & \texttt{lp} & 17\,541\,823 & 356 & 12.7 & 2.3 & 0.97 \\
+\Chuffed & \texttt{lp} & 14\,280\,150 & 390 & 13.1 & 1.6 & 0.88 \\
+\Chuffed{} (free) & \texttt{lp} & 16\,542\,101 & 357 & 11.4 & 1.0 & 0.88 \\
+\Huub & \texttt{lp} & 9\,988\,811 & 390 & 13.4 & 1.5 & 0.60 \\
+\Huub{} (free) & \texttt{lp} & 13\,070\,016 & 368 & 11.6 & 0.7 & 0.71 \\
+\CPSAT & \texttt{lp-noroot} & 7\,345\,830 & 454 & 12.8 & 0.3 & 0.51 \\
+\CPSAT{} (free) & \texttt{lp-noroot} & 16\,919\,170 & 331 & 11.0 & 0.8 & 0.89 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{OR-Library GAP}} \\
+\Gecode & \texttt{lp} & 2\,032\,117 & 453 & 21.7 & 2.2 & 0.96 \\
+\Chuffed & \texttt{lp} & 1\,379\,544 & 500 & 24.0 & 3.7 & 0.85 \\
+\Chuffed{} (free) & \texttt{lp} & 568\,260 & 371 & 14.2 & 4.3 & 0.80 \\
+\Huub & \texttt{lp} & 1\,398\,680 & 477 & 21.1 & 3.2 & 0.66 \\
+\Huub{} (free) & \texttt{lp} & 437\,412 & 358 & 13.2 & 3.2 & 0.62 \\
+\CPSAT & \texttt{lp} & 1\,085\,661 & 330 & 12.8 & 0.2 & 0.45 \\
+\CPSAT{} (free) & \texttt{lp} & 243\,328 & 190 & 3.5 & 0.3 & 0.74 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{GAP A to D}} \\
+\Gecode & \texttt{lp} & 1\,589\,090 & 550 & 23.4 & 3.2 & 0.96 \\
+\Chuffed & \texttt{lp} & 1\,195\,627 & 667 & 30.6 & 3.1 & 0.89 \\
+\Chuffed{} (free) & \texttt{lp} & 1\,218\,082 & 536 & 14.7 & 2.6 & 0.84 \\
+\Huub & \texttt{lp} & 1\,865\,788 & 890 & 30.9 & 2.3 & 0.67 \\
+\Huub{} (free) & \texttt{lp} & 1\,710\,970 & 685 & 18.1 & 2.4 & 0.62 \\
+\CPSAT & \texttt{lp} & 2\,205\,709 & 577 & 16.2 & 0.3 & 0.52 \\
+\CPSAT{} (free) & \texttt{lp} & 2\,246\,332 & 464 & 6.5 & 2.2 & 0.74 \\
+\bottomrule
+\end{tabular}

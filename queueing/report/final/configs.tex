@@ -1,0 +1,30 @@
+\begin{tabular}{@{}lllrrrrrr@{}}
+\toprule
+Solver & Search & Model & Run & Proved & Best & Total (s) & Median nodes & Median failures \\
+\midrule
+\Gecode & fixed & \texttt{flow} & 50/50 & 17 & 37 & 10{,}070 & 7852 & 3925 \\
+ & fixed & \texttt{bb} & 50/50 & 37 & 50 & 4{,}035 & 16 & 3 \\
+ & fixed & \texttt{bb-dense} & 50/50 & 37 & 50 & 4{,}035 & 16 & 3 \\
+\addlinespace
+\Chuffed & fixed & \texttt{table} & 15/50 & 15 & 15 & 10{,}724 & 6 & 0 \\
+ & fixed & \texttt{bb} & 50/50 & 37 & 50 & 4{,}083 & 23 & 1 \\
+ & fixed & \texttt{bb-dense} & 50/50 & 37 & 50 & 4{,}085 & 23 & 1 \\
+ & free & \texttt{table} & 15/50 & 15 & 15 & 10{,}724 & 6 & 0 \\
+ & free & \texttt{bb} & 50/50 & 50 & 50 & 30 & 62 & 8 \\
+ & free & \texttt{bb-dense} & 50/50 & 50 & 50 & 31 & 62 & 8 \\
+\addlinespace
+\Huub & fixed & \texttt{table} & 15/50 & 15 & 15 & 10{,}708 & -- & 0 \\
+ & fixed & \texttt{bb} & 50/50 & 37 & 47 & 4{,}414 & -- & 2 \\
+ & fixed & \texttt{bb-dense} & 50/50 & 37 & 46 & 4{,}439 & -- & 2 \\
+ & free & \texttt{table} & 15/50 & 15 & 15 & 10{,}709 & -- & 0 \\
+ & free & \texttt{bb} & 50/50 & 50 & 50 & 34 & -- & 10 \\
+ & free & \texttt{bb-dense} & 50/50 & 50 & 50 & 53 & -- & 10 \\
+\addlinespace
+\CPSAT & fixed & \texttt{table} & 15/50 & 13 & 13 & 11{,}231 & 541 & 0 \\
+ & fixed & \texttt{bb} & 50/50 & 44 & 50 & 1{,}843 & 26 & 0 \\
+ & fixed & \texttt{bb-dense} & 50/50 & 44 & 50 & 1{,}844 & 26 & 0 \\
+ & free & \texttt{table} & 15/50 & 14 & 14 & 11{,}149 & 238 & 0 \\
+ & free & \texttt{bb} & 50/50 & 50 & 50 & 37 & 28 & 1 \\
+ & free & \texttt{bb-dense} & 50/50 & 50 & 50 & 36 & 28 & 1 \\
+\bottomrule
+\end{tabular}

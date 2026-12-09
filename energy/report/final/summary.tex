@@ -1,0 +1,16 @@
+\begin{tabular}{llr lrr lrr rrr}
+\toprule
+ & & & \multicolumn{3}{c}{Best plain} & \multicolumn{3}{c}{Best blackbox} & \multicolumn{3}{c}{Both solved} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}
+Solver & Family & $n$ & Variant & Sol. & Best & Variant & Sol. & Best & $n$ & Speed-up & Effort \\
+\midrule
+Gecode & packing & 11 & \texttt{table}, wdeg & 4 & 4 & \texttt{table-bb}, pos & 8 & 9 & 4 & 6.0 & 112.1 \\
+ & scheduling & 6 & \texttt{table}, pos & 0 & 0 & \texttt{table-bb}, pos & 4 & 4 & 0 & -- & -- \\
+Chuffed & packing & 11 & \texttt{altvars}, free & 10 & 11 & \texttt{altvars-bb}, free & 10 & 11 & 10 & 1.8 & 7.2 \\
+ & scheduling & 6 & \texttt{altvars}, free & 4 & 5 & \texttt{table-bb}, free & 6 & 6 & 4 & 0.5 & 4.1 \\
+Huub & packing & 11 & \texttt{table}, free & 10 & 11 & \texttt{table-bb}, free & 10 & 11 & 10 & 0.7 & 1.6 \\
+ & scheduling & 6 & \texttt{table}, free & 5 & 5 & \texttt{table-bb}, free & 5 & 6 & 4 & 0.6 & 8.7 \\
+CP-SAT & packing & 11 & \texttt{table}, free & 10 & 11 & \texttt{table-bb}, free & 10 & 11 & 10 & 0.7 & 2.0 \\
+ & scheduling & 6 & \texttt{table}, free & 4 & 5 & \texttt{table-bb}, free & 6 & 6 & 4 & 0.1 & 2.2 \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,18 @@
+\begin{tabular}{@{}llrrrrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{Memout} & \multicolumn{3}{c}{Solution} & \multicolumn{3}{c}{Median peak (MB)} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(l){9-11}
+Solver & Model & $k=0$ & 1 & 2 & $k=0$ & 1 & 2 & $k=0$ & 1 & 2 \\
+\midrule
+\Gecode & \texttt{tuple} & 0 & 0 & 0 & 6 & 4 & 2 & 341 & 484 & 1{,}384 \\
+\Gecode & \texttt{bbpair} & 0 & 0 & 0 & 6 & 6 & 6 & 321 & 360 & 354 \\
+\Chuffed & \texttt{tuple} & 6 & 6 & 6 & 0 & 0 & 0 & 10{,}004 & 10{,}009 & 10{,}001 \\
+\Chuffed & \texttt{bbpair} & 0 & 0 & 0 & 6 & 6 & 6 & 651 & 618 & 557 \\
+\Chuffed{} (free) & \texttt{tuple} & 6 & 6 & 6 & 0 & 0 & 0 & 10{,}008 & 10{,}005 & 10{,}003 \\
+\Chuffed{} (free) & \texttt{bbpair} & 0 & 0 & 0 & 6 & 6 & 6 & 348 & 376 & 366 \\
+\Huub{} (free) & \texttt{tuple} & 6 & 6 & 6 & 0 & 0 & 0 & 10{,}009 & 10{,}008 & 10{,}007 \\
+\Huub{} (free) & \texttt{bbpair} & 0 & 0 & 0 & 6 & 6 & 6 & 386 & 386 & 386 \\
+\CPSAT & \texttt{tuple} & 6 & 6 & 6 & 0 & 0 & 0 & 10{,}044 & 10{,}045 & 10{,}038 \\
+\CPSAT & \texttt{bbpair} & 0 & 0 & 0 & 6 & 6 & 6 & 1{,}253 & 1{,}216 & 1{,}204 \\
+\bottomrule
+\end{tabular}

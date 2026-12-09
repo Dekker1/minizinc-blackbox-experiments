@@ -1,0 +1,17 @@
+objective,measure,configuration,instances,optimal,solved,errors,primal_integral
+MinDis,Gini,BB (bounds),160,10,160,0,0.6705575666199355
+MinDis,Gini,BB (value),160,12,160,0,0.6226676442678543
+MinDis,Gini,Decomposition,160,27,146,0,0.622540896505235
+MinDis,Gini,Native,160,24,160,0,0.315815448239184
+MinDis,Spread,BB (bounds),160,8,160,0,0.7079955674584936
+MinDis,Spread,BB (value),160,9,160,0,0.714579369623206
+MinDis,Spread,Decomposition,160,25,126,0,0.754807982640668
+MinDis,Spread,Native,160,30,160,0,0.35114288560677676
+MaxEff,Gini,BB (bounds),160,6,160,0,0.13985896617208468
+MaxEff,Gini,BB (value),160,5,160,0,0.17568553298941833
+MaxEff,Gini,Decomposition,160,4,160,0,0.21419284632314067
+MaxEff,Gini,Native,160,6,160,0,0.0714892496636979
+MaxEff,Spread,BB (bounds),160,6,160,0,0.09813551313108557
+MaxEff,Spread,BB (value),160,6,160,0,0.1226099366981479
+MaxEff,Spread,Decomposition,160,5,100,0,0.49824356037316975
+MaxEff,Spread,Native,160,6,160,0,0.06481400434809034

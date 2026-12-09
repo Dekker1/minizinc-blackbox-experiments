@@ -1,0 +1,22 @@
+\begin{tabular}{llr lr lr rrr}
+\toprule
+ & & & \multicolumn{2}{c}{Best plain} & \multicolumn{2}{c}{Best blackbox} & \multicolumn{3}{c}{Both solved} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-10}
+Set & Solver & $n$ & Variant & Solved & Variant & Solved & $n$ & Speed-up & Effort \\
+\midrule
+IGP-18 (300\,s) & Gecode & 13 & \texttt{table}, fixed & 3 & \texttt{bb-pwl}, fixed & 9 & 3 & 8.4 & 1.0 \\
+ & Chuffed & 13 & \texttt{table}, fixed & 2 & \texttt{bb-pwl}, fixed & 9 & 2 & 6.5 & 1.0 \\
+ & Huub & 13 & \texttt{pwl}, fixed & 0 & \texttt{bb-pwl}, fixed & 9 & 0 & -- & -- \\
+ & CP-SAT & 13 & \texttt{pwl}, fixed & 0 & \texttt{bb-pwl}, fixed & 6 & 0 & -- & -- \\
+\midrule
+IGP-15 (300\,s) & Gecode & 6 & \texttt{pwl}, fixed & 6 & \texttt{bb-pwl}, fixed & 6 & 6 & 0.9 & 1.0 \\
+ & Chuffed & 6 & \texttt{pwl}, fixed & 6 & \texttt{bb-pwl}, fixed & 6 & 6 & 1.2 & 4.2 \\
+ & Huub & 6 & \texttt{pwl}, fixed & 6 & \texttt{bb-pwl}, fixed & 6 & 6 & 1.0 & 1.0 \\
+ & CP-SAT & 6 & \texttt{pwl}, free & 6 & \texttt{bb-pwl}, free & 6 & 6 & 0.6 & 0.2 \\
+\midrule
+Sine (300\,s) & Gecode & 3 & \texttt{table}, fixed & 2 & \texttt{bb-sine}, fixed & 3 & 2 & 2.3 & 1.0 \\
+ & Chuffed & 3 & \texttt{table}, fixed & 1 & \texttt{bb-sine}, free & 2 & 1 & 1.8 & 0.5 \\
+ & Huub & 3 & \texttt{table}, fixed & 1 & \texttt{bb-sine}, fixed & 3 & 1 & 11.3 & 2.4 \\
+ & CP-SAT & 3 & \texttt{table}, fixed & 1 & \texttt{bb-sine}, free & 1 & 1 & 11.4 & 0.5 \\
+\bottomrule
+\end{tabular}

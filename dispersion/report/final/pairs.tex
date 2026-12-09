@@ -1,0 +1,13 @@
+\begin{tabular}{@{}lllrrrrr@{}}
+\toprule
+Solver & A & B & Memout A/B & Memory A/B & Solution A/B & A/=/B better & PI A/B \\
+\midrule
+\Gecode & \texttt{tuple} & \texttt{bbpair} & 0/0 & 0.82 & 16/32 & 3/29/18 & 1.78 \\
+\Gecode & \texttt{native} & \texttt{bbpair} & 0/0 & 0.046 & 50/32 & 29/21/0 & 0.13 \\
+\Gecode & \texttt{tuple} & \texttt{native} & 0/0 & 15.6 & 16/50 & 0/11/39 & 13.50 \\
+\Chuffed & \texttt{tuple} & \texttt{bbpair} & 34/0 & 15.0 & 2/31 & 0/21/29 & 1.88 \\
+\Chuffed{} (free) & \texttt{tuple} & \texttt{bbpair} & 34/0 & 20.7 & 2/30 & 0/22/28 & 1.90 \\
+\Huub{} (free) & \texttt{tuple} & \texttt{bbpair} & 36/0 & 18.8 & 0/32 & 0/18/32 & 2.08 \\
+\CPSAT & \texttt{tuple} & \texttt{bbpair} & 34/0 & 6.6 & 0/26 & 0/24/26 & 1.19 \\
+\bottomrule
+\end{tabular}

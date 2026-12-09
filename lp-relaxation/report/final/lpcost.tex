@@ -1,0 +1,41 @@
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Solver & Model & Calls & \textmu s/call & Iterations/call & Fixings/call & Share of solve \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{OR-Library knapsack}} \\
+\Gecode & \texttt{lp} & 27\,608 & 72 & 3.1 & 0.8 & 0.77 \\
+\Chuffed & \texttt{lp} & 22\,896 & 65 & 3.0 & 0.8 & 0.71 \\
+\Chuffed{} (free) & \texttt{lp} & 6\,668 & 72 & 3.0 & 0.7 & 0.50 \\
+\Huub & \texttt{lp} & 22\,419 & 67 & 3.0 & 0.8 & 0.57 \\
+\Huub{} (free) & \texttt{lp} & 11\,776 & 71 & 3.1 & 0.7 & 0.52 \\
+\CPSAT & \texttt{lp-noroot} & 22\,522 & 66 & 1.7 & 0.2 & 0.41 \\
+\CPSAT{} (free) & \texttt{lp-noroot} & 27\,646 & 90 & 3.0 & 0.2 & 0.41 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Chu and Beasley knapsack}} \\
+\Gecode & \texttt{lp} & 17\,541\,823 & 356 & 12.7 & 2.3 & 0.97 \\
+\Chuffed & \texttt{lp} & 14\,280\,150 & 390 & 13.1 & 1.6 & 0.88 \\
+\Chuffed{} (free) & \texttt{lp} & 16\,542\,101 & 357 & 11.4 & 1.0 & 0.88 \\
+\Huub & \texttt{lp} & 9\,988\,811 & 390 & 13.4 & 1.5 & 0.60 \\
+\Huub{} (free) & \texttt{lp} & 13\,070\,016 & 368 & 11.6 & 0.7 & 0.71 \\
+\CPSAT & \texttt{lp-noroot} & 7\,345\,830 & 454 & 12.8 & 0.3 & 0.51 \\
+\CPSAT{} (free) & \texttt{lp-noroot} & 16\,919\,170 & 331 & 11.0 & 0.8 & 0.89 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{OR-Library GAP}} \\
+\Gecode & \texttt{lp} & 2\,032\,117 & 453 & 21.7 & 2.2 & 0.96 \\
+\Chuffed & \texttt{lp} & 1\,379\,544 & 500 & 24.0 & 3.7 & 0.85 \\
+\Chuffed{} (free) & \texttt{lp} & 568\,260 & 371 & 14.2 & 4.3 & 0.80 \\
+\Huub & \texttt{lp} & 1\,398\,680 & 477 & 21.1 & 3.2 & 0.66 \\
+\Huub{} (free) & \texttt{lp} & 437\,412 & 358 & 13.2 & 3.2 & 0.62 \\
+\CPSAT & \texttt{lp} & 1\,085\,661 & 330 & 12.8 & 0.2 & 0.45 \\
+\CPSAT{} (free) & \texttt{lp} & 243\,328 & 190 & 3.5 & 0.3 & 0.74 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{GAP A to D}} \\
+\Gecode & \texttt{lp} & 1\,589\,090 & 550 & 23.4 & 3.2 & 0.96 \\
+\Chuffed & \texttt{lp} & 1\,195\,627 & 667 & 30.6 & 3.1 & 0.89 \\
+\Chuffed{} (free) & \texttt{lp} & 1\,218\,082 & 536 & 14.7 & 2.6 & 0.84 \\
+\Huub & \texttt{lp} & 1\,865\,788 & 890 & 30.9 & 2.3 & 0.67 \\
+\Huub{} (free) & \texttt{lp} & 1\,710\,970 & 685 & 18.1 & 2.4 & 0.62 \\
+\CPSAT & \texttt{lp} & 2\,205\,709 & 577 & 16.2 & 0.3 & 0.52 \\
+\CPSAT{} (free) & \texttt{lp} & 2\,246\,332 & 464 & 6.5 & 2.2 & 0.74 \\
+\bottomrule
+\end{tabular}
