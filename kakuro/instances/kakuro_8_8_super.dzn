@@ -1,0 +1,40 @@
+grid_data = [|
+	0, 0, 0, 0, 0, 0, 0, 0|
+	0, 1, 1, 0, 0, 1, 1, 1|
+	0, 1, 1, 0, 1, 1, 1, 1|
+	0, 0, 1, 1, 1, 0, 1, 1|
+	0, 1, 1, 1, 0, 1, 1, 1|
+	0, 1, 1, 0, 1, 1, 1, 0|
+	0, 1, 1, 1, 1, 0, 1, 1|
+	0, 1, 1, 1, 0, 0, 1, 1
+|];
+h_clue = [
+	(row: 2, col: 1, len: 2, sum: 6),
+	(row: 2, col: 5, len: 3, sum: 16),
+	(row: 3, col: 1, len: 2, sum: 3),
+	(row: 3, col: 4, len: 4, sum: 23),
+	(row: 4, col: 2, len: 3, sum: 18),
+	(row: 4, col: 6, len: 2, sum: 16),
+	(row: 5, col: 1, len: 3, sum: 20),
+	(row: 5, col: 5, len: 3, sum: 12),
+	(row: 6, col: 1, len: 2, sum: 14),
+	(row: 6, col: 4, len: 3, sum: 11),
+	(row: 7, col: 1, len: 4, sum: 16),
+	(row: 7, col: 6, len: 2, sum: 15),
+	(row: 8, col: 1, len: 3, sum: 14),
+	(row: 8, col: 6, len: 2, sum: 11)
+];
+v_clue = [
+	(row: 1, col: 2, len: 2, sum: 3),
+	(row: 1, col: 3, len: 7, sum: 28),
+	(row: 1, col: 6, len: 2, sum: 3),
+	(row: 1, col: 7, len: 7, sum: 42),
+	(row: 1, col: 8, len: 4, sum: 29),
+	(row: 2, col: 5, len: 2, sum: 17),
+	(row: 3, col: 4, len: 2, sum: 17),
+	(row: 4, col: 2, len: 4, sum: 30),
+	(row: 4, col: 6, len: 2, sum: 3),
+	(row: 5, col: 5, len: 2, sum: 3),
+	(row: 6, col: 4, len: 2, sum: 4),
+	(row: 6, col: 8, len: 2, sum: 16)
+];

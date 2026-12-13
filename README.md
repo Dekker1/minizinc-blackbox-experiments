@@ -8,6 +8,7 @@ step that reads only the raw result files.
 |----------------|-----------------------------------------------------------------------------|
 | `windfarm/`    | Discrete wind farm layout (IEA37 Case Study 1), with a PyWake wake model as the blackbox objective. MiniZinc (Gecode, Chuffed) against generic blackbox optimisers. |
 | `gini-spread/` | Fair jobshop scheduling with Gini and Spread (Ek et al., CP 2022). Four Chuffed implementations of the two constraints: decomposition, a bounds propagator written in MiniZinc, a C++ value blackbox, and Ek et al.'s native propagator. |
+| `kakuro/`      | Kakuro puzzles from the paper's introduction and case study. A bounds propagator written in MiniZinc for each word (distinct digits with a fixed sum), against `all_different` and a linear sum, in Gecode, Chuffed, Huub and CP-SAT. |
 | `transitions/` | Time-dependent transition times (TD-TSPTW) on the Arigliano et al. benchmarks. A blackbox that evaluates each arc's arrival function, compared with a table and a piecewise-linear encoding, in Gecode, Chuffed, Huub and CP-SAT. |
 | `relu/`        | A trained integer ReLU network as the temperature model of a thermal-aware scheduling problem, in the style of Empirical Model Learning. One blackbox per network evaluation, compared with neuron-by-neuron decompositions in Gecode, Chuffed, Huub and CP-SAT. |
 | `energy/`      | Tasks with fixed energy and free shape: free rectangle packing and PSPLIB projects with fixed work content. A blackbox propagator for energetic reasoning with the exact energies, compared with the strongest plain models in Gecode, Chuffed, Huub and CP-SAT. |
@@ -52,6 +53,7 @@ The remaining components are this repository's own code, not subtrees:
   a solver. It is not part of any MiniZinc release. It is ported to 2.11 from
   Guido Tack's version on the February 2026 `feat/blackbox` branch.
 - `gini-spread/blackboxes`: the Gini and Spread blackbox libraries.
+- `kakuro/blackboxes`: the Kakuro bounds propagator, written in MiniZinc.
 - `transitions/blackboxes`: the time-dependent transition blackbox libraries.
 - `relu/blackboxes`: the ReLU network blackbox library.
 - `energy/blackboxes`: the energetic-reasoning blackbox library.
