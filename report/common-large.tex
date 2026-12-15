@@ -41,7 +41,9 @@
   added from outside the solver, and one library serves every solver. In the learning solvers, a blackbox that
   prunes through a dense reason blueprint gives long nogoods, so solving
   is rarely faster unless the pruning is strong, as with the LP
-  relaxation on knapsacks. These are
+  relaxation on knapsacks. Two further experiments cross between CP and
+  MIP: the compiler derives an LP blackbox from any model, and the blackbox
+  libraries run unchanged in the MIP solver HiGHS. These are
   preliminary local runs; the final numbers will come from a cluster.
 \end{abstract}
 
@@ -67,7 +69,8 @@ depend on nearly every bound, so even their exact blueprints are
 One library serves every solver that supports the interface; we ask when such a propagator
 pays off. \Cref{tab:overview} gives the headline numbers;
 \cref{sec:transitions,sec:relu,sec:energy,sec:packing,sec:dispersion,sec:queueing,sec:lp}
-present one experiment per page, and \cref{sec:lessons,sec:limitations}
+present one experiment per page, \cref{sec:hybrid} the automatic LP
+relaxation and blackboxes in HiGHS, and \cref{sec:lessons,sec:limitations}
 the lessons and limitations.
 
 \begin{table}[t]
@@ -508,6 +511,8 @@ Reduced-cost fixing is what pays off: without it, the tree is two
 to three times larger. A warm start cuts the simplex iterations per call
 but changes no knapsack node count.
 
+\input{hybrid-large}
+
 \clearpage
 \section{Lessons}\label{sec:lessons}
 \emph{The lessons of global constraints.} The experiments repeat what
@@ -578,9 +583,13 @@ search is not deterministic. The final runs will be on a
 cluster, with the same harness. The p-dispersion experiment does not yet
 include the element model of Iosif et~al., the natural second baseline for
 the memory claim. \Huub is version 100.1.0 with two patches (the blackbox proof of
-concept and upstream's \texttt{diffn} fix), not a release.
+concept and upstream's \texttt{diffn} fix), not a release. The modified \MiniZinc compiler of
+\cref{sec:lpauto} and the HiGHS patch of \cref{sec:highs} are research
+prototypes. HiGHS runs with presolve, symmetry detection and restarts off
+whenever a blackbox is present, and its numbers in \cref{sec:highs} come
+from short local runs and cross-check instances.
 
 \bibliographystyle{plainurl}
-\bibliography{references,transitions,relu,energy,packing,dispersion,queueing,lp-relaxation}
+\bibliography{references,transitions,relu,energy,packing,dispersion,queueing,lp-relaxation,hybrid}
 
 \end{document}
